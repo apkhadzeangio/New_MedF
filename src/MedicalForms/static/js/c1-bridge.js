@@ -148,7 +148,16 @@
         if (nivForm && rxCards && rxCards.parentNode) {
             return {
                 id: 'niv',
+                showLabs: true,
                 mount: function (bar) { rxCards.parentNode.insertBefore(bar, rxCards); },
+                getCurrentPatient: function () {
+                    var cn = document.getElementById('card_number');
+                    var pn = document.getElementById('patient_name');
+                    return {
+                        card_number: cn ? cn.value.trim() : '',
+                        patient_name: pn ? pn.value.trim() : ''
+                    };
+                },
                 fill: function (p) {
                     var n = 0;
                     if (setNivField('patient_name', p.patient_name)) n++;
@@ -169,7 +178,16 @@
         if (bloodForm && bloodForm.parentNode) {
             return {
                 id: 'blood',
+                showLabs: true,
                 mount: function (bar) { bloodForm.parentNode.insertBefore(bar, bloodForm); },
+                getCurrentPatient: function () {
+                    var cn = document.getElementById('id_card_number');
+                    var pn = document.getElementById('id_patient_name');
+                    return {
+                        card_number: cn ? cn.value.trim() : '',
+                        patient_name: pn ? pn.value.trim() : ''
+                    };
+                },
                 fill: function (p) {
                     var n = 0;
                     if (setInputValue(document.getElementById('id_patient_name'), p.patient_name)) n++;
@@ -212,7 +230,12 @@
         if (caseForm && caseForm.parentNode) {
             return {
                 id: 'cases',
+                showLabs: true,
                 mount: function (bar) { caseForm.parentNode.insertBefore(bar, caseForm); },
+                getCurrentPatient: function () {
+                    var pn = caseForm.querySelector('input[name="patient_name"]');
+                    return { card_number: '', patient_name: pn ? pn.value.trim() : '' };
+                },
                 fill: function (p) {
                     var n = 0;
                     if (setInputValue(caseForm.querySelector('input[name="patient_name"]'), p.patient_name)) n++;
@@ -334,6 +357,14 @@
                 var url = '/api/1c/patient/?patient_key=' + encodeURIComponent(patientKey || '');
                 if (cardKey) url += '&card_key=' + encodeURIComponent(cardKey);
                 return timedFetch(url, { method: 'GET', credentials: 'same-origin' }, 25000);
+            },
+            labs: function (params) {
+                var q = [];
+                if (params.patient_key) q.push('patient_key=' + encodeURIComponent(params.patient_key));
+                if (params.card_key) q.push('card_key=' + encodeURIComponent(params.card_key));
+                if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
+                if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                return timedFetch('/api/1c/labs/?' + q.join('&'), { method: 'GET', credentials: 'same-origin' }, 30000);
             }
         };
     }
@@ -415,6 +446,101 @@
         return svg;
     }
 
+    function createChartIcon() {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('width', '15');
+        svg.setAttribute('height', '15');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.2');
+        svg.setAttribute('aria-hidden', 'true');
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M3 12h4l3-7 4 14 3-7h4');
+        svg.appendChild(path);
+        return svg;
+    }
+
+    function createSparkline(cells) {
+        var pts = [];
+        for (var i = 0; i < cells.length; i++) {
+            if (cells[i] && cells[i].num !== null && cells[i].num !== undefined) {
+                pts.push({ v: cells[i].num, flag: cells[i].flag || '' });
+            }
+        }
+        if (pts.length < 2) return null;
+        var min = pts[0].v, max = pts[0].v;
+        for (var j = 1; j < pts.length; j++) {
+            if (pts[j].v < min) min = pts[j].v;
+            if (pts[j].v > max) max = pts[j].v;
+        }
+        var w = 54, h = 18, pad = 3;
+        var span = (max - min) || 1;
+        var coords = pts.map(function (pt, idx) {
+            var x = pad + (idx * (w - pad * 2)) / (pts.length - 1);
+            var y = (max === min) ? (h / 2) : (h - pad - ((pt.v - min) / span) * (h - pad * 2));
+            return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), flag: pt.flag };
+        });
+
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('width', String(w));
+        svg.setAttribute('height', String(h));
+        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        svg.setAttribute('class', 'c1b-spark');
+        svg.setAttribute('aria-hidden', 'true');
+
+        var poly = document.createElementNS(ns, 'polyline');
+        poly.setAttribute('fill', 'none');
+        poly.setAttribute('stroke', '#64748B');
+        poly.setAttribute('stroke-width', '1.6');
+        poly.setAttribute('stroke-linecap', 'round');
+        poly.setAttribute('stroke-linejoin', 'round');
+        poly.setAttribute('points', coords.map(function (c) { return c.x + ',' + c.y; }).join(' '));
+        svg.appendChild(poly);
+
+        coords.forEach(function (c, idx) {
+            var dot = document.createElementNS(ns, 'circle');
+            dot.setAttribute('cx', String(c.x));
+            dot.setAttribute('cy', String(c.y));
+            dot.setAttribute('r', idx === coords.length - 1 ? '2.7' : '2');
+            var fill = c.flag === 'H' ? '#D92D20' : (c.flag === 'L' ? '#0284C7' : '#1F8A5B');
+            dot.setAttribute('fill', fill);
+            svg.appendChild(dot);
+        });
+        return svg;
+    }
+
+    function formatDelta(n) {
+        var r = Math.round(n * 100) / 100;
+        return (r > 0 ? '+' : '') + String(r);
+    }
+
+    function buildLabCopyText(panel, data) {
+        var lines = [];
+        var hdr = (data.patient_name || '') + (data.card_number ? ' (№ ' + data.card_number + ')' : '');
+        lines.push((hdr ? hdr + ' — ' : '') + panel.label);
+        panel.rows.forEach(function (row) {
+            var vals = [];
+            for (var i = 0; i < row.cells.length; i++) {
+                var c = row.cells[i];
+                if (c) {
+                    var dt = panel.columns[i] ? panel.columns[i].date_short : '';
+                    vals.push(dt + ': ' + c.value + (c.flag ? ' ' + c.flag : ''));
+                }
+            }
+            if (!vals.length) return;
+            var tr = '';
+            if (row.trend) {
+                var arrow = row.trend.direction === 'up' ? '↑' : (row.trend.direction === 'down' ? '↓' : '→');
+                tr = ' [' + arrow + ' ' + formatDelta(row.trend.delta) + ']';
+            }
+            lines.push(row.name + (row.unit ? ' (' + row.unit + ')' : '') + ': ' + vals.join(' → ') + tr);
+        });
+        return lines.join('\n');
+    }
+
     function mountBridge(target, api, initialPing) {
         var bar = el('div', 'c1b-bar d-print-none');
         bar.setAttribute('role', 'region');
@@ -455,10 +581,16 @@
         row.appendChild(statusEl);
 
         var actions = el('div', 'c1b-actions');
+        var labsBtn = el('button', 'c1b-btn labs-toggle');
+        labsBtn.type = 'button';
+        labsBtn.appendChild(createChartIcon());
+        labsBtn.appendChild(el('span', '', 'ანალიზების დინამიკა'));
+        labsBtn.hidden = true;
         var connectBtn = el('button', 'c1b-btn primary', '1C-ში შესვლა');
         connectBtn.type = 'button';
         var logoutBtn = el('button', 'c1b-btn subtle', '1C გასვლა');
         logoutBtn.type = 'button';
+        if (target.showLabs && api.labs) actions.appendChild(labsBtn);
         actions.appendChild(connectBtn);
         actions.appendChild(logoutBtn);
         row.appendChild(actions);
@@ -494,12 +626,58 @@
         loginForm.appendChild(loginNote);
         bar.appendChild(loginForm);
 
+        // Collapsible Lab Dynamics panel (strictly d-print-none via parent .c1b-bar)
+        var labsPanel = el('div', 'c1b-labs-panel');
+        labsPanel.hidden = true;
+        var labsHead = el('div', 'c1b-labs-head');
+        var labsTitle = el('div', 'c1b-labs-title');
+        var labsTitleTxt = el('span', '', 'ანალიზების დინამიკა');
+        var labsCount = el('span', 'c1b-labs-count', '');
+        labsTitle.appendChild(labsTitleTxt);
+        labsTitle.appendChild(labsCount);
+        labsHead.appendChild(labsTitle);
+
+        var labsTools = el('div', 'c1b-labs-tools');
+        var labsFilter = document.createElement('input');
+        labsFilter.type = 'text';
+        labsFilter.className = 'c1b-labs-filter';
+        labsFilter.placeholder = 'მაჩვენებლის ძებნა (HGB, K+, INR...)';
+        labsFilter.autocomplete = 'off';
+        var abnLabel = el('label', 'c1b-labs-check');
+        var abnCheck = document.createElement('input');
+        abnCheck.type = 'checkbox';
+        abnLabel.appendChild(abnCheck);
+        abnLabel.appendChild(el('span', '', 'მხოლოდ გადახრილი'));
+        var labsCopyBtn = el('button', 'c1b-btn subtle', 'კოპირება');
+        labsCopyBtn.type = 'button';
+        var labsRefreshBtn = el('button', 'c1b-btn subtle', 'განახლება');
+        labsRefreshBtn.type = 'button';
+        var labsCloseBtn = el('button', 'c1b-btn subtle', '×');
+        labsCloseBtn.type = 'button';
+        labsCloseBtn.title = 'დახურვა';
+        labsTools.appendChild(labsFilter);
+        labsTools.appendChild(abnLabel);
+        labsTools.appendChild(labsCopyBtn);
+        labsTools.appendChild(labsRefreshBtn);
+        labsTools.appendChild(labsCloseBtn);
+        labsHead.appendChild(labsTools);
+
+        var labsTabs = el('div', 'c1b-lab-tabs');
+        var labsBody = el('div', 'c1b-lab-body');
+        labsPanel.appendChild(labsHead);
+        labsPanel.appendChild(labsTabs);
+        labsPanel.appendChild(labsBody);
+        bar.appendChild(labsPanel);
+
         target.mount(bar);
 
         // State
         var isServiceMode = Boolean(initialPing && initialPing.mode === 'service');
         var isAuth = Boolean(initialPing && initialPing.authenticated);
         var username = (initialPing && initialPing.username) || '';
+        var selectedPatient = null;
+        var labData = null;
+        var activePanelId = '';
         var items = [];
         var activeIdx = -1;
         var debounceTimer = null;
@@ -515,6 +693,11 @@
             searchWrap.hidden = !isAuth;
             logoutBtn.hidden = !isAuth || isServiceMode;
             connectBtn.hidden = isAuth || isServiceMode;
+            labsBtn.hidden = !(isAuth && target.showLabs && api.labs);
+            if (!isAuth) {
+                labsPanel.hidden = true;
+                labsBtn.classList.remove('is-open');
+            }
             if (isAuth) {
                 loginForm.hidden = true;
                 badgeText.textContent = '1C დაკავშირებულია';
@@ -647,12 +830,225 @@
                     }
                     var count = target.fill(res.data || {});
                     var who = (res.data && res.data.patient_name) || item.patient_name || '';
+                    selectedPatient = {
+                        patient_key: (res.data && res.data.patient_key) || item.patient_key || '',
+                        card_key: (res.data && res.data.card_key) || item.card_key || '',
+                        patient_name: who,
+                        card_number: (res.data && res.data.card_number) || item.card_number || ''
+                    };
+                    labData = null;
                     setStatus('✓ შეივსო: ' + who + ' (' + count + ' ველი)', 'ok');
+                    if (!labsPanel.hidden) loadLabs();
                 })
                 .catch(function () {
                     setStatus('1C-დან მონაცემების წაკითხვის შეცდომა', 'err');
                 });
         }
+
+        function renderLabTable() {
+            labsTabs.textContent = '';
+            labsBody.textContent = '';
+            if (!labData || !labData.panels || !labData.panels.length) {
+                labsBody.appendChild(el('div', 'c1b-labs-empty', 'ამ პაციენტისთვის ლაბორატორიული ანალიზები 1C-ში არ მოიძებნა.'));
+                return;
+            }
+            var panels = labData.panels;
+            var current = null;
+            for (var p = 0; p < panels.length; p++) {
+                if (panels[p].id === activePanelId) { current = panels[p]; break; }
+            }
+            if (!current) {
+                current = panels[0];
+                activePanelId = current.id;
+            }
+
+            panels.forEach(function (pan) {
+                var tb = el('button', 'c1b-lab-tab' + (pan.id === current.id ? ' is-active' : ''));
+                tb.type = 'button';
+                tb.appendChild(el('span', '', pan.label));
+                tb.appendChild(el('span', 'c1b-lab-tab-n', String(pan.run_count || pan.columns.length)));
+                tb.addEventListener('click', function () {
+                    activePanelId = pan.id;
+                    renderLabTable();
+                });
+                labsTabs.appendChild(tb);
+            });
+
+            var q = labsFilter.value.trim().toLowerCase();
+            var onlyAbn = abnCheck.checked;
+            var visibleRows = current.rows.filter(function (r) {
+                if (onlyAbn && !r.has_abnormal) return false;
+                if (q && (r.name || '').toLowerCase().indexOf(q) === -1) return false;
+                return true;
+            });
+
+            if (!visibleRows.length) {
+                labsBody.appendChild(el('div', 'c1b-labs-empty', 'ფილტრის მიხედვით მაჩვენებელი ვერ მოიძებნა.'));
+                return;
+            }
+
+            var wrap = el('div', 'c1b-lab-table-wrap');
+            var table = el('table', 'c1b-lab-table');
+            var thead = document.createElement('thead');
+            var htr = document.createElement('tr');
+            htr.appendChild(el('th', 'col-name', 'მაჩვენებელი / ნორმა'));
+            current.columns.forEach(function (col, cIdx) {
+                var th = el('th', cIdx === current.columns.length - 1 ? 'is-latest' : '');
+                if (col.templates && col.templates.length) {
+                    th.title = col.full_label + '\n' + col.templates.join(', ');
+                } else {
+                    th.title = col.full_label || col.date_short;
+                }
+                th.appendChild(el('span', 'c1b-lab-date', col.date_short));
+                if (col.time_short) th.appendChild(el('span', 'c1b-lab-time', col.time_short));
+                htr.appendChild(th);
+            });
+            htr.appendChild(el('th', 'c1b-lab-trend-col', 'დინამიკა'));
+            thead.appendChild(htr);
+            table.appendChild(thead);
+
+            var tbody = document.createElement('tbody');
+            visibleRows.forEach(function (row) {
+                var tr = document.createElement('tr');
+                var tdName = el('td', 'col-name');
+                tdName.appendChild(el('div', 'c1b-lab-ind', row.name));
+                var subParts = [];
+                if (row.unit) subParts.push(row.unit);
+                if (row.norm) subParts.push('ნორმა: ' + row.norm);
+                if (subParts.length) tdName.appendChild(el('div', 'c1b-lab-sub', subParts.join(' · ')));
+                tr.appendChild(tdName);
+
+                row.cells.forEach(function (cell, cIdx) {
+                    var isLatest = cIdx === current.columns.length - 1;
+                    if (!cell) {
+                        tr.appendChild(el('td', 'c1b-lab-cell is-empty' + (isLatest ? ' is-latest' : ''), '—'));
+                        return;
+                    }
+                    var td = el('td', 'c1b-lab-cell' + (isLatest ? ' is-latest' : ''));
+                    var valSpan = el('span', 'c1b-lab-val' + (cell.flag ? ' flag-' + cell.flag : ''));
+                    var arrow = cell.flag === 'H' ? ' ↑' : (cell.flag === 'L' ? ' ↓' : '');
+                    valSpan.textContent = cell.value + arrow;
+                    td.appendChild(valSpan);
+                    tr.appendChild(td);
+                });
+
+                var tdTr = el('td', 'c1b-lab-trend-col');
+                if (row.trend) {
+                    var tw = el('div', 'c1b-trend-wrap');
+                    var sp = createSparkline(row.cells);
+                    if (sp) tw.appendChild(sp);
+                    var dir = row.trend.direction;
+                    var pill = el('span', 'c1b-trend-pill dir-' + dir);
+                    if (dir === 'up') {
+                        pill.textContent = '▲ ' + formatDelta(row.trend.delta) + (row.trend.pct !== null ? ' (' + formatDelta(row.trend.pct) + '%)' : '');
+                    } else if (dir === 'down') {
+                        pill.textContent = '▼ ' + formatDelta(row.trend.delta) + (row.trend.pct !== null ? ' (' + formatDelta(row.trend.pct) + '%)' : '');
+                    } else {
+                        pill.textContent = '→ უცვლელი';
+                    }
+                    pill.title = 'წინა: ' + row.trend.prev + ' → ბოლო: ' + row.trend.last + ' (საწყისი: ' + row.trend.first + ')';
+                    tw.appendChild(pill);
+                    tdTr.appendChild(tw);
+                } else {
+                    tdTr.appendChild(el('span', 'c1b-lab-sub', '1 გაზომვა'));
+                }
+                tr.appendChild(tdTr);
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            wrap.appendChild(table);
+            labsBody.appendChild(wrap);
+        }
+
+        function loadLabs() {
+            if (!api.labs) return;
+            var reqParams = selectedPatient ? Object.assign({}, selectedPatient) : (target.getCurrentPatient ? target.getCurrentPatient() : {});
+            if (!(reqParams.patient_key || reqParams.card_number || reqParams.patient_name)) {
+                labsTabs.textContent = '';
+                labsBody.textContent = '';
+                labsCount.textContent = '';
+                labsTitleTxt.textContent = 'ანალიზების დინამიკა';
+                labsBody.appendChild(el('div', 'c1b-labs-empty', 'ჯერ აირჩიეთ პაციენტი 1C-ის ძებნის ველიდან ან შეავსეთ პაციენტის სახელი / ბარათის ნომერი.'));
+                return;
+            }
+            labsTabs.textContent = '';
+            labsBody.textContent = '';
+            labsBody.appendChild(el('div', 'c1b-labs-empty', 'იტვირთება ანალიზების დინამიკა 1C-დან...'));
+            labsRefreshBtn.disabled = true;
+
+            api.labs(reqParams)
+                .then(function (res) {
+                    labsRefreshBtn.disabled = false;
+                    if (res.status === 401) {
+                        handleUnauthorized();
+                        return;
+                    }
+                    if (!res.ok) {
+                        labsBody.textContent = '';
+                        labsBody.appendChild(el('div', 'c1b-labs-empty err', (res.data && res.data.error) || 'ანალიზების წაკითხვა ვერ მოხერხდა'));
+                        return;
+                    }
+                    labData = res.data || {};
+                    if (!labData.found) {
+                        labsBody.textContent = '';
+                        labsBody.appendChild(el('div', 'c1b-labs-empty', 'პაციენტი 1C ბაზაში ვერ მოიძებნა — აირჩიეთ ძებნის ველიდან.'));
+                        return;
+                    }
+                    if (labData.patient_key) {
+                        selectedPatient = {
+                            patient_key: labData.patient_key,
+                            card_key: labData.card_key || '',
+                            patient_name: labData.patient_name || '',
+                            card_number: labData.card_number || ''
+                        };
+                    }
+                    labsTitleTxt.textContent = (labData.patient_name || 'ანალიზების დინამიკა') + (labData.card_number ? (' · № ' + labData.card_number) : '');
+                    labsCount.textContent = (labData.total_runs || 0) + ' ანალიზი';
+                    // Prefer CBC tab by default when available
+                    activePanelId = '';
+                    if (labData.panels && labData.panels.length) {
+                        var cbc = labData.panels.find(function (x) { return x.id === 'cbc'; });
+                        activePanelId = cbc ? 'cbc' : labData.panels[0].id;
+                    }
+                    renderLabTable();
+                })
+                .catch(function () {
+                    labsRefreshBtn.disabled = false;
+                    labsBody.textContent = '';
+                    labsBody.appendChild(el('div', 'c1b-labs-empty err', '1C სერვერთან კავშირის შეცდომა'));
+                });
+        }
+
+        labsBtn.addEventListener('click', function () {
+            var opening = labsPanel.hidden;
+            labsPanel.hidden = !opening;
+            labsBtn.classList.toggle('is-open', opening);
+            if (opening) {
+                if (labData) renderLabTable();
+                else loadLabs();
+            }
+        });
+        labsCloseBtn.addEventListener('click', function () {
+            labsPanel.hidden = true;
+            labsBtn.classList.remove('is-open');
+        });
+        labsRefreshBtn.addEventListener('click', function () {
+            labData = null;
+            loadLabs();
+        });
+        labsFilter.addEventListener('input', renderLabTable);
+        abnCheck.addEventListener('change', renderLabTable);
+        labsCopyBtn.addEventListener('click', function () {
+            if (!labData || !labData.panels || !labData.panels.length) return;
+            var pan = labData.panels.find(function (x) { return x.id === activePanelId; }) || labData.panels[0];
+            var txt = buildLabCopyText(pan, labData);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(function () {
+                    labsCopyBtn.textContent = '✓ დაკოპირდა';
+                    setTimeout(function () { labsCopyBtn.textContent = 'კოპირება'; }, 1600);
+                }).catch(function () {});
+            }
+        });
 
         // Events
         connectBtn.addEventListener('click', function () {

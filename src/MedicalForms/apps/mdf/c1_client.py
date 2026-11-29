@@ -174,7 +174,8 @@ class C1ReadOnlyClient:
                 raise C1ODataError('1C ავტორიზაცია ვერ მოხერხდა — შეამოწმეთ მომხმარებელი და პაროლი', 401)
             if exc.code == 403:
                 raise C1ODataError('წვდომა აკრძალულია (HTTP 403)', 403)
-            msg = f'1C OData HTTP {exc.code}' + (f': {detail}' if detail else '')
+            ent = resource.split('(', 1)[0]
+            msg = f'1C OData HTTP {exc.code} [{ent}]' + (f': {detail}' if detail else '')
             raise C1ODataError(msg, exc.code)
         except urllib.error.URLError as exc:
             raise C1ODataError(f'1C სერვერთან კავშირი ვერ დამყარდა: {exc.reason}', 0)
@@ -325,20 +326,45 @@ class C1ReadOnlyClient:
             ]
         return self._cached('active_inpatients', 120, _load)
 
-    def _query_catalog_patients(self, tokens: list[str]) -> list[dict[str, Any]]:
-        # 1C OData v2/v3 requires explicit `eq true` on substringof(...)
-        filt_sub = ' and '.join(f"substringof('{t}', Description) eq true" for t in tokens)
-        try:
-            return self.get_json(
-                'Catalog_Картотека',
-                {'$filter': f'DeletionMark eq false and {filt_sub}', '$select': 'Ref_Key,Description', '$top': '25'},
-            ).get('value', [])
-        except C1ODataError:
-            filt_like = ' and '.join(f"like(Description, '%{t}%')" for t in tokens)
-            return self.get_json(
-                'Catalog_Картотека',
-                {'$filter': f'DeletionMark eq false and {filt_like}', '$select': 'Ref_Key,Description', '$top': '25'},
-            ).get('value', [])
+    def _filter_by_text(
+        self, entity: str, field: str, tokens: list[str], select: str, top: str,
+    ) -> list[dict[str, Any]]:
+        """Auto-detect which string filter dialect this 1C 8.3 build accepts and cache it."""
+        dialects = (
+            lambda f, t: f"like({f}, '%{t}%') eq true",
+            lambda f, t: f"like({f}, '%{t}%')",
+            lambda f, t: f"substringof('{t}', {f}) eq true",
+            lambda f, t: f"substringof('{t}', {f})",
+            lambda f, t: f"{f} like '%{t}%'",
+            lambda f, t: f"startswith({f}, '{t}') eq true",
+            lambda f, t: f"startswith({f}, '{t}')",
+        )
+        cache_key = f'c1:{self._scope_id}:str_dialect'
+        cached_idx = self._cache_get(cache_key) if self._cache_get else None
+        order = list(range(len(dialects)))
+        if isinstance(cached_idx, int) and 0 <= cached_idx < len(dialects):
+            order.remove(cached_idx)
+            order.insert(0, cached_idx)
+
+        last_err: C1ODataError | None = None
+        for idx in order:
+            builder = dialects[idx]
+            expr = ' and '.join(builder(field, t) for t in tokens)
+            try:
+                rows = self.get_json(
+                    entity,
+                    {'$filter': f'DeletionMark eq false and {expr}', '$select': select, '$top': top},
+                ).get('value', [])
+                if self._cache_set:
+                    self._cache_set(cache_key, idx, 86400)
+                return rows
+            except C1ODataError as exc:
+                last_err = exc
+                if exc.status != 400:
+                    raise
+        if last_err is not None:
+            raise last_err
+        return []
 
     def search_patients(self, query: str) -> list[dict[str, Any]]:
         """Search entire 1C patient catalog & card numbers (order-agnostic multi-word)."""
@@ -352,7 +378,7 @@ class C1ReadOnlyClient:
         last_err: C1ODataError | None = None
 
         try:
-            for r in self._query_catalog_patients(tokens):
+            for r in self._filter_by_text('Catalog_Картотека', 'Description', tokens, 'Ref_Key,Description', '25'):
                 rk = r.get('Ref_Key', '')
                 if rk and rk not in seen:
                     seen.add(rk)
@@ -360,17 +386,15 @@ class C1ReadOnlyClient:
         except C1ODataError as exc:
             last_err = exc
 
-        if any(ch.isdigit() for ch in q) or not results:
+        if any(ch.isdigit() for ch in q) or '/' in q:
             try:
-                res = self.get_json(
+                crows = self._filter_by_text(
                     'Catalog_МедицинскиеКарты',
-                    {
-                        '$filter': f"DeletionMark eq false and substringof('{q_esc}', НомерКартыПредставление) eq true",
-                        '$select': 'Ref_Key,Description,НомерКартыПредставление,Пациент_Key',
-                        '$top': '15',
-                    },
+                    'НомерКартыПредставление',
+                    [q_esc],
+                    'Ref_Key,Description,НомерКартыПредставление,Пациент_Key',
+                    '15',
                 )
-                crows = res.get('value', [])
                 extra_pks = [r.get('Пациент_Key', '') for r in crows if r.get('Пациент_Key') not in seen]
                 pnames = self.fetch_names_by_keys('Catalog_Картотека', extra_pks)
                 for c in crows:
@@ -399,23 +423,29 @@ class C1ReadOnlyClient:
         seen: set[str] = set()
         last_err: C1ODataError | None = None
 
-        # When empty query, load active inpatients; when typing, use cached inpatients instantly if warm
+        def _match_inpatients(pool: list[dict[str, Any]]) -> None:
+            for item in pool:
+                pk = item.get('patient_key', '')
+                if not pk or pk in seen:
+                    continue
+                if tokens:
+                    hay = f"{item.get('patient_name', '')} {item.get('card_number', '')} {item.get('ward_name', '')}".lower()
+                    if not all(tok in hay for tok in tokens):
+                        continue
+                seen.add(pk)
+                results.append(item)
+                if len(results) >= 25:
+                    return
+
         cached_inpatients = self._cache_get(f'c1:{self._scope_id}:active_inpatients') if self._cache_get else None
+        checked_inpatients = False
         if not q or cached_inpatients is not None:
+            checked_inpatients = True
             try:
                 pool = cached_inpatients if cached_inpatients is not None else self.get_active_inpatients()
-                for item in pool:
-                    pk = item.get('patient_key', '')
-                    if not pk or pk in seen:
-                        continue
-                    if tokens:
-                        hay = f"{item.get('patient_name', '')} {item.get('card_number', '')} {item.get('ward_name', '')}".lower()
-                        if not all(tok in hay for tok in tokens):
-                            continue
-                    seen.add(pk)
-                    results.append(item)
-                    if len(results) >= 25:
-                        return results
+                _match_inpatients(pool)
+                if len(results) >= 25 or not q:
+                    return results
             except C1ODataError as exc:
                 last_err = exc
 
@@ -440,6 +470,14 @@ class C1ReadOnlyClient:
                             break
             except C1ODataError as exc:
                 last_err = exc
+
+        # Fallback: if catalog search failed or found nothing, also search active inpatients in Python
+        if q and not results and not checked_inpatients:
+            try:
+                _match_inpatients(self.get_active_inpatients())
+            except C1ODataError as exc:
+                if last_err is None:
+                    last_err = exc
 
         if not results and last_err is not None:
             raise last_err

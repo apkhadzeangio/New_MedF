@@ -145,6 +145,7 @@ API_URLS = [
     path('api/1c/logout/', c1_bridge.logout_1c, name='c1-logout'),
     path('api/1c/search/', c1_bridge.search, name='c1-search'),
     path('api/1c/patient/', c1_bridge.patient, name='c1-patient'),
+    path('api/1c/labs/', c1_bridge.labs, name='c1-labs'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]
 

@@ -16,9 +16,10 @@ if str(_APP_DIR) not in sys.path:
     sys.path.insert(0, str(_APP_DIR))
 
 try:
-    from apps.mdf import c1_client
+    from apps.mdf import c1_client, c1_labs
 except ImportError:  # pragma: no cover - standalone unittest without Django
     import c1_client  # type: ignore[no-redef]
+    import c1_labs  # type: ignore[no-redef]
 
 
 def _mock_payload(path: str) -> dict:
@@ -82,13 +83,62 @@ def _mock_patient_registers(path: str) -> dict:
     if path.endswith('/Catalog_МКБ10'):
         return {'value': [{'Ref_Key': 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'Code': 'I70.2', 'Description': 'ათეროსკლეროზი'}]}
     if path.endswith('/InformationRegister_ПоказателиЗдоровья_RecordType'):
-        return {'value': [{'Period': '2026-11-25T10:00:00', 'ВидРезультата_Key': '99990001-9999-9999-9999-999999999999',
-                           'ЕдиницаИзмерения_Key': '99990002-9999-9999-9999-999999999999',
-                           'ЗначениеПоказателяЗдоровья': '4.4', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String'}]}
+        return {'value': [
+            # CBC #1 (24.11 09:00)
+            {'Recorder': '10000001-0000-0000-0000-000000000001', 'Period': '2026-11-24T09:00:00', 'Active': True,
+             'ВидРезультата_Key': '99990010-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990003-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '12.0', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '13.0', 'ЗначениеПоказателяЗдоровьяМаксимум': '17.0', 'Флаг': 'L', 'НомерПП': 1},
+            {'Recorder': '10000001-0000-0000-0000-000000000001', 'Period': '2026-11-24T09:00:00', 'Active': True,
+             'ВидРезультата_Key': '99990011-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990004-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '14.5', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '4.0', 'ЗначениеПоказателяЗдоровьяМаксимум': '10.0', 'Флаг': 'H', 'НомерПП': 2},
+            # CBC #2 (26.11 08:30) — HGB dropped, WBC decreased
+            {'Recorder': '10000002-0000-0000-0000-000000000002', 'Period': '2026-11-26T08:30:00', 'Active': True,
+             'ВидРезультата_Key': '99990010-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990003-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '10.5', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '13.0', 'ЗначениеПоказателяЗдоровьяМаксимум': '17.0', 'Флаг': 'L', 'НомерПП': 1},
+            {'Recorder': '10000002-0000-0000-0000-000000000002', 'Period': '2026-11-26T08:30:00', 'Active': True,
+             'ВидРезультата_Key': '99990011-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990004-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '9.2', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '4.0', 'ЗначениеПоказателяЗдоровьяМаксимум': '10.0', 'Флаг': '', 'НомерПП': 2},
+            # Biochem draw same morning (K+ at 10:00, CREA at 10:25 -> merged into 1 column)
+            {'Recorder': '10000003-0000-0000-0000-000000000003', 'Period': '2026-11-25T10:00:00', 'Active': True,
+             'ВидРезультата_Key': '99990001-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990002-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '4.4', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '3.5', 'ЗначениеПоказателяЗдоровьяМаксимум': '5.1', 'Флаг': '', 'НомерПП': 1},
+            {'Recorder': '10000004-0000-0000-0000-000000000004', 'Period': '2026-11-25T10:25:00', 'Active': True,
+             'ВидРезультата_Key': '99990012-9999-9999-9999-999999999999', 'ЕдиницаИзмерения_Key': '99990005-9999-9999-9999-999999999999',
+             'ЗначениеПоказателяЗдоровья': '140', 'ЗначениеПоказателяЗдоровья_Type': 'Edm.String',
+             'ЗначениеПоказателяЗдоровьяМинимум': '62', 'ЗначениеПоказателяЗдоровьяМаксимум': '106', 'Флаг': 'H', 'НомерПП': 1},
+        ]}
+    if path.endswith('/Document_МедицинскийДокумент'):
+        return {'value': [
+            {'Ref_Key': '10000001-0000-0000-0000-000000000001', 'Date': '2026-11-24T09:00:00', 'ШаблонМедицинскогоДокумента_Key': '20000001-0000-0000-0000-000000000001'},
+            {'Ref_Key': '10000002-0000-0000-0000-000000000002', 'Date': '2026-11-26T08:30:00', 'ШаблонМедицинскогоДокумента_Key': '20000001-0000-0000-0000-000000000001'},
+            {'Ref_Key': '10000003-0000-0000-0000-000000000003', 'Date': '2026-11-25T10:00:00', 'ШаблонМедицинскогоДокумента_Key': '20000002-0000-0000-0000-000000000002'},
+            {'Ref_Key': '10000004-0000-0000-0000-000000000004', 'Date': '2026-11-25T10:25:00', 'ШаблонМедицинскогоДокумента_Key': '20000003-0000-0000-0000-000000000003'},
+        ]}
+    if path.endswith('/Catalog_ШаблоныМедицинскихДокументов'):
+        return {'value': [
+            {'Ref_Key': '20000001-0000-0000-0000-000000000001', 'Description': 'სისხლის საერთო ანალიზი'},
+            {'Ref_Key': '20000002-0000-0000-0000-000000000002', 'Description': 'კალიუმი სისხლში (K+)'},
+            {'Ref_Key': '20000003-0000-0000-0000-000000000003', 'Description': 'კრეატინინი (CREA)'},
+        ]}
     if path.endswith('/ChartOfCharacteristicTypes_ВидыПоказателейЗдоровья'):
-        return {'value': [{'Ref_Key': '99990001-9999-9999-9999-999999999999', 'Description': 'K+'}]}
+        return {'value': [
+            {'Ref_Key': '99990001-9999-9999-9999-999999999999', 'Description': 'K+'},
+            {'Ref_Key': '99990010-9999-9999-9999-999999999999', 'Description': 'HGB'},
+            {'Ref_Key': '99990011-9999-9999-9999-999999999999', 'Description': 'WBC'},
+            {'Ref_Key': '99990012-9999-9999-9999-999999999999', 'Description': 'CREA'},
+        ]}
     if path.endswith('/Catalog_ЕдиницыИзмеренияПоказателей'):
-        return {'value': [{'Ref_Key': '99990002-9999-9999-9999-999999999999', 'Description': 'mmol/L'}]}
+        return {'value': [
+            {'Ref_Key': '99990002-9999-9999-9999-999999999999', 'Description': 'mmol/L'},
+            {'Ref_Key': '99990003-9999-9999-9999-999999999999', 'Description': 'g/dL'},
+            {'Ref_Key': '99990004-9999-9999-9999-999999999999', 'Description': '10^9/L'},
+            {'Ref_Key': '99990005-9999-9999-9999-999999999999', 'Description': 'umol/L'},
+        ]}
     return {'value': []}
 
 
@@ -108,6 +158,11 @@ class _Mock1CHandler(BaseHTTPRequestHandler):
             return
         decoded_full = urllib.parse.unquote(self.path)
         if 'slicelast()' in decoded_full.lower() and '$top' in decoded_full.lower():
+            self.send_response(400)
+            self.end_headers()
+            return
+        # Simulate strict 1C build that rejects `like(...)` and requires `substringof(...) eq true`
+        if 'like(' in decoded_full.lower() or ' like ' in decoded_full.lower():
             self.send_response(400)
             self.end_headers()
             return
@@ -194,3 +249,36 @@ class C1ClientTests(unittest.TestCase):
         with self.assertRaises(c1_client.C1ODataError) as ctx:
             client.verify_connection()
         self.assertEqual(ctx.exception.status, 401)
+
+    def test_lab_dynamics_cbc_biochem_and_trends(self):
+        mem: dict = {}
+        client = c1_client.C1ReadOnlyClient(
+            self.url, 'ექიმი ტესტი', 'pass123',
+            cache_getter=mem.get, cache_setter=lambda k, v, t: mem.__setitem__(k, v),
+        )
+        # Also tests resolving patient automatically via card_number without patient_key
+        data = c1_labs.fetch_patient_lab_dynamics(client, card_number='3808/26')
+        self.assertTrue(data['found'])
+        self.assertEqual(data['total_runs'], 4)
+        by_id = {p['id']: p for p in data['panels']}
+        self.assertIn('cbc', by_id)
+        self.assertIn('biochem', by_id)
+        self.assertIn('all', by_id)
+
+        cbc = by_id['cbc']
+        self.assertEqual(len(cbc['columns']), 2)
+        hgb = next(r for r in cbc['rows'] if r['name'] == 'HGB')
+        self.assertEqual(hgb['cells'][0]['value'], '12.0')
+        self.assertEqual(hgb['cells'][1]['value'], '10.5')
+        self.assertEqual(hgb['trend']['direction'], 'down')
+        self.assertAlmostEqual(hgb['trend']['delta'], -1.5)
+        self.assertTrue(hgb['has_abnormal'])
+
+        # Same-morning K+ & CREA merge cleanly into 1 biochem column
+        bio = by_id['biochem']
+        self.assertEqual(len(bio['columns']), 1)
+        self.assertEqual(len(bio['rows']), 2)
+
+        # Unified "all" panel holds all 4 parameters across 3 chronological columns
+        self.assertEqual(len(by_id['all']['columns']), 3)
+        self.assertEqual(len(by_id['all']['rows']), 4)
