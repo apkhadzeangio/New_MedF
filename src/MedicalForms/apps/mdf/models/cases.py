@@ -132,6 +132,7 @@ class CaseProcedure(models.Model):
     )
     devices = models.JSONField('ბალონები და სტენტები', default=list, blank=True)
     note = models.TextField('შენიშვნა', blank=True)
+    followup_closed = models.BooleanField('follow-up დასრულებულია', default=False)
     created_at = models.DateTimeField(default=timezone.now)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     updated_at = models.DateTimeField(auto_now=True)

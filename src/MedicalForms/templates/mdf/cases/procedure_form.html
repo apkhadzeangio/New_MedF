@@ -67,6 +67,10 @@
                 <label class="fld">შენიშვნა
                     <textarea name="note" class="form-control" rows="3" maxlength="2000">{{ values.note }}</textarea>
                 </label>
+                {% if proc %}
+                <label class="pr-check"><input type="checkbox" name="followup_closed" {% if values.followup_closed %}checked{% endif %}>
+                    follow-up დასრულებულია <small class="text-muted">(ვიზიტების შეხსენება აღარ გამოჩნდება)</small></label>
+                {% endif %}
             </section>
 
             <div class="d-flex gap-2 flex-wrap">

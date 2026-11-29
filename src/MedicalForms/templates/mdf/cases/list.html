@@ -19,6 +19,7 @@
         {% for key, label, n in tabs %}
         <a role="tab" href="?s={{ key }}" class="{% if key == status %}active{% endif %}" aria-selected="{% if key == status %}true{% else %}false{% endif %}">{{ label }} <span>{{ n }}</span></a>
         {% endfor %}
+        <a role="tab" href="{% url 'cases-followup' %}" aria-selected="false">Follow-up{% if followup_n %} <span class="fu-tab-n">{{ followup_n }}</span>{% endif %}</a>
     </div>
 
     <form class="search-box" method="get" role="search">

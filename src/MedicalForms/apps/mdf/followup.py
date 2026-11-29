@@ -110,3 +110,99 @@ def doppler_options(case, side):
         if m:
             out.append({'pk': study.pk, 'date': study.performed_on, **{k: m.get(k) for k in ('abi', 'tbi', 'ap', 'tp')}})
     return out
+
+
+# ---- Schedule: 1 · 3 · 6 · 12 months, then once a year ----
+# (kind, months after the procedure, days of grace before it counts as overdue)
+PLAN = (('control', 0, 0), ('m1', 1, 14), ('m3', 3, 30), ('m6', 6, 30), ('m12', 12, 60))
+SOON_DAYS = 14
+STATUS_LABELS = {
+    'done': 'ჩატარდა', 'missed': 'გამოტოვდა', 'overdue': 'ვადაგადაცილებული',
+    'due': 'ვადაშია', 'planned': 'დაგეგმილი',
+}
+KIND_LABELS = {
+    'control': 'საკონტროლო', 'm1': '1 თვე', 'm3': '3 თვე', 'm6': '6 თვე', 'm12': '12 თვე', 'annual': 'წლიური',
+}
+
+
+def add_months(day, months):
+    import calendar
+    import datetime
+
+    month0 = day.month - 1 + months
+    year, month = day.year + month0 // 12, month0 % 12 + 1
+    return datetime.date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def _slots(performed_on, today):
+    import datetime
+
+    for kind, months, grace in PLAN:
+        due = performed_on + datetime.timedelta(days=30) if kind == 'control' else add_months(performed_on, months)
+        yield kind, due, grace
+    years = 2
+    while True:
+        due = add_months(performed_on, 12 * years)
+        yield 'annual', due, 60
+        if due > today:
+            return
+        years += 1
+
+
+def schedule(procedure, visits, today):
+    """Planned visits of one procedure with their status, oldest first."""
+    import datetime
+
+    out = []
+    for kind, due, grace in _slots(procedure.performed_on, today):
+        if kind == 'annual':
+            done = any(v.kind == 'annual' and abs((v.visited_on - due).days) <= 120 for v in visits)
+        else:
+            done = any(v.kind == kind for v in visits)
+        late = due + datetime.timedelta(days=grace)
+        if done:
+            status = 'done'
+        elif any(v.visited_on > late for v in visits):
+            status = 'missed'
+        elif today > late:
+            status = 'overdue'
+        elif today >= due - datetime.timedelta(days=SOON_DAYS):
+            status = 'due'
+        else:
+            status = 'planned'
+        out.append({'kind': kind, 'label': KIND_LABELS[kind], 'due': due, 'status': status,
+                    'status_label': STATUS_LABELS[status]})
+    return out
+
+
+def next_visit(slots):
+    """The visit to do now: the latest one already due (older missed ones no longer matter), else the next planned."""
+    pending = [s for s in slots if s['status'] in ('overdue', 'due', 'planned')]
+    current = [s for s in pending if s['status'] in ('overdue', 'due')]
+    return current[-1] if current else (pending[0] if pending else None)
+
+
+def open_procedures(queryset):
+    """Procedures whose follow-up is still running: not closed and not followed by a newer one on the same limb."""
+    procs = list(queryset)
+    latest = {}
+    for p in procs:
+        key = (p.case_id, p.side)
+        if key not in latest or (p.performed_on, p.pk) > (latest[key].performed_on, latest[key].pk):
+            latest[key] = p
+    return [p for p in procs if not p.followup_closed and latest[(p.case_id, p.side)] is p]
+
+
+def due_list(queryset, today, horizon_days=30, everything=False):
+    """[{p, slot}] of running procedures whose next visit is overdue or within the horizon."""
+    import datetime
+
+    rows = []
+    limit = today + datetime.timedelta(days=horizon_days)
+    for p in open_procedures(queryset):
+        slot = next_visit(schedule(p, list(p.visits.all()), today))
+        if slot and (everything or slot['status'] in ('overdue', 'due') or slot['due'] <= limit):
+            rows.append({'p': p, 'slot': slot})
+    order = {'overdue': 0, 'due': 1, 'planned': 2}
+    rows.sort(key=lambda r: (order[r['slot']['status']], r['slot']['due']))
+    return rows

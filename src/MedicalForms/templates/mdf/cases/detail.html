@@ -126,6 +126,18 @@
                     {% if pv.p.note %}<p class="pr-note">{{ pv.p.note|linebreaksbr }}</p>{% endif %}
                 </div>
             </div>
+            {% if pv.slots %}
+            <ol class="fu-plan" aria-label="follow-up განრიგი">
+                {% for sl in pv.slots %}
+                <li class="fu-slot {{ sl.status }}">
+                    {% if sl.status == 'overdue' or sl.status == 'due' or sl.status == 'planned' %}<a href="{% url 'case-visit-new' pv.p.pk %}?kind={{ sl.kind }}">{% endif %}
+                    <b>{{ sl.label }}</b><span>{{ sl.due|date:'d.m.Y' }} · {{ sl.status_label }}</span>
+                    {% if sl.status == 'overdue' or sl.status == 'due' or sl.status == 'planned' %}</a>{% endif %}
+                </li>
+                {% endfor %}
+            </ol>
+            {% elif pv.p.followup_closed %}<p class="fu-empty">Follow-up დასრულებულია.</p>
+            {% else %}<p class="fu-empty">ამ კიდურზე უფრო ახალი ინტერვენციაა — განრიგი იქ გრძელდება.</p>{% endif %}
             {% include "mdf/cases/_followup_table.html" with visits=pv.visits %}
         </article>
         {% empty %}

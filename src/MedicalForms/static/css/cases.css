@@ -1025,3 +1025,40 @@ body.cs-present {
     .fu-table td::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
     .fu-table td.fu-act::before { content: none; }
 }
+
+/* ---- Follow-up schedule ---- */
+.fu-plan { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.fu-slot > a, .fu-slot > b { text-decoration: none; color: inherit; }
+.fu-slot { border-radius: 10px; border: 1.5px solid var(--line); background: #fff; font-size: 13px; line-height: 1.3; }
+.fu-slot > a { display: block; padding: 6px 10px; }
+.fu-slot:not(:has(> a)) { padding: 6px 10px; }
+.fu-slot b { display: block; font-size: 13px; }
+.fu-slot span { color: var(--muted); white-space: nowrap; }
+.fu-slot.done { background: #EAF7F0; border-color: #A6D8BE; }
+.fu-slot.done span { color: #14613F; }
+.fu-slot.missed { opacity: .6; border-style: dashed; }
+.fu-slot.overdue { background: #FDECEA; border-color: #B42318; }
+.fu-slot.overdue span { color: #8B1A12; font-weight: 600; }
+.fu-slot.due { background: #FFF4E5; border-color: #B54708; }
+.fu-slot.due span { color: #8A3A05; font-weight: 600; }
+.fu-slot > a:hover { background: rgba(0, 0, 0, .03); }
+.fu-tab-n { background: #B42318 !important; color: #fff !important; }
+.fu-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.fu-due { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fu-due-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; background: #fff; border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow); border-left: 0; }
+.fu-due-main { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fu-due-main b { font-size: 16px; }
+.fu-due-main span, .fu-due-main small { color: var(--muted); font-size: 14px; }
+.fu-due-when { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.fu-due-when span { font-variant-numeric: tabular-nums; }
+.fu-due-when em { font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.fu-due-row.overdue { box-shadow: inset 4px 0 0 #B42318, var(--shadow); }
+.fu-due-row.overdue em { color: #B42318; }
+.fu-due-row.due { box-shadow: inset 4px 0 0 #B54708, var(--shadow); }
+.fu-due-row.due em { color: #B54708; }
+.fu-legend { margin-top: 14px; font-size: 13px; }
+.pr-check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
+@media (max-width: 600px) {
+    .fu-due-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .fu-due-row > .x-btn { grid-column: 1 / -1; justify-self: start; }
+}

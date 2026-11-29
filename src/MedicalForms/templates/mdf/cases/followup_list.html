@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load static_version mdf_tags %}
+
+{% block title %}Follow-up — ქეისები{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static_v 'css/cases.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-main">
+    <div class="page-head">
+        <h1>ქეისები <span class="count">· follow-up ვიზიტები</span></h1>
+        <a class="x-btn primary" href="{% url 'case-new' %}">+ ახალი ქეისი</a>
+    </div>
+
+    <div class="cs-tabs" role="tablist">
+        {% for key, label, n in tabs %}
+        <a role="tab" href="{% url 'cases' %}?s={{ key }}" aria-selected="false">{{ label }} <span>{{ n }}</span></a>
+        {% endfor %}
+        <a role="tab" href="{% url 'cases-followup' %}" class="active" aria-selected="true">Follow-up{% if followup_n %} <span class="fu-tab-n">{{ followup_n }}</span>{% endif %}</a>
+    </div>
+
+    <div class="fu-filter">
+        <a class="x-btn sm{% if not everything %} primary{% endif %}" href="{% url 'cases-followup' %}">ვადაგადაცილებული და 30 დღეში</a>
+        <a class="x-btn sm{% if everything %} primary{% endif %}" href="{% url 'cases-followup' %}?all=1">ყველა მიმდინარე</a>
+    </div>
+
+    {% if rows %}
+    <ul class="fu-due">
+        {% for r in rows %}
+        <li class="fu-due-row {{ r.slot.status }}">
+            <a class="fu-due-main" href="{% url 'case' r.p.case_id %}#proc-{{ r.p.pk }}">
+                <b>{{ r.p.case.patient_name }}</b>
+                <span>{{ r.side_name }} კიდური · ინტერვენცია {{ r.p.performed_on|date:'d.m.Y' }}{% if r.p.operator %} · {{ r.p.operator|who }}{% endif %}</span>
+                {% if r.last %}<small>ბოლო ვიზიტი: {{ r.last.visited_on|date:'d.m.Y' }}{% if r.last.abi is not None %} · ABI {{ r.last.abi|floatformat:2 }}{% endif %}</small>{% endif %}
+            </a>
+            <div class="fu-due-when">
+                <b>{{ r.slot.label }}</b>
+                <span>{{ r.slot.due|date:'d.m.Y' }}</span>
+                <em>{% if r.days < 0 %}{{ r.late }} დღით გადაცილებული{% elif r.days == 0 %}დღეს{% else %}{{ r.days }} დღეში{% endif %}</em>
+            </div>
+            <a class="x-btn sm primary" href="{% url 'case-visit-new' r.p.pk %}?kind={{ r.slot.kind }}">+ ვიზიტი</a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted">{% if everything %}მიმდინარე follow-up არ არის.{% else %}ახლა არავის ვადა არ ახლოვდება. <a href="?all=1">ყველა მიმდინარე</a>{% endif %}</p>
+    {% endif %}
+    <p class="fu-legend text-muted">განრიგი: საკონტროლო (≤30 დღე) · 1 · 3 · 6 · 12 თვე · შემდეგ ყოველწლიურად. ახალი ინტერვენცია იმავე კიდურზე ძველის განრიგს ცვლის; დასრულება — ოქმის რედაქტირებიდან.</p>
+</div>
+{% endblock %}

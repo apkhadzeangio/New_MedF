@@ -12,6 +12,7 @@ from ..board import clean_text, doctors, person_name
 from ..duty import strip_astral
 from ..models import BoardPatient, Case, CasePhoto
 from .doppler_views import doppler_view
+from .followups import followup_badge
 from .photos import _date, _photos_by_kind
 from .procedures import procedure_views
 from .staging_views import _limbs_of, case_limb_metrics, case_plan_info, staging_views
@@ -53,6 +54,7 @@ class CaseListView(LoginRequiredMixin, generic.TemplateView):
         ctx.update({
             'cases': cases, 'q': q, 'status': status,
             'tabs': [(key, label, counts.get(key, 0)) for key, label in Case.Status.choices],
+            'followup_n': followup_badge(),
             'today': timezone.localdate(),
         })
         return ctx
