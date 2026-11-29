@@ -1,7 +1,7 @@
 """Domain-grouped URL routing for the MedicalForms (`mdf`) application."""
 from django.urls import path
 
-from . import blood, board, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from . import blood, board, c1_bridge, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
 
 AUTH_URLS = [
     path('', views.LoginView.as_view(), name='login'),
@@ -140,6 +140,11 @@ PREOP_URLS = [
 API_URLS = [
     path('api/medicines/', views.MedicineAPIView.as_view(), name='medicines'),
     path('api/notes/', views.NoteAPIView.as_view(), name='notes'),
+    path('api/1c/ping/', c1_bridge.ping, name='c1-ping'),
+    path('api/1c/login/', c1_bridge.login_1c, name='c1-login'),
+    path('api/1c/logout/', c1_bridge.logout_1c, name='c1-logout'),
+    path('api/1c/search/', c1_bridge.search, name='c1-search'),
+    path('api/1c/patient/', c1_bridge.patient, name='c1-patient'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]
 
