@@ -147,6 +147,53 @@ class CaseProcedure(models.Model):
         return f'{self.case} — {self.get_side_display()} {self.performed_on:%d.%m.%Y}'
 
 
+class FollowUpVisit(models.Model):
+    """A control / follow-up visit after a cath-lab procedure: hemodynamics, duplex per treated segment, clinic."""
+
+    class Kind(models.TextChoices):
+        CONTROL = 'control', 'საკონტროლო (გაწერამდე / ≤30 დღე)'
+        M1 = 'm1', '1 თვე'
+        M3 = 'm3', '3 თვე'
+        M6 = 'm6', '6 თვე'
+        M12 = 'm12', '12 თვე'
+        ANNUAL = 'annual', 'ყოველწლიური'
+        UNPLANNED = 'unplanned', 'დაუგეგმავი'
+
+    class Reintervention(models.TextChoices):
+        UNKNOWN = '', '—'
+        NO = 'no', 'არ არის საჭირო'
+        YES = 'yes', 'საჭიროა ხელახალი ჩარევა'
+
+    procedure = models.ForeignKey(CaseProcedure, on_delete=models.PROTECT, related_name='visits')
+    visited_on = models.DateField('ვიზიტის თარიღი', default=timezone.localdate)
+    kind = models.CharField('ვიზიტი', max_length=10, choices=Kind.choices, default=Kind.CONTROL)
+    abi = models.FloatField('ABI', null=True, blank=True)
+    tbi = models.FloatField('TBI', null=True, blank=True)
+    ap = models.FloatField('კოჭის წნევა', null=True, blank=True)
+    tp = models.FloatField('თითის წნევა', null=True, blank=True)
+    # [{'seg': 'sfa2', 'psv': 180, 'psvr': 2.1, 'patency': 'patent'|'restenosis'|'occlusion'|''}]
+    duplex = models.JSONField('დუპლექსი ჩარეულ სეგმენტებზე', default=list, blank=True)
+    rutherford = models.PositiveSmallIntegerField('Rutherford', null=True, blank=True)
+    wound = models.PositiveSmallIntegerField('ჭრილობა (WIfI W)', null=True, blank=True)
+    walking_m = models.PositiveIntegerField('სიარულის მანძილი (მ)', null=True, blank=True)
+    reintervention = models.CharField('ხელახალი ჩარევა', max_length=3, choices=Reintervention.choices,
+                                      blank=True, default='')
+    note = models.TextField('შენიშვნა', blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+
+    class Meta:
+        db_table = 'case_followups'
+        ordering = ('visited_on', 'id')
+        verbose_name = 'follow-up ვიზიტი'
+        verbose_name_plural = 'follow-up ვიზიტები'
+
+    def __str__(self):
+        return f'{self.procedure} — {self.get_kind_display()} {self.visited_on:%d.%m.%Y}'
+
+
 @receiver(post_delete, sender=CasePhoto)
 @receiver(post_delete, sender=DopplerStudy)
 def _delete_private_files(sender, instance, **kwargs):

@@ -122,3 +122,92 @@ class ProcedureViewTests(PrivateMediaTest):
     def test_backup_includes_procedures(self):
         from ..views import BACKUP_MODELS
         self.assertIn('mdf.caseprocedure', BACKUP_MODELS)
+
+
+class FollowUpLogicTests(SimpleTestCase):
+
+    def test_treated_segments_and_duplex(self):
+        from .. import followup
+        segs = followup.treated_segments([{'segments': ['pop1', 'sfa2']}, {'segments': ['sfa2', 'bogus']}, 'x'])
+        self.assertEqual(segs, ['sfa2', 'pop1'])
+        rows = followup.clean_duplex([
+            {'seg': 'pop1', 'psv': '210', 'psvr': '2,45', 'patency': 'restenosis'},
+            {'seg': 'sfa2', 'psv': '', 'psvr': '', 'patency': ''},          # empty -> dropped
+            {'seg': 'at1', 'psv': '100'},                                      # not treated -> dropped
+            {'seg': 'sfa2', 'psv': '5000', 'psvr': '1.1', 'patency': 'weird'},
+        ], segs)
+        self.assertEqual(rows, [{'seg': 'sfa2', 'psv': None, 'psvr': 1.1, 'patency': ''},
+                                {'seg': 'pop1', 'psv': 210, 'psvr': 2.45, 'patency': 'restenosis'}])
+
+    def test_suggest_kind(self):
+        import datetime
+
+        from .. import followup
+        d0 = datetime.date(2026, 1, 1)
+        days = {3: 'control', 40: 'm1', 95: 'm3', 190: 'm6', 370: 'm12', 800: 'annual'}
+        for n, kind in days.items():
+            self.assertEqual(followup.suggest_kind(d0, d0 + datetime.timedelta(days=n)), kind)
+
+
+class FollowUpViewTests(PrivateMediaTest):
+
+    def _proc(self):
+        import datetime
+
+        from ..models import Case, CaseProcedure
+        case = Case.objects.create(patient_name='ტესტი ტესტაძე', side='L')
+        return CaseProcedure.objects.create(
+            case=case, side='L', performed_on=datetime.date(2026, 10, 1),
+            devices=[{'kind': 'stent', 'subtype': 'des', 'segments': ['sfa2', 'sfa3']}])
+
+    def test_create_edit_show_and_delete(self):
+        from ..models import FollowUpVisit
+        proc = self._proc()
+        page = self.client.get(reverse('case-visit-new', args=[proc.pk]))
+        self.assertContains(page, 'name="psv_sfa2"')
+        self.assertContains(page, 'name="pat_sfa3"')
+        self.assertNotContains(page, 'name="psv_pop1"')
+        r = self.client.post(reverse('case-visit-new', args=[proc.pk]), {
+            'visited_on': '2026-11-02', 'kind': 'm1', 'abi': '0,92', 'tbi': '0.61', 'ap': '120', 'tp': '9999',
+            'psv_sfa2': '185', 'psvr_sfa2': '2,6', 'pat_sfa2': 'restenosis', 'pat_sfa3': 'patent',
+            'rutherford': '2', 'wound': '0', 'walking_m': '400', 'reintervention': 'yes', 'note': '<script>x</script>'})
+        self.assertRedirects(r, reverse('case', args=[proc.case_id]) + f'#proc-{proc.pk}')
+        v = FollowUpVisit.objects.get()
+        self.assertEqual((v.kind, v.abi, v.tbi, v.ap, v.tp, v.rutherford, v.wound, v.walking_m, v.reintervention),
+                         ('m1', 0.92, 0.61, 120, None, 2, 0, 400, 'yes'))
+        self.assertEqual([d['seg'] for d in v.duplex], ['sfa2', 'sfa3'])
+
+        detail = self.client.get(reverse('case', args=[proc.case_id]))
+        self.assertContains(detail, 'fu-dx restenosis')
+        self.assertContains(detail, 'ხელახალი ჩარევა')
+        self.assertContains(detail, '&lt;script&gt;')
+        self.assertNotContains(detail, '<script>x</script>')
+
+        # a date before the procedure or in the future is not accepted; a bad kind is guessed from the date
+        self.client.post(reverse('case-visit-edit', args=[v.pk]), {'visited_on': '2026-09-01', 'kind': 'zzz'})
+        v.refresh_from_db()
+        self.assertEqual((str(v.visited_on), v.kind, v.abi, v.duplex), ('2026-10-01', 'control', None, []))
+
+        # the procedure cannot be deleted while it has visits
+        self.client.post(reverse('case-procedure-delete', args=[proc.pk]))
+        self.assertTrue(type(proc).objects.filter(pk=proc.pk).exists())
+        self.client.post(reverse('case-visit-delete', args=[v.pk]))
+        self.assertFalse(FollowUpVisit.objects.exists())
+        self.client.post(reverse('case-procedure-delete', args=[proc.pk]))
+        self.assertFalse(type(proc).objects.filter(pk=proc.pk).exists())
+
+    def test_prefill_options_from_doppler(self):
+        import datetime
+
+        from ..models import DopplerStudy
+        proc = self._proc()
+        DopplerStudy.objects.create(case=proc.case, performed_on=datetime.date(2026, 11, 1), file='x.pdf',
+                                    data={'indices': {'L': {'abi_pt': 0.88, 'abi_dp': 0.95, 'tbi': 0.6}},
+                                          'pressures': {'L': {'pt': 120, 'dp': 130, 'toe': 70}}})
+        page = self.client.get(reverse('case-visit-new', args=[proc.pk]))
+        self.assertContains(page, 'id="fu-doppler"')
+        self.assertContains(page, 'data-tp="70')
+
+    def test_backup_includes_visits(self):
+        from ..views import BACKUP_MODELS
+        self.assertLess(BACKUP_MODELS.index('mdf.caseprocedure'), BACKUP_MODELS.index('mdf.followupvisit'))

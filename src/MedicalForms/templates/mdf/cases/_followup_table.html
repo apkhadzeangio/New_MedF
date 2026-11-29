@@ -1,0 +1,31 @@
+{% if visits %}
+<div class="fu-table-wrap">
+    <table class="fu-table">
+        <thead><tr><th>თარიღი</th><th>ვიზიტი</th><th>ABI</th><th>TBI</th><th>თითის წნ.</th><th>დუპლექსი</th><th>კლინიკა</th><th></th></tr></thead>
+        <tbody>
+            {% for fv in visits %}
+            <tr class="{% if fv.v.reintervention == 'yes' %}fu-alert{% endif %}">
+                <td data-l="თარიღი" class="fu-nw">{{ fv.v.visited_on|date:'d.m.Y' }}</td>
+                <td data-l="ვიზიტი">{{ fv.v.get_kind_display }}</td>
+                <td data-l="ABI" class="fu-n fu-{{ fv.abi_css }}">{% if fv.v.abi is not None %}{{ fv.v.abi|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td data-l="TBI" class="fu-n fu-{{ fv.tbi_css }}">{% if fv.v.tbi is not None %}{{ fv.v.tbi|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td data-l="თითის წნ." class="fu-n">{% if fv.v.tp is not None %}{{ fv.v.tp|floatformat:"-1" }}{% else %}—{% endif %}</td>
+                <td data-l="დუპლექსი">
+                    {% for d in fv.duplex %}<span class="fu-dx {{ d.patency }}">{{ d.seg }}{% if d.psv is not None %} · {{ d.psv }}{% endif %}{% if d.psvr is not None %} / {{ d.psvr|floatformat:"-2" }}{% endif %}{% if d.patency_label %} · {{ d.patency_label }}{% endif %}</span>{% empty %}—{% endfor %}
+                </td>
+                <td data-l="კლინიკა">
+                    {% if fv.v.rutherford is not None %}<span class="fu-cl">R{{ fv.v.rutherford }}</span>{% endif %}
+                    {% if fv.wound %}<span class="fu-cl">{{ fv.wound }}</span>{% endif %}
+                    {% if fv.v.walking_m is not None %}<span class="fu-cl">{{ fv.v.walking_m }} მ</span>{% endif %}
+                    {% if fv.v.reintervention == 'yes' %}<span class="fu-cl bad">ხელახალი ჩარევა</span>{% endif %}
+                    {% if fv.v.note %}<small class="fu-note">{{ fv.v.note }}</small>{% endif %}
+                </td>
+                <td class="fu-act"><a class="x-btn sm" href="{% url 'case-visit-edit' fv.v.pk %}">შეცვლა</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="fu-empty">Follow-up ვიზიტი ჯერ არ არის — დაამატეთ საკონტროლო დოპლერი.</p>
+{% endif %}

@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 
-from .. import cathlab, staging
+from .. import cathlab, followup, staging
 from ..board import clean_text, doctors, person_name
 from ..models import Case, CaseProcedure
 from .staging_views import LIMBS
@@ -19,7 +19,7 @@ from .staging_views import LIMBS
 def procedure_views(case):
     """[{p, side_name, rows, am, operator}] for the case page, oldest first."""
     out = []
-    for proc in case.procedures.select_related('operator').all():
+    for proc in case.procedures.select_related('operator').prefetch_related('visits').all():
         am = cathlab.procedure_map(case, proc.side, proc.devices)
         if am['proc']['focus']:
             am['view'] = am['proc']['focus']
@@ -29,6 +29,7 @@ def procedure_views(case):
             'operator': person_name(proc.operator),
             'rows': cathlab.devices_view(proc.devices),
             'am': am,
+            'visits': [followup.visit_view(v) for v in proc.visits.all()],
         })
     return out
 
@@ -124,6 +125,10 @@ class ProcedureDeleteView(LoginRequiredMixin, generic.View):
     def post(self, request, proc_pk):
         proc = get_object_or_404(CaseProcedure, pk=proc_pk)
         case_pk = proc.case_id
+        visits = proc.visits.count()
+        if visits:
+            messages.error(request, f'ოქმს {visits} follow-up ვიზიტი აქვს — ჯერ ისინი წაშალეთ.')
+            return HttpResponseRedirect(reverse('case-procedure-edit', args=[proc.pk]))
         proc.delete()
         messages.success(request, 'ინტერვენციის ოქმი წაიშალა.')
         return HttpResponseRedirect(reverse('case', args=[case_pk]) + '#procedures')
