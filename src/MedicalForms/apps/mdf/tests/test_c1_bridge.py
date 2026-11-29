@@ -106,6 +106,15 @@ class _Mock1CHandler(BaseHTTPRequestHandler):
             self.send_response(501)
             self.end_headers()
             return
+        decoded_full = urllib.parse.unquote(self.path)
+        if 'slicelast()' in decoded_full.lower() and '$top' in decoded_full.lower():
+            self.send_response(400)
+            self.end_headers()
+            return
+        if 'substringof(' in decoded_full.lower() and 'eq true' not in decoded_full.lower():
+            self.send_response(400)
+            self.end_headers()
+            return
         path = urllib.parse.unquote(urllib.parse.urlparse(self.path).path)
         raw = json.dumps(_mock_payload(path), ensure_ascii=False).encode('utf-8')
         self.send_response(200)
@@ -147,11 +156,22 @@ class C1ClientTests(unittest.TestCase):
         self.assertTrue(info['ok'])
         self.assertEqual(info['organization'], 'კლინიკა')
 
+        # Empty query loads active inpatients via SliceLast() without $top
+        active = client.bridge_search_patients('')
+        self.assertEqual(len(active), 1)
+        self.assertTrue(active[0]['is_active_inpatient'])
+        self.assertEqual(active[0]['card_number'], '3808/26')
+
         # Reversed word order ("გივი იასაღაშვილი" matches "იასაღაშვილი გივი")
         hits = client.bridge_search_patients('გივი იასაღაშვილი')
         self.assertEqual(len(hits), 1)
         self.assertTrue(hits[0]['is_active_inpatient'])
         self.assertEqual(hits[0]['card_number'], '3808/26')
+
+        # Direct catalog search with cold cache uses substringof(...) eq true
+        cold = c1_client.C1ReadOnlyClient(self.url, 'ექიმი ტესტი', 'pass123')
+        cat_hits = cold.bridge_search_patients('ყიფი')
+        self.assertEqual(len(cat_hits), 1)
 
         prof = client.bridge_get_patient_profile('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
         self.assertEqual(prof['patient_name'], 'იასაღაშვილი გივი')

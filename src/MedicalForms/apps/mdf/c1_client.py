@@ -163,11 +163,19 @@ class C1ReadOnlyClient:
                 data = resp.read()
                 return json.loads(data.decode('utf-8-sig'))
         except urllib.error.HTTPError as exc:
+            detail = ''
+            try:
+                raw = exc.read().decode('utf-8-sig', errors='replace')
+                j = json.loads(raw)
+                detail = str(j.get('odata.error', {}).get('message', {}).get('value') or '')[:180]
+            except Exception:
+                pass
             if exc.code == 401:
                 raise C1ODataError('1C ავტორიზაცია ვერ მოხერხდა — შეამოწმეთ მომხმარებელი და პაროლი', 401)
             if exc.code == 403:
                 raise C1ODataError('წვდომა აკრძალულია (HTTP 403)', 403)
-            raise C1ODataError(f'1C OData HTTP {exc.code}', exc.code)
+            msg = f'1C OData HTTP {exc.code}' + (f': {detail}' if detail else '')
+            raise C1ODataError(msg, exc.code)
         except urllib.error.URLError as exc:
             raise C1ODataError(f'1C სერვერთან კავშირი ვერ დამყარდა: {exc.reason}', 0)
         except TimeoutError:
@@ -208,9 +216,9 @@ class C1ReadOnlyClient:
         return out
 
     def get_lookups(self) -> dict[str, dict[str, str]]:
-        """Load and cache small 1C reference maps (departments, wards, employees)."""
+        """Load and cache small 1C reference maps (departments, wards)."""
         def _load() -> dict[str, dict[str, str]]:
-            def _map(entity: str, top: str = '5000') -> dict[str, str]:
+            def _map(entity: str, top: str = '1000') -> dict[str, str]:
                 try:
                     rows = self.get_json(entity, {'$select': 'Ref_Key,Description', '$top': top}).get('value', [])
                     return {r['Ref_Key']: r.get('Description', '') for r in rows if r.get('Ref_Key')}
@@ -219,7 +227,6 @@ class C1ReadOnlyClient:
             return {
                 'departments': _map('Catalog_СтруктураПредприятия'),
                 'wards': _map('Catalog_Палаты'),
-                'employees': _map('Catalog_Сотрудники'),
             }
         return self._cached('lookups', 600, _load)
 
@@ -245,7 +252,7 @@ class C1ReadOnlyClient:
                     }
         return out
 
-    def _fetch_attending_doctors(self, card_keys: list[str], emp_map: dict[str, str]) -> dict[str, str]:
+    def _fetch_attending_doctors(self, card_keys: list[str]) -> dict[str, str]:
         uniq = sorted({k for k in card_keys if k and k != EMPTY_GUID})
         latest: dict[str, tuple[str, str]] = {}
         for i in range(0, len(uniq), 12):
@@ -264,62 +271,74 @@ class C1ReadOnlyClient:
                 dk = r.get('ЛечащийВрач_Key', '')
                 if ck and dk and dk != EMPTY_GUID and (ck not in latest or per > latest[ck][0]):
                     latest[ck] = (per, dk)
-        return {ck: emp_map.get(dk, '') for ck, (_, dk) in latest.items()}
+        emp_names = self.fetch_names_by_keys('Catalog_Сотрудники', [dk for _, dk in latest.values()])
+        return {ck: emp_names.get(dk, '') for ck, (_, dk) in latest.items()}
 
-    def _fetch_ages_for_patients(self, patient_keys: list[str]) -> dict[str, int | None]:
-        uniq = sorted({k for k in patient_keys if k and k != EMPTY_GUID})
-        latest_dob: dict[str, tuple[str, str]] = {}
-        for i in range(0, len(uniq), 12):
-            chunk = uniq[i:i + 12]
-            filt = ' or '.join(f"Пациент_Key eq guid'{k}'" for k in chunk)
-            try:
-                res = self.get_json(
-                    'InformationRegister_ДанныеПациентов_RecordType',
-                    {'$filter': filt, '$select': 'Period,Пациент_Key,ДатаРождения', '$top': '120'},
-                )
-            except C1ODataError:
-                continue
-            for r in res.get('value', []):
+    def _fetch_raw_inpatient_rows(self) -> list[dict[str, Any]]:
+        select_cols = 'Period,Пациент_Key,МедицинскаяКарта_Key,Подразделение_Key,Палата_Key,ТипДвижения'
+        try:
+            return self.get_json(
+                'InformationRegister_ДвижениеПациентовВСтационаре/SliceLast()',
+                {'$select': select_cols},
+            ).get('value', [])
+        except C1ODataError:
+            since = (datetime.datetime.now() - datetime.timedelta(days=60)).strftime('%Y-%m-%dT00:00:00')
+            movs = self.get_json(
+                'InformationRegister_ДвижениеПациентовВСтационаре_RecordType',
+                {'$filter': f"Period ge datetime'{since}'", '$select': select_cols, '$top': '600'},
+            ).get('value', [])
+            movs.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
+            seen: set[str] = set()
+            deduped = []
+            for r in movs:
                 pk = r.get('Пациент_Key', '')
-                per = str(r.get('Period') or '')
-                dob = str(r.get('ДатаРождения') or '')
-                if pk and dob and dob != EMPTY_DATE and (pk not in latest_dob or per > latest_dob[pk][0]):
-                    latest_dob[pk] = (per, dob)
-        return {pk: _calc_age(dob) for pk, (_, dob) in latest_dob.items()}
+                if pk and pk not in seen:
+                    seen.add(pk)
+                    deduped.append(r)
+            return deduped
 
     def get_active_inpatients(self) -> list[dict[str, Any]]:
-        """Return currently hospitalized active inpatients (cached 60s)."""
+        """Return currently hospitalized active inpatients (fast, cached 120s)."""
         def _load() -> list[dict[str, Any]]:
             lookups = self.get_lookups()
-            res = self.get_json(
-                'InformationRegister_ДвижениеПациентовВСтационаре/SliceLast()',
-                {'$top': '1000', '$select': 'Period,Пациент_Key,МедицинскаяКарта_Key,Подразделение_Key,Палата_Key,ТипДвижения'},
-            )
-            rows = [r for r in res.get('value', []) if r.get('ТипДвижения') != 'Выписка']
+            raw_rows = self._fetch_raw_inpatient_rows()
+            discharged = ('выпис', 'выбыл', 'смерт', 'отказ', 'გაწერ')
+            rows = [r for r in raw_rows if not any(m in str(r.get('ТипДвижения') or '').lower() for m in discharged)]
             rows.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
-            rows = rows[:200]
+            rows = rows[:90]
             card_map = self._fetch_cards_map([r.get('МедицинскаяКарта_Key', '') for r in rows])
             rows = [r for r in rows if not card_map.get(r.get('МедицинскаяКарта_Key', ''), {}).get('close_date')]
-            pkeys = [r.get('Пациент_Key', '') for r in rows]
-            ckeys = [r.get('МедицинскаяКарта_Key', '') for r in rows]
-            pnames = self.fetch_names_by_keys('Catalog_Картотека', pkeys)
-            ages = self._fetch_ages_for_patients(pkeys)
-            doctors = self._fetch_attending_doctors(ckeys, lookups['employees'])
+            pnames = self.fetch_names_by_keys('Catalog_Картотека', [r.get('Пациент_Key', '') for r in rows])
             return [
                 {
                     'patient_key': r.get('Пациент_Key', ''),
                     'patient_name': pnames.get(r.get('Пациент_Key', ''), ''),
-                    'age': ages.get(r.get('Пациент_Key', '')),
+                    'age': None,
                     'card_key': r.get('МедицинскаяКарта_Key', ''),
                     'card_number': card_map.get(r.get('МедицинскаяКарта_Key', ''), {}).get('number', ''),
                     'department_name': lookups['departments'].get(r.get('Подразделение_Key', ''), ''),
                     'ward_name': lookups['wards'].get(r.get('Палата_Key', ''), ''),
-                    'attending_doctor': doctors.get(r.get('МедицинскаяКарта_Key', ''), ''),
+                    'attending_doctor': '',
                     'is_active_inpatient': True,
                 }
-                for r in rows if r.get('Пациент_Key')
+                for r in rows if r.get('Пациент_Key') and pnames.get(r.get('Пациент_Key', ''))
             ]
-        return self._cached('active_inpatients', 60, _load)
+        return self._cached('active_inpatients', 120, _load)
+
+    def _query_catalog_patients(self, tokens: list[str]) -> list[dict[str, Any]]:
+        # 1C OData v2/v3 requires explicit `eq true` on substringof(...)
+        filt_sub = ' and '.join(f"substringof('{t}', Description) eq true" for t in tokens)
+        try:
+            return self.get_json(
+                'Catalog_Картотека',
+                {'$filter': f'DeletionMark eq false and {filt_sub}', '$select': 'Ref_Key,Description', '$top': '25'},
+            ).get('value', [])
+        except C1ODataError:
+            filt_like = ' and '.join(f"like(Description, '%{t}%')" for t in tokens)
+            return self.get_json(
+                'Catalog_Картотека',
+                {'$filter': f'DeletionMark eq false and {filt_like}', '$select': 'Ref_Key,Description', '$top': '25'},
+            ).get('value', [])
 
     def search_patients(self, query: str) -> list[dict[str, Any]]:
         """Search entire 1C patient catalog & card numbers (order-agnostic multi-word)."""
@@ -328,86 +347,102 @@ class C1ReadOnlyClient:
             return []
         q_esc = q.replace("'", "''")
         tokens = [t.replace("'", "''") for t in q.split() if t]
-        desc_filter = ' and '.join(f"substringof('{t}', Description)" for t in tokens)
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
+        last_err: C1ODataError | None = None
+
         try:
-            res = self.get_json(
-                'Catalog_Картотека',
-                {'$filter': f'DeletionMark eq false and {desc_filter}', '$select': 'Ref_Key,Description', '$top': '25'},
-            )
-            for r in res.get('value', []):
+            for r in self._query_catalog_patients(tokens):
                 rk = r.get('Ref_Key', '')
                 if rk and rk not in seen:
                     seen.add(rk)
                     results.append({'patient_key': rk, 'patient_name': r.get('Description', ''), 'card_key': '', 'card_number': ''})
-        except C1ODataError:
-            pass
-        try:
-            res = self.get_json(
-                'Catalog_МедицинскиеКарты',
-                {
-                    '$filter': f"DeletionMark eq false and substringof('{q_esc}', НомерКартыПредставление)",
-                    '$select': 'Ref_Key,Description,НомерКартыПредставление,Пациент_Key',
-                    '$top': '15',
-                },
-            )
-            crows = res.get('value', [])
-            extra_pks = [r.get('Пациент_Key', '') for r in crows if r.get('Пациент_Key') not in seen]
-            pnames = self.fetch_names_by_keys('Catalog_Картотека', extra_pks)
-            for c in crows:
-                pk = c.get('Пациент_Key', '')
-                if pk and pk not in seen:
-                    seen.add(pk)
-                    results.append({
-                        'patient_key': pk,
-                        'patient_name': pnames.get(pk, ''),
-                        'card_key': c.get('Ref_Key', ''),
-                        'card_number': c.get('НомерКартыПредставление') or c.get('Description') or '',
-                    })
-        except C1ODataError:
-            pass
+        except C1ODataError as exc:
+            last_err = exc
+
+        if any(ch.isdigit() for ch in q) or not results:
+            try:
+                res = self.get_json(
+                    'Catalog_МедицинскиеКарты',
+                    {
+                        '$filter': f"DeletionMark eq false and substringof('{q_esc}', НомерКартыПредставление) eq true",
+                        '$select': 'Ref_Key,Description,НомерКартыПредставление,Пациент_Key',
+                        '$top': '15',
+                    },
+                )
+                crows = res.get('value', [])
+                extra_pks = [r.get('Пациент_Key', '') for r in crows if r.get('Пациент_Key') not in seen]
+                pnames = self.fetch_names_by_keys('Catalog_Картотека', extra_pks)
+                for c in crows:
+                    pk = c.get('Пациент_Key', '')
+                    if pk and pk not in seen:
+                        seen.add(pk)
+                        results.append({
+                            'patient_key': pk,
+                            'patient_name': pnames.get(pk, ''),
+                            'card_key': c.get('Ref_Key', ''),
+                            'card_number': c.get('НомерКартыПредставление') or c.get('Description') or '',
+                        })
+            except C1ODataError as exc:
+                if not results and last_err is None:
+                    last_err = exc
+
+        if not results and last_err is not None:
+            raise last_err
         return results
 
     def bridge_search_patients(self, query: str = '') -> list[dict[str, Any]]:
-        """Combined fast autocomplete: active inpatients first, then full 1C catalog."""
+        """Combined fast autocomplete: instant catalog search when typing; active inpatients on focus."""
         q = query.strip()
         tokens = [t for t in q.lower().split() if t]
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
-        try:
-            for item in self.get_active_inpatients():
-                pk = item.get('patient_key', '')
-                if not pk or pk in seen:
-                    continue
-                if tokens:
-                    hay = f"{item.get('patient_name', '')} {item.get('card_number', '')} {item.get('ward_name', '')}".lower()
-                    if not all(tok in hay for tok in tokens):
+        last_err: C1ODataError | None = None
+
+        # When empty query, load active inpatients; when typing, use cached inpatients instantly if warm
+        cached_inpatients = self._cache_get(f'c1:{self._scope_id}:active_inpatients') if self._cache_get else None
+        if not q or cached_inpatients is not None:
+            try:
+                pool = cached_inpatients if cached_inpatients is not None else self.get_active_inpatients()
+                for item in pool:
+                    pk = item.get('patient_key', '')
+                    if not pk or pk in seen:
                         continue
-                seen.add(pk)
-                results.append(item)
-                if len(results) >= 25:
-                    return results
-        except C1ODataError:
-            pass
-        if q and len(results) < 25:
-            for m in self.search_patients(q):
-                pk = m.get('patient_key', '')
-                if pk and pk not in seen:
+                    if tokens:
+                        hay = f"{item.get('patient_name', '')} {item.get('card_number', '')} {item.get('ward_name', '')}".lower()
+                        if not all(tok in hay for tok in tokens):
+                            continue
                     seen.add(pk)
-                    results.append({
-                        'patient_key': pk,
-                        'patient_name': m.get('patient_name', ''),
-                        'age': None,
-                        'card_key': m.get('card_key', ''),
-                        'card_number': m.get('card_number', ''),
-                        'department_name': '',
-                        'ward_name': '',
-                        'attending_doctor': '',
-                        'is_active_inpatient': False,
-                    })
+                    results.append(item)
                     if len(results) >= 25:
-                        break
+                        return results
+            except C1ODataError as exc:
+                last_err = exc
+
+        if q and len(results) < 25:
+            try:
+                for m in self.search_patients(q):
+                    pk = m.get('patient_key', '')
+                    if pk and pk not in seen:
+                        seen.add(pk)
+                        results.append({
+                            'patient_key': pk,
+                            'patient_name': m.get('patient_name', ''),
+                            'age': None,
+                            'card_key': m.get('card_key', ''),
+                            'card_number': m.get('card_number', ''),
+                            'department_name': '',
+                            'ward_name': '',
+                            'attending_doctor': '',
+                            'is_active_inpatient': False,
+                        })
+                        if len(results) >= 25:
+                            break
+            except C1ODataError as exc:
+                last_err = exc
+
+        if not results and last_err is not None:
+            raise last_err
         return results
 
     def _fetch_demographics(self, patient_key: str) -> dict[str, Any]:
@@ -597,7 +632,7 @@ class C1ReadOnlyClient:
         phone, address = self._fetch_phone_and_address(patient_key)
         cw = self._fetch_card_and_ward(patient_key, card_key, lookups)
         active_card = cw['card_key']
-        doctor = self._fetch_attending_doctors([active_card], lookups['employees']).get(active_card, '') if active_card else ''
+        doctor = self._fetch_attending_doctors([active_card]).get(active_card, '') if active_card else ''
         clin = self._fetch_form066_clinical(active_card)
         doe_iso = clin['doe_iso'] or cw['doe_iso']
         phone = phone or clin['phone']
