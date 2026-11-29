@@ -7,9 +7,16 @@
 (function () {
     'use strict';
 
-    var BRIDGE_BASE = 'http://127.0.0.1:8787';
+    var LOCAL_BASE = 'http://127.0.0.1:8787';
     var TOKEN_KEY = 'c1_bridge_token';
     var USER_KEY = 'c1_bridge_user';
+
+    function getCsrfToken() {
+        var inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        if (inp && inp.value) return inp.value;
+        var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    }
 
     function getToken() {
         try { return window.localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
@@ -275,28 +282,16 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Bridge HTTP helpers                                                 */
+    /* Transport adapters: direct ramaz.ge /api/1c/ OR local 127.0.0.1    */
     /* ------------------------------------------------------------------ */
-    function bridgeFetch(path, opts) {
-        opts = opts || {};
-        var headers = opts.headers ? Object.assign({}, opts.headers) : {};
-        var tok = getToken();
-        if (tok && !opts.noAuth) {
-            headers['X-Session-Token'] = tok;
-        }
+    function timedFetch(url, fetchOpts, timeoutMs) {
         var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         var timer = null;
-        if (controller && opts.timeoutMs) {
-            timer = setTimeout(function () { controller.abort(); }, opts.timeoutMs);
+        if (controller && timeoutMs) {
+            timer = setTimeout(function () { controller.abort(); }, timeoutMs);
         }
-        return fetch(BRIDGE_BASE + path, {
-            method: opts.method || 'GET',
-            headers: headers,
-            body: opts.body,
-            credentials: 'omit',
-            mode: 'cors',
-            signal: controller ? controller.signal : undefined
-        }).then(function (resp) {
+        var opts = Object.assign({}, fetchOpts, { signal: controller ? controller.signal : undefined });
+        return fetch(url, opts).then(function (resp) {
             if (timer) clearTimeout(timer);
             return resp.json().catch(function () { return {}; }).then(function (data) {
                 return { ok: resp.ok, status: resp.status, data: data };
@@ -305,6 +300,90 @@
             if (timer) clearTimeout(timer);
             throw err;
         });
+    }
+
+    function createServerApi() {
+        return {
+            kind: 'server',
+            loginNote: '1C-ის ანგარიში დაშიფრული სახით გამოიყენება მხოლოდ მიმდინარე სესიაში წასაკითხად.',
+            ping: function () {
+                return timedFetch('/api/1c/ping/', { method: 'GET', credentials: 'same-origin' }, 8000);
+            },
+            login: function (username, password) {
+                return timedFetch('/api/1c/login/', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+                    body: JSON.stringify({ username: username, password: password })
+                }, 20000);
+            },
+            logout: function () {
+                return timedFetch('/api/1c/logout/', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRFToken': getCsrfToken() }
+                }, 5000);
+            },
+            search: function (q) {
+                return timedFetch('/api/1c/search/?q=' + encodeURIComponent(q || ''), {
+                    method: 'GET',
+                    credentials: 'same-origin'
+                }, 20000);
+            },
+            patient: function (patientKey, cardKey) {
+                var url = '/api/1c/patient/?patient_key=' + encodeURIComponent(patientKey || '');
+                if (cardKey) url += '&card_key=' + encodeURIComponent(cardKey);
+                return timedFetch(url, { method: 'GET', credentials: 'same-origin' }, 25000);
+            }
+        };
+    }
+
+    function createLocalApi() {
+        function localReq(path, opts) {
+            opts = opts || {};
+            var headers = opts.headers ? Object.assign({}, opts.headers) : {};
+            var tok = getToken();
+            if (tok && !opts.noAuth) headers['X-Session-Token'] = tok;
+            return timedFetch(LOCAL_BASE + path, {
+                method: opts.method || 'GET',
+                headers: headers,
+                body: opts.body,
+                credentials: 'omit',
+                mode: 'cors'
+            }, opts.timeoutMs || 15000);
+        }
+        return {
+            kind: 'local',
+            loginNote: 'პაროლი იგზავნება მხოლოდ თქვენი კომპიუტერის ლოკალურ 1C კლიენტში (127.0.0.1) — ramaz.ge-ზე არ ინახება.',
+            ping: function () {
+                return localReq('/api/bridge/ping', { timeoutMs: 15000 });
+            },
+            login: function (username, password) {
+                return localReq('/api/login', {
+                    method: 'POST',
+                    noAuth: true,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: username, password: password }),
+                    timeoutMs: 15000
+                }).then(function (res) {
+                    if (res.ok && res.data && res.data.token) setToken(res.data.token);
+                    return res;
+                });
+            },
+            logout: function () {
+                var p = localReq('/api/logout', { method: 'POST', timeoutMs: 4000 });
+                setToken('');
+                return p;
+            },
+            search: function (q) {
+                return localReq('/api/bridge/search?q=' + encodeURIComponent(q || ''), { timeoutMs: 12000 });
+            },
+            patient: function (patientKey, cardKey) {
+                var url = '/api/bridge/patient?patient_key=' + encodeURIComponent(patientKey || '');
+                if (cardKey) url += '&card_key=' + encodeURIComponent(cardKey);
+                return localReq(url, { timeoutMs: 20000 });
+            }
+        };
     }
 
     /* ------------------------------------------------------------------ */
@@ -336,7 +415,7 @@
         return svg;
     }
 
-    function mountBridge(target, initialPing) {
+    function mountBridge(target, api, initialPing) {
         var bar = el('div', 'c1b-bar d-print-none');
         bar.setAttribute('role', 'region');
         bar.setAttribute('aria-label', '1C ბაზიდან პაციენტის შევსება');
@@ -406,7 +485,7 @@
         cancelBtn.type = 'button';
         var loginErr = el('div', 'c1b-login-err', '');
         loginErr.hidden = true;
-        var loginNote = el('div', 'c1b-login-note', 'პაროლი იგზავნება მხოლოდ თქვენი კომპიუტერის ლოკალურ 1C კლიენტში (127.0.0.1) — ramaz.ge-ზე არ ინახება.');
+        var loginNote = el('div', 'c1b-login-note', api.loginNote);
         loginForm.appendChild(userInput);
         loginForm.appendChild(passInput);
         loginForm.appendChild(submitBtn);
@@ -418,6 +497,7 @@
         target.mount(bar);
 
         // State
+        var isServiceMode = Boolean(initialPing && initialPing.mode === 'service');
         var isAuth = Boolean(initialPing && initialPing.authenticated);
         var username = (initialPing && initialPing.username) || '';
         var items = [];
@@ -433,13 +513,13 @@
         function syncMode() {
             bar.classList.toggle('is-auth', isAuth);
             searchWrap.hidden = !isAuth;
-            logoutBtn.hidden = !isAuth;
-            connectBtn.hidden = isAuth;
+            logoutBtn.hidden = !isAuth || isServiceMode;
+            connectBtn.hidden = isAuth || isServiceMode;
             if (isAuth) {
                 loginForm.hidden = true;
                 badgeText.textContent = '1C დაკავშირებულია';
                 if (!statusEl.textContent) {
-                    setStatus(username ? ('მომხმარებელი: ' + username) : '', '');
+                    setStatus(isServiceMode ? '' : (username ? ('მომხმარებელი: ' + username) : ''), '');
                 }
             } else {
                 badgeText.textContent = '1C ბაზა';
@@ -511,8 +591,9 @@
         }
 
         function handleUnauthorized() {
-            setToken('');
+            if (api.kind === 'local') setToken('');
             isAuth = false;
+            isServiceMode = false;
             username = '';
             syncMode();
             setStatus('1C სესია დასრულდა — შედით ხელახლა', 'err');
@@ -526,7 +607,7 @@
             menu.appendChild(el('div', 'c1b-menu-msg', 'იძებნება 1C-ში...'));
             menu.hidden = false;
 
-            bridgeFetch('/api/bridge/search?q=' + encodeURIComponent(q || ''), { timeoutMs: 12000 })
+            api.search(q || '')
                 .then(function (res) {
                     if (seq !== searchSeq) return;
                     if (res.status === 401) {
@@ -544,7 +625,7 @@
                 })
                 .catch(function () {
                     if (seq !== searchSeq) return;
-                    renderMenu([], 'ლოკალურ 1C კლიენტთან კავშირი გაწყდა');
+                    renderMenu([], '1C ბაზასთან კავშირი ვერ დამყარდა');
                 });
         }
 
@@ -554,10 +635,7 @@
             clearBtn.hidden = !searchInput.value;
             setStatus('იტვირთება 1C-დან: ' + (item.patient_name || '') + '...', '');
 
-            var url = '/api/bridge/patient?patient_key=' + encodeURIComponent(item.patient_key || '');
-            if (item.card_key) url += '&card_key=' + encodeURIComponent(item.card_key);
-
-            bridgeFetch(url, { timeoutMs: 20000 })
+            api.patient(item.patient_key || '', item.card_key || '')
                 .then(function (res) {
                     if (res.status === 401) {
                         handleUnauthorized();
@@ -601,21 +679,14 @@
             }
             submitBtn.disabled = true;
             loginErr.hidden = true;
-            bridgeFetch('/api/login', {
-                method: 'POST',
-                noAuth: true,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username: u, password: pw }),
-                timeoutMs: 15000
-            }).then(function (res) {
+            api.login(u, pw).then(function (res) {
                 submitBtn.disabled = false;
-                if (!res.ok || !res.data || !res.data.token) {
+                if (!res.ok || !res.data || !res.data.ok) {
                     loginErr.textContent = (res.data && res.data.error) || 'ავტორიზაცია ვერ მოხერხდა';
                     loginErr.hidden = false;
                     passInput.select();
                     return;
                 }
-                setToken(res.data.token);
                 setSavedUser(u);
                 passInput.value = '';
                 isAuth = true;
@@ -625,7 +696,7 @@
                 searchInput.focus();
             }).catch(function () {
                 submitBtn.disabled = false;
-                loginErr.textContent = 'ლოკალურ 1C სერვერთან კავშირი ვერ დამყარდა (127.0.0.1:8787)';
+                loginErr.textContent = '1C სერვერთან კავშირი ვერ დამყარდა';
                 loginErr.hidden = false;
             });
         }
@@ -644,8 +715,7 @@
         });
 
         logoutBtn.addEventListener('click', function () {
-            bridgeFetch('/api/logout', { method: 'POST', timeoutMs: 4000 }).catch(function () {});
-            setToken('');
+            api.logout().catch(function () {});
             isAuth = false;
             username = '';
             searchInput.value = '';
@@ -713,24 +783,29 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Boot: detect form, silently ping local 1C bridge, mount if online   */
+    /* Boot: try direct ramaz.ge /api/1c/ first, else local 127.0.0.1     */
     /* ------------------------------------------------------------------ */
     function init() {
         var target = detectForm();
         if (!target) return;
 
-        bridgeFetch('/api/bridge/ping', { timeoutMs: 15000 })
+        var serverApi = createServerApi();
+        serverApi.ping()
             .then(function (res) {
-                if (res && res.ok && res.data && res.data.ok) {
-                    if (!res.data.authenticated && getToken()) {
-                        // Clear expired RAM token from previous server session
-                        setToken('');
-                    }
-                    mountBridge(target, res.data);
+                if (res && res.ok && res.data && res.data.enabled) {
+                    mountBridge(target, serverApi, res.data);
+                    return;
                 }
+                var localApi = createLocalApi();
+                return localApi.ping().then(function (lres) {
+                    if (lres && lres.ok && lres.data && lres.data.ok) {
+                        if (!lres.data.authenticated && getToken()) setToken('');
+                        mountBridge(target, localApi, lres.data);
+                    }
+                });
             })
             .catch(function () {
-                // Local 1C Thin Client is not running on this device — stay invisible.
+                // Neither server-side 1C nor local 1C client is active — stay invisible.
             });
     }
 

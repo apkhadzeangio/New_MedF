@@ -236,3 +236,10 @@ CACHES = {
     'pdf': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'pdf',
             'TIMEOUT': 12 * 3600, 'OPTIONS': {'MAX_ENTRIES': 40}},
 }
+
+# Optional direct server-side 1C:Enterprise OData integration (strictly READ-ONLY).
+# Set C1_ODATA_URL in .env to enable; set C1_ODATA_USER + C1_ODATA_PASSWORD for
+# clinic-wide zero-login access, or leave empty for per-doctor session login.
+C1_ODATA_URL = env('C1_ODATA_URL', '')
+C1_ODATA_USER = env('C1_ODATA_USER', '')
+C1_ODATA_PASSWORD = env('C1_ODATA_PASSWORD', '')
