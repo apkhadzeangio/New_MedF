@@ -1,0 +1,20 @@
+<figure class="fu-chart">
+    <figcaption>{{ title }}{% for s in chart.series %} <span class="fu-key" style="--c:{{ s.color }}"><i{% if s.dashed %} class="dashed"{% endif %}></i>{{ s.name }}</span>{% endfor %}</figcaption>
+    <div class="fu-chart-box">
+    <svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="{{ title }}">
+        {% for g in chart.grid %}
+        <line class="fu-grid{% if g.ref %} ref{% endif %}" x1="{{ chart.x0 }}" x2="{{ chart.x1 }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+        <text class="fu-ylab" x="{{ chart.x0|add:'-6' }}" y="{{ g.y }}" text-anchor="end" dominant-baseline="middle">{{ g.label }}</text>
+        {% endfor %}
+        <line class="fu-axis" x1="{{ chart.x0 }}" x2="{{ chart.x1 }}" y1="{{ chart.y_base }}" y2="{{ chart.y_base }}"/>
+        <line class="fu-proc" x1="{{ chart.proc_x }}" x2="{{ chart.proc_x }}" y1="{{ chart.top }}" y2="{{ chart.y_base }}"/>
+        {% for t in chart.ticks %}<text class="fu-xlab" x="{{ t.x }}" y="{{ t.y }}" text-anchor="middle">{{ t.text }}</text>{% if t.date %}<text class="fu-xdate" x="{{ t.x }}" y="{{ t.y|add:'14' }}" text-anchor="middle">{{ t.date }}</text>{% endif %}{% endfor %}
+        <text class="fu-proc-lab" x="{{ chart.proc_x }}" y="{{ chart.top|add:'-8' }}" text-anchor="middle">ინტერვენცია</text>
+        {% for s in chart.series %}
+        <path class="fu-line{% if s.dashed %} dashed{% endif %}" d="{{ s.d }}" style="stroke:{{ s.color }}"/>
+        {% for p in s.dots %}<circle class="fu-dot" cx="{{ p.x }}" cy="{{ p.y }}" r="4" style="stroke:{{ s.color }}"/><text class="fu-val" x="{{ p.x }}" y="{{ p.y|add:'-9' }}" text-anchor="middle" style="fill:{{ s.color }}">{{ p.label }}</text>{% endfor %}
+        <text class="fu-end" x="{{ s.end.x }}" y="{{ s.end.y }}" style="fill:{{ s.color }}">{{ s.name }}</text>
+        {% endfor %}
+    </svg>
+    </div>
+</figure>

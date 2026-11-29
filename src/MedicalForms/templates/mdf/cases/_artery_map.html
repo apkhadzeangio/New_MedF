@@ -62,11 +62,11 @@
 
         {% if am.proc %}
         <g class="am-proc-group" aria-hidden="true">
-            {% for bm in am.proc.balloons %}<path class="am-proc-pta {{ bm.kind }}" d="{{ bm.left }}"/><path class="am-proc-pta {{ bm.kind }}" d="{{ bm.right }}"/>{% endfor %}
+            {% for bm in am.proc.balloons %}<path class="am-proc-pta {{ bm.kind }}" data-dev="{{ bm.no }}" d="{{ bm.left }}"/><path class="am-proc-pta {{ bm.kind }}" data-dev="{{ bm.no }}" d="{{ bm.right }}"/>{% endfor %}
             {% for st in am.proc.stents %}
-            {% if st.sleeve %}<path class="am-proc-sleeve" d="{{ st.sleeve }}"/>{% endif %}
-            <path class="am-proc-stent" d="{{ st.zig_a }}"/>
-            <path class="am-proc-stent" d="{{ st.zig_b }}"/>
+            {% if st.sleeve %}<path class="am-proc-sleeve" data-dev="{{ st.no }}" d="{{ st.sleeve }}"/>{% endif %}
+            <path class="am-proc-stent" data-dev="{{ st.no }}" d="{{ st.zig_a }}"/>
+            <path class="am-proc-stent" data-dev="{{ st.no }}" d="{{ st.zig_b }}"/>
             {% for m in st.markers %}<circle class="am-proc-dot" cx="{{ m.0 }}" cy="{{ m.1 }}" r="2.1"/>{% endfor %}
             {% endfor %}
         </g>
@@ -86,6 +86,6 @@
     {% for m in am.marks %}<line class="am-mark" x1="{{ m.x1 }}" x2="{{ m.x2 }}" y1="{{ m.y }}" y2="{{ m.y }}"/><text class="am-mtext" x="{{ m.tx }}" y="{{ m.ty }}" text-anchor="{{ m.anchor }}">{{ m.text }}</text>{% endfor %}
     {% for amp in am.iv.amputations %}<text class="am-amp-lbl{% if not amp.healed %} bad{% endif %}" x="{{ amp.x }}" y="{{ amp.y }}" text-anchor="{{ amp.anchor }}">{{ amp.text }}</text>{% endfor %}
     {% for bl in am.iv.bypass_labels %}<text class="am-graft-lbl {{ bl.style }}" x="{{ bl.x }}" y="{{ bl.y }}" text-anchor="{{ bl.anchor }}">{{ bl.text }}</text>{% endfor %}
-    {% for b in am.proc.badges %}<g class="am-proc-badge {{ b.kind }}"><line x1="{{ b.lx }}" y1="{{ b.ly }}" x2="{{ b.x }}" y2="{{ b.y }}"/><circle cx="{{ b.x }}" cy="{{ b.y }}" r="17"/><text x="{{ b.x }}" y="{{ b.y }}" text-anchor="middle" dominant-baseline="central">{{ b.no }}</text></g>{% endfor %}
+    {% for b in am.proc.badges %}<g class="am-proc-badge {{ b.kind }}" data-dev="{{ b.no }}"><line x1="{{ b.lx }}" y1="{{ b.ly }}" x2="{{ b.x }}" y2="{{ b.y }}"/><circle cx="{{ b.x }}" cy="{{ b.y }}" r="17"/><text x="{{ b.x }}" y="{{ b.y }}" text-anchor="middle" dominant-baseline="central">{{ b.no }}</text></g>{% endfor %}
     {% for l in am.labels %}<text class="am-lab" x="{{ l.x }}" y="{{ l.y }}" text-anchor="{{ l.anchor }}" dominant-baseline="middle"{% if l.vertical %} transform="rotate(-90 {{ l.x }} {{ l.y }})"{% endif %}>{{ l.text }}</text>{% endfor %}
 </svg>

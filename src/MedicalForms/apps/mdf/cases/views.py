@@ -223,6 +223,7 @@ class PresentView(LoginRequiredMixin, generic.TemplateView):
             case.slides = sorted(case.photos.all(), key=lambda p: (order.get(p.kind, 9), p.taken_on, p.pk))
             case.doppler_views = [doppler_view(d) for d in case.dopplers.all()]
             case.staging_views = staging_views(case)
+            case.procedure_views = procedure_views(case)
             case.limb_metrics = case_limb_metrics(case)
             plan_info = case_plan_info(case, limb_metrics=case.limb_metrics)
             case.plan_items = plan_info['items']

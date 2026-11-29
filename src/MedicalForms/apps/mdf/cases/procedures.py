@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import generic
 
-from .. import cathlab, followup, staging
+from .. import cathlab, followup, followup_charts, staging
 from ..board import clean_text, doctors, person_name
 from ..models import Case, CaseProcedure
 from .staging_views import LIMBS
@@ -23,6 +23,7 @@ def procedure_views(case):
     procs = list(case.procedures.select_related('operator').prefetch_related('visits').all())
     running = {p.pk for p in followup.open_procedures(procs)}
     for proc in procs:
+        visits = list(proc.visits.all())
         am = cathlab.procedure_map(case, proc.side, proc.devices)
         if am['proc']['focus']:
             am['view'] = am['proc']['focus']
@@ -32,9 +33,13 @@ def procedure_views(case):
             'operator': person_name(proc.operator),
             'rows': cathlab.devices_view(proc.devices),
             'am': am,
-            'visits': [followup.visit_view(v) for v in proc.visits.all()],
+            'visits': [followup.visit_view(v) for v in visits],
             'running': proc.pk in running,
-            'slots': followup.schedule(proc, list(proc.visits.all()), today) if proc.pk in running else [],
+            'slots': followup.schedule(proc, visits, today) if proc.pk in running else [],
+            'hemo_chart': followup_charts.hemo_chart(case, proc, visits),
+            'psvr_chart': followup_charts.psvr_chart(proc, visits),
+            'timeline': followup_charts.device_timeline(proc, visits) if visits else [],
+            'tl_id': f'tl-{proc.pk}',
         })
     return out
 

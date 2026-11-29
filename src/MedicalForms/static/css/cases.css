@@ -1062,3 +1062,49 @@ body.cs-present {
     .fu-due-row { grid-template-columns: minmax(0, 1fr) auto; }
     .fu-due-row > .x-btn { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* ---- Follow-up timeline: charts and device status by visit ---- */
+.pr-mini-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pr-tl { display: flex; flex-wrap: wrap; gap: 4px; }
+.pr-tl-btn { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1.5px solid var(--line); background: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.pr-tl-btn.on { border-color: #0E7490; background: #E0F2F7; color: #0E5266; }
+.am-proc-stent.tl-patent, .am-proc-pta.tl-patent { stroke: #15803D; }
+.am-proc-stent.tl-restenosis, .am-proc-pta.tl-restenosis { stroke: #D97706; }
+.am-proc-stent.tl-occlusion, .am-proc-pta.tl-occlusion { stroke: #DC2626; }
+.am-proc-sleeve.tl-restenosis { fill: rgba(217, 119, 6, .25); }
+.am-proc-sleeve.tl-occlusion { fill: rgba(220, 38, 38, .28); }
+.am-proc-badge.tl-patent circle { fill: #15803D; stroke: #fff; }
+.am-proc-badge.tl-restenosis circle { fill: #D97706; stroke: #fff; }
+.am-proc-badge.tl-occlusion circle { fill: #DC2626; stroke: #fff; }
+.am-proc-badge.tl-patent text, .am-proc-badge.tl-restenosis text, .am-proc-badge.tl-occlusion text { fill: #fff; }
+.am-proc-badge.tl-patent line { stroke: #15803D; } .am-proc-badge.tl-restenosis line { stroke: #D97706; } .am-proc-badge.tl-occlusion line { stroke: #DC2626; }
+.fu-chart { margin: 14px 0 0; max-width: 640px; }
+.fu-chart figcaption { font-size: 14px; font-weight: 700; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.fu-key { font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+.fu-key i { display: inline-block; width: 16px; border-top: 2.5px solid var(--c); }
+.fu-key i.dashed { border-top-style: dashed; }
+.fu-chart-box { overflow-x: auto; }
+.fu-chart svg { width: 100%; min-width: 460px; height: auto; display: block; }
+.fu-grid { stroke: #E5E7EB; stroke-width: 1; }
+.fu-grid.ref { stroke: #9CA3AF; stroke-dasharray: 4 3; }
+.fu-axis { stroke: #9CA3AF; stroke-width: 1; }
+.fu-proc { stroke: #0E7490; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.fu-ylab, .fu-xlab { fill: #5A6478; font-size: 11px; font-family: 'Noto Sans Georgian', system-ui, sans-serif; }
+.fu-line { fill: none; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.fu-line.dashed { stroke-dasharray: 6 4; }
+.fu-dot { fill: #fff; stroke-width: 2.4; }
+.fu-val { font-size: 11px; font-weight: 700; font-family: 'Noto Sans Georgian', system-ui, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.fu-xdate, .fu-proc-lab { fill: #8A94A6; font-size: 10px; font-family: 'Noto Sans Georgian', system-ui, sans-serif; }
+.fu-proc-lab { fill: #0E7490; font-weight: 600; }
+.fu-end { font-size: 12px; font-weight: 700; font-family: 'Noto Sans Georgian', system-ui, sans-serif; }
+
+/* ---- Presentation: intervention & follow-up slide ---- */
+.cs-present .pz-proc-slide { gap: 10px; min-height: calc(100vh - 104px); }
+.cs-present .pz-proc-slide .pz-head h1 { font-size: 28px; }
+.cs-present .pz-proc-slide .pz-head h1 small { font-size: 18px; color: #9AA6BA; font-weight: 600; }
+.pz-proc-main { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.pz-proc-map .am { height: calc(100vh - 250px); max-height: 720px; width: 100%; }
+.pz-proc-info { background: #fff; color: #111827; border-radius: 14px; padding: 18px 20px; font-size: 16px; min-width: 0; max-height: calc(100vh - 190px); overflow-y: auto; }
+.pz-proc-info .pr-txt { font-size: 16px; }
+.cs-present .pr-tl-btn { font-size: 13px; }
+@media (max-width: 900px) { .pz-proc-main { grid-template-columns: minmax(0, 1fr); } .pz-proc-map .am { height: 60vh; } .pz-proc-info { max-height: none; } }
