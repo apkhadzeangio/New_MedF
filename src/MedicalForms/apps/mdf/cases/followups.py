@@ -46,8 +46,10 @@ class FollowUpFormView(LoginRequiredMixin, generic.View):
         proc, visit = self._objects(proc_pk, visit_pk)
         if visit is None:
             today = timezone.localdate()
-            visit = FollowUpVisit(procedure=proc, visited_on=today,
-                                  kind=followup.suggest_kind(proc.performed_on, today))
+            kind = request.GET.get('kind')
+            if kind not in {k for k, _ in FollowUpVisit.Kind.choices}:
+                kind = followup.suggest_kind(proc.performed_on, today)
+            visit = FollowUpVisit(procedure=proc, visited_on=today, kind=kind)
         return render(request, self.template_name, {
             'proc': proc, 'case': proc.case, 'visit': visit, 'side_name': dict(LIMBS).get(proc.side, ''),
             'rows': self._rows(proc, visit if visit.pk else None),
@@ -83,6 +85,40 @@ class FollowUpFormView(LoginRequiredMixin, generic.View):
         visit.save()
         messages.success(request, f'ვიზიტი ({visit.get_kind_display()}, {visit.visited_on:%d.%m.%Y}) შენახულია.')
         return HttpResponseRedirect(reverse('case', args=[proc.case_id]) + f'#proc-{proc.pk}')
+
+
+def followup_badge(today=None):
+    """How many running follow-ups are overdue or due within two weeks (for the cases tab)."""
+    today = today or timezone.localdate()
+    rows = followup.due_list(CaseProcedure.objects.prefetch_related('visits'), today, horizon_days=0)
+    return sum(1 for r in rows if r['slot']['status'] in ('overdue', 'due'))
+
+
+class FollowUpDueView(LoginRequiredMixin, generic.TemplateView):
+    """Whose follow-up visit is overdue or coming up (cases/followup/)."""
+    template_name = 'mdf/cases/followup_list.html'
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        today = timezone.localdate()
+        everything = self.request.GET.get('all') == '1'
+        rows = followup.due_list(
+            CaseProcedure.objects.select_related('case', 'operator').prefetch_related('visits'), today,
+            everything=everything)
+        for row in rows:
+            row['side_name'] = dict(LIMBS).get(row['p'].side, '')
+            row['days'] = (row['slot']['due'] - today).days
+            row['late'] = -row['days']
+            row['last'] = max(row['p'].visits.all(), key=lambda v: (v.visited_on, v.pk), default=None)
+        from django.db.models import Count
+
+        from ..models import Case
+        counts = dict(Case.objects.values_list('status').annotate(n=Count('id')))
+        ctx.update({'rows': rows, 'everything': everything, 'today': today,
+                    'tabs': [(key, label, counts.get(key, 0)) for key, label in Case.Status.choices],
+                    'followup_n': followup_badge(today),
+                    'n_overdue': sum(1 for r in rows if r['slot']['status'] == 'overdue')})
+        return ctx
 
 
 class FollowUpDeleteView(LoginRequiredMixin, generic.View):

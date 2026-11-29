@@ -17,9 +17,12 @@ from .staging_views import LIMBS
 
 
 def procedure_views(case):
-    """[{p, side_name, rows, am, operator}] for the case page, oldest first."""
+    """[{p, side_name, rows, am, operator, visits, slots, running}] for the case page, oldest first."""
     out = []
-    for proc in case.procedures.select_related('operator').prefetch_related('visits').all():
+    today = timezone.localdate()
+    procs = list(case.procedures.select_related('operator').prefetch_related('visits').all())
+    running = {p.pk for p in followup.open_procedures(procs)}
+    for proc in procs:
         am = cathlab.procedure_map(case, proc.side, proc.devices)
         if am['proc']['focus']:
             am['view'] = am['proc']['focus']
@@ -30,6 +33,8 @@ def procedure_views(case):
             'rows': cathlab.devices_view(proc.devices),
             'am': am,
             'visits': [followup.visit_view(v) for v in proc.visits.all()],
+            'running': proc.pk in running,
+            'slots': followup.schedule(proc, list(proc.visits.all()), today) if proc.pk in running else [],
         })
     return out
 
@@ -79,10 +84,11 @@ class ProcedureFormView(LoginRequiredMixin, generic.View):
         case, proc, side = self._objects(pk, side, proc_pk)
         if proc:
             values = {'performed_on': proc.performed_on, 'operator': proc.operator_id,
-                      'devices': cathlab.clean_devices(proc.devices), 'note': proc.note}
+                      'devices': cathlab.clean_devices(proc.devices), 'note': proc.note,
+                      'followup_closed': proc.followup_closed}
         else:
             values = {'performed_on': timezone.localdate(), 'operator': request.user.pk,
-                      'devices': [], 'note': ''}
+                      'devices': [], 'note': '', 'followup_closed': False}
         return render(request, self.template_name, self._context(case, proc, side, values))
 
     def post(self, request, pk=None, side=None, proc_pk=None):
@@ -112,6 +118,7 @@ class ProcedureFormView(LoginRequiredMixin, generic.View):
         proc.operator_id = operator_id if operator_id in operator_ids else None
         proc.devices = devices
         proc.note = clean_text(request.POST.get('note'), 2000)
+        proc.followup_closed = 'followup_closed' in request.POST
         proc.updated_by = request.user
         proc.save()
         missing = sum(1 for d in devices if not d['segments'])

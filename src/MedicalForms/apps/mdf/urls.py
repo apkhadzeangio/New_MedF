@@ -60,6 +60,7 @@ CASE_URLS = [
     path('cases/', cases.CaseListView.as_view(), name='cases'),
     path('cases/new/', cases.CaseFormView.as_view(), name='case-new'),
     path('cases/present/', cases.PresentView.as_view(), name='cases-present'),
+    path('cases/followup/', cases.FollowUpDueView.as_view(), name='cases-followup'),
     path('cases/<int:pk>/', cases.CaseView.as_view(), name='case'),
     path('cases/<int:pk>/edit/', cases.CaseFormView.as_view(), name='case-edit'),
     path('cases/<int:pk>/photos/', cases.PhotoUploadView.as_view(), name='case-photos'),

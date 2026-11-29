@@ -211,3 +211,94 @@ class FollowUpViewTests(PrivateMediaTest):
     def test_backup_includes_visits(self):
         from ..views import BACKUP_MODELS
         self.assertLess(BACKUP_MODELS.index('mdf.caseprocedure'), BACKUP_MODELS.index('mdf.followupvisit'))
+
+
+class ScheduleTests(SimpleTestCase):
+
+    def _proc(self, day, **kw):
+        from types import SimpleNamespace
+        return SimpleNamespace(performed_on=day, followup_closed=False, case_id=1, side='R', pk=1, **kw)
+
+    def _visit(self, kind, day):
+        from types import SimpleNamespace
+        return SimpleNamespace(kind=kind, visited_on=day)
+
+    def test_add_months_clamps_day(self):
+        import datetime
+
+        from .. import followup
+        self.assertEqual(followup.add_months(datetime.date(2026, 1, 31), 1), datetime.date(2026, 2, 28))
+        self.assertEqual(followup.add_months(datetime.date(2026, 11, 15), 3), datetime.date(2027, 2, 15))
+
+    def test_statuses(self):
+        import datetime
+
+        from .. import followup
+        d0 = datetime.date(2026, 1, 10)
+        today = datetime.date(2026, 7, 1)          # ~5.7 months later
+        visits = [self._visit('control', datetime.date(2026, 1, 12))]
+        slots = {s['kind']: s for s in followup.schedule(self._proc(d0), visits, today)}
+        self.assertEqual(slots['control']['status'], 'done')
+        self.assertEqual(slots['m1']['due'], datetime.date(2026, 2, 10))
+        self.assertEqual(slots['m1']['status'], 'overdue')
+        self.assertEqual(slots['m3']['status'], 'overdue')
+        self.assertEqual(slots['m6']['status'], 'due')         # 10.07, within two weeks
+        self.assertEqual(followup.next_visit(list(slots.values()))['kind'], 'm6')
+        self.assertEqual(slots['m12']['status'], 'planned')
+        self.assertEqual(slots['annual']['due'], datetime.date(2028, 1, 10))
+        # a later visit makes the skipped ones "missed", not overdue
+        visits.append(self._visit('m6', datetime.date(2026, 6, 28)))
+        slots = {s['kind']: s for s in followup.schedule(self._proc(d0), visits, today)}
+        self.assertEqual((slots['m1']['status'], slots['m3']['status'], slots['m6']['status']),
+                         ('missed', 'missed', 'done'))
+        self.assertEqual(followup.next_visit(followup.schedule(self._proc(d0), visits, today))['kind'], 'm12')
+
+    def test_annual_visits_keep_coming(self):
+        import datetime
+
+        from .. import followup
+        d0 = datetime.date(2020, 3, 1)
+        slots = followup.schedule(self._proc(d0), [], datetime.date(2026, 3, 15))
+        annual = [s['due'] for s in slots if s['kind'] == 'annual']
+        self.assertEqual(annual[0], datetime.date(2022, 3, 1))
+        self.assertEqual(annual[-1], datetime.date(2027, 3, 1))   # the next one ahead is always listed
+
+
+class ScheduleViewTests(PrivateMediaTest):
+
+    def test_due_list_badge_supersede_and_close(self):
+        import datetime
+
+        from django.utils import timezone
+
+        from ..models import Case, CaseProcedure, FollowUpVisit
+        today = timezone.localdate()
+        case = Case.objects.create(patient_name='ვადაგადაცილებული პაციენტი', side='R')
+        old = CaseProcedure.objects.create(case=case, side='R', performed_on=today - datetime.timedelta(days=100),
+                                           devices=[{'kind': 'stent', 'subtype': 'des', 'segments': ['sfa2']}])
+        FollowUpVisit.objects.create(procedure=old, kind='control', visited_on=old.performed_on)
+        page = self.client.get(reverse('cases-followup'))
+        self.assertContains(page, 'ვადაგადაცილებული პაციენტი')
+        self.assertContains(page, '?kind=m3')   # the current one, not the long-missed 1-month visit
+        self.assertContains(self.client.get(reverse('cases')), 'fu-tab-n')
+        detail = self.client.get(reverse('case', args=[case.pk]))
+        self.assertContains(detail, 'fu-slot overdue')
+        self.assertContains(self.client.get(reverse('case-visit-new', args=[old.pk]) + '?kind=m3'),
+                            '<option value="m3" selected>')
+
+        # a newer procedure on the same limb takes over the schedule
+        new = CaseProcedure.objects.create(case=case, side='R', performed_on=today,
+                                           devices=[{'kind': 'balloon', 'subtype': 'dcb', 'segments': ['sfa2']}])
+        detail = self.client.get(reverse('case', args=[case.pk]))
+        self.assertContains(detail, 'უფრო ახალი ინტერვენციაა')
+        page = self.client.get(reverse('cases-followup') + '?all=1')
+        self.assertContains(page, f'/cases/procedure/{new.pk}/visit/new/')
+        self.assertNotContains(page, f'/cases/procedure/{old.pk}/visit/new/')
+
+        # closing follow-up removes it from the list
+        self.client.post(reverse('case-procedure-edit', args=[new.pk]), {
+            'performed_on': str(today), 'devices': '[]', 'followup_closed': 'on'})
+        new.refresh_from_db()
+        self.assertTrue(new.followup_closed)
+        page = self.client.get(reverse('cases-followup') + '?all=1')
+        self.assertNotContains(page, 'ვადაგადაცილებული პაციენტი')
