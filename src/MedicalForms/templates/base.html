@@ -20,6 +20,7 @@
     {% block vendor_styles %}{% endblock %}
     <link rel="stylesheet" href="{% static_v 'css/style.css' %}">
     <link rel="stylesheet" href="{% static_v 'css/theme.css' %}">
+    {% if user.is_authenticated %}<link rel="stylesheet" href="{% static_v 'css/c1-bridge.css' %}">{% endif %}
 
     {% block extra_styles %}
     {% endblock %}
@@ -47,6 +48,7 @@
 <script src="{% static 'js/clipboard.min.js' %}"></script>
 <script src="{% static_v 'js/custom.js' %}"></script>
 <script src="{% static_v 'js/seasonal.js' %}" defer></script>
+{% if user.is_authenticated %}<script src="{% static_v 'js/c1-bridge.js' %}" defer></script>{% endif %}
 
 <script>
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('{% url "pwa-sw" %}').catch(function () {}); }); }

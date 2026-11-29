@@ -1,0 +1,742 @@
+/* =====================================================================
+   1C Localhost Bridge for ramaz.ge (New_MedF)
+   - Talks ONLY to the doctor's local 1C Thin Client at 127.0.0.1:8787
+   - Silently stays invisible when the local 1C bridge is not running
+   - Never sends 1C credentials to ramaz.ge; passwords are never persisted
+   ===================================================================== */
+(function () {
+    'use strict';
+
+    var BRIDGE_BASE = 'http://127.0.0.1:8787';
+    var TOKEN_KEY = 'c1_bridge_token';
+    var USER_KEY = 'c1_bridge_user';
+
+    function getToken() {
+        try { return window.localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setToken(tok) {
+        try {
+            if (tok) window.localStorage.setItem(TOKEN_KEY, tok);
+            else window.localStorage.removeItem(TOKEN_KEY);
+        } catch (e) {}
+    }
+    function getSavedUser() {
+        try { return window.localStorage.getItem(USER_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setSavedUser(u) {
+        try {
+            if (u) window.localStorage.setItem(USER_KEY, u);
+            else window.localStorage.removeItem(USER_KEY);
+        } catch (e) {}
+    }
+
+    function flashEl(el) {
+        if (!el) return;
+        el.classList.remove('c1b-flash');
+        void el.offsetWidth;
+        el.classList.add('c1b-flash');
+    }
+
+    function dispatchChange(el) {
+        try {
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (e) {}
+        if (window.jQuery) {
+            try { window.jQuery(el).trigger('input').trigger('change'); } catch (e) {}
+        }
+    }
+
+    function setInputValue(el, value, opts) {
+        if (!el) return false;
+        var val = (value === null || value === undefined) ? '' : String(value).trim();
+        if (!val) return false;
+        if (opts && opts.onlyIfEmpty && String(el.value || '').trim()) return false;
+        if (el.maxLength && el.maxLength > 0 && val.length > el.maxLength) {
+            val = val.slice(0, el.maxLength);
+        }
+        el.value = val;
+        dispatchChange(el);
+        flashEl(el);
+        return true;
+    }
+
+    function setRadioValue(container, name, value) {
+        if (!container || !value) return false;
+        var target = container.querySelector('input[type="radio"][name="' + name + '"][value="' + value + '"]');
+        if (!target) return false;
+        target.checked = true;
+        dispatchChange(target);
+        flashEl(target.closest('label') || target);
+        return true;
+    }
+
+    function tokenizeName(s) {
+        return String(s || '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, ' ')
+            .trim()
+            .split(/\s+/)
+            .filter(function (w) { return w.length >= 2; });
+    }
+
+    function selectDoctorFuzzy(selectEl, doctorName) {
+        if (!selectEl || !doctorName) return false;
+        var dTokens = tokenizeName(doctorName);
+        if (!dTokens.length) return false;
+        var surname = dTokens[0];
+        var bestOpt = null;
+        var bestScore = 0;
+
+        for (var i = 0; i < selectEl.options.length; i++) {
+            var opt = selectEl.options[i];
+            if (!opt.value) continue;
+            var oTokens = tokenizeName(opt.textContent || '');
+            if (!oTokens.length) continue;
+
+            var score = 0;
+            for (var a = 0; a < dTokens.length; a++) {
+                var dt = dTokens[a];
+                for (var b = 0; b < oTokens.length; b++) {
+                    var ot = oTokens[b];
+                    if (dt === ot) {
+                        score += (dt === surname ? 25 : 15);
+                    } else if (dt.length >= 5 && ot.length >= 5 && (dt.indexOf(ot) === 0 || ot.indexOf(dt) === 0)) {
+                        score += (dt === surname ? 18 : 10);
+                    }
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                bestOpt = opt;
+            }
+        }
+
+        if (bestOpt && bestScore >= 15) {
+            selectEl.value = bestOpt.value;
+            dispatchChange(selectEl);
+            flashEl(selectEl);
+            return true;
+        }
+        return false;
+    }
+
+    function setNivField(id, value) {
+        var el = document.getElementById(id);
+        var ok = setInputValue(el, value);
+        if (ok) {
+            var hidden = document.getElementById('form-' + id);
+            if (hidden && el) hidden.value = el.value;
+        }
+        return ok;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Supported ramaz.ge patient-entry forms                              */
+    /* ------------------------------------------------------------------ */
+    function detectForm() {
+        // 1. Prescription sheet (Form NIV-300-9/a)
+        var nivForm = document.getElementById('niv-cover-template');
+        var rxCards = document.querySelector('.rx-cards');
+        if (nivForm && rxCards && rxCards.parentNode) {
+            return {
+                id: 'niv',
+                mount: function (bar) { rxCards.parentNode.insertBefore(bar, rxCards); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setNivField('patient_name', p.patient_name)) n++;
+                    if (setNivField('dob', p.dob)) n++;
+                    if (setNivField('person_id', p.person_id)) n++;
+                    if (setNivField('doe', p.doe)) n++;
+                    if (setNivField('card_number', p.card_number)) n++;
+                    if (setNivField('department', p.department)) n++;
+                    if (setNivField('chamber_number', p.bed_short || p.ward)) n++;
+                    if (setNivField('diagnosis', p.diagnosis)) n++;
+                    return n;
+                }
+            };
+        }
+
+        // 2. Blood order
+        var bloodForm = document.getElementById('blood-form');
+        if (bloodForm && bloodForm.parentNode) {
+            return {
+                id: 'blood',
+                mount: function (bar) { bloodForm.parentNode.insertBefore(bar, bloodForm); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setInputValue(document.getElementById('id_patient_name'), p.patient_name)) n++;
+                    if (setInputValue(document.getElementById('id_person_id'), p.person_id)) n++;
+                    if (setInputValue(document.getElementById('id_dob'), p.dob)) n++;
+                    if (setInputValue(document.getElementById('id_blood_group'), p.blood_group)) n++;
+                    if (setInputValue(document.getElementById('id_card_number'), p.card_number)) n++;
+                    if (setInputValue(document.getElementById('id_phone'), p.phone)) n++;
+                    if (setInputValue(document.getElementById('id_diagnosis'), p.diagnosis)) n++;
+                    if (setInputValue(document.getElementById('id_sender'), p.department)) n++;
+                    if (setInputValue(document.getElementById('id_doctor'), p.attending_doctor)) n++;
+                    return n;
+                }
+            };
+        }
+
+        // 3. Board patient add/edit
+        var boardForm = document.querySelector('form.pf-card');
+        if (boardForm && boardForm.parentNode) {
+            return {
+                id: 'board',
+                mount: function (bar) { boardForm.parentNode.insertBefore(bar, boardForm); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setInputValue(boardForm.querySelector('input[name="name"]'), p.patient_name)) n++;
+                    if (setInputValue(boardForm.querySelector('input[name="bed"]'), p.bed_short || p.ward)) n++;
+                    if (setInputValue(boardForm.querySelector('input[name="diagnosis"]'), p.diagnosis)) n++;
+                    if (selectDoctorFuzzy(boardForm.querySelector('select[name="doctor"]'), p.attending_doctor)) n++;
+                    var dept = String(p.department || '').toLowerCase();
+                    if (dept.indexOf('ინტენსიურ') !== -1 || dept.indexOf('რეანიმ') !== -1) {
+                        if (setRadioValue(boardForm, 'unit', 'icu')) n++;
+                    }
+                    return n;
+                }
+            };
+        }
+
+        // 4. Vascular Case create/edit
+        var caseForm = document.querySelector('form.cs-form');
+        if (caseForm && caseForm.parentNode) {
+            return {
+                id: 'cases',
+                mount: function (bar) { caseForm.parentNode.insertBefore(bar, caseForm); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setInputValue(caseForm.querySelector('input[name="patient_name"]'), p.patient_name)) n++;
+                    if (p.age !== null && p.age !== undefined && setInputValue(caseForm.querySelector('input[name="age"]'), String(p.age))) n++;
+                    if (setRadioValue(caseForm, 'sex', p.sex)) n++;
+                    if (setInputValue(caseForm.querySelector('textarea[name="diagnosis"]'), p.diagnosis)) n++;
+                    if (setInputValue(caseForm.querySelector('textarea[name="comorbidities"]'), p.comorbidities)) n++;
+                    if (setInputValue(caseForm.querySelector('textarea[name="past_history"]'), p.past_history)) n++;
+                    if (setInputValue(caseForm.querySelector('textarea[name="history"]'), p.complaints)) n++;
+                    if (setInputValue(caseForm.querySelector('textarea[name="findings"]'), p.lab_summary)) n++;
+                    if (selectDoctorFuzzy(caseForm.querySelector('select[name="doctor"]'), p.attending_doctor)) n++;
+                    return n;
+                }
+            };
+        }
+
+        // 5. Pre-op patient registration
+        var preopForm = document.getElementById('nw-register-form');
+        if (preopForm && preopForm.parentNode) {
+            return {
+                id: 'preop',
+                mount: function (bar) { preopForm.parentNode.insertBefore(bar, preopForm); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setInputValue(document.getElementById('reg-name'), p.patient_name)) n++;
+                    if (setInputValue(document.getElementById('reg-phone'), p.phone)) n++;
+                    if (p.age !== null && p.age !== undefined && setInputValue(document.getElementById('reg-age'), String(p.age))) n++;
+                    if (setRadioValue(preopForm, 'sex', p.sex)) n++;
+                    if (selectDoctorFuzzy(document.getElementById('reg-surgeon'), p.attending_doctor)) n++;
+                    return n;
+                }
+            };
+        }
+
+        // 6. Informed consent sheet
+        var csPatient = document.getElementById('cs-patient');
+        var csTools = document.querySelector('.cs-tools-wrap');
+        if (csPatient && csTools) {
+            return {
+                id: 'consent',
+                mount: function (bar) { csTools.appendChild(bar); },
+                fill: function (p) {
+                    var n = 0;
+                    if (setInputValue(csPatient, p.patient_name)) n++;
+                    if (setInputValue(document.getElementById('cs-doctor'), p.attending_doctor)) n++;
+                    return n;
+                }
+            };
+        }
+
+        // 7. On-duty doctor's note
+        var dutyForm = document.getElementById('duty-form');
+        var dutyPatient = document.getElementById('duty-patient');
+        if (dutyForm && dutyPatient && dutyForm.parentNode) {
+            return {
+                id: 'duty',
+                mount: function (bar) { dutyForm.parentNode.insertBefore(bar, dutyForm); },
+                fill: function (p) {
+                    var label = p.patient_name || '';
+                    if (label && p.card_number) label += ' (№ ' + p.card_number + ')';
+                    return setInputValue(dutyPatient, label) ? 1 : 0;
+                }
+            };
+        }
+
+        return null;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Bridge HTTP helpers                                                 */
+    /* ------------------------------------------------------------------ */
+    function bridgeFetch(path, opts) {
+        opts = opts || {};
+        var headers = opts.headers ? Object.assign({}, opts.headers) : {};
+        var tok = getToken();
+        if (tok && !opts.noAuth) {
+            headers['X-Session-Token'] = tok;
+        }
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var timer = null;
+        if (controller && opts.timeoutMs) {
+            timer = setTimeout(function () { controller.abort(); }, opts.timeoutMs);
+        }
+        return fetch(BRIDGE_BASE + path, {
+            method: opts.method || 'GET',
+            headers: headers,
+            body: opts.body,
+            credentials: 'omit',
+            mode: 'cors',
+            signal: controller ? controller.signal : undefined
+        }).then(function (resp) {
+            if (timer) clearTimeout(timer);
+            return resp.json().catch(function () { return {}; }).then(function (data) {
+                return { ok: resp.ok, status: resp.status, data: data };
+            });
+        }, function (err) {
+            if (timer) clearTimeout(timer);
+            throw err;
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* UI Builder & Controller                                             */
+    /* ------------------------------------------------------------------ */
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+
+    function createSearchIcon() {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('width', '16');
+        svg.setAttribute('height', '16');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.2');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('class', 'c1b-search-icon');
+        var c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', '11'); c.setAttribute('cy', '11'); c.setAttribute('r', '7');
+        var p = document.createElementNS(ns, 'path');
+        p.setAttribute('d', 'M20 20l-3.5-3.5');
+        svg.appendChild(c); svg.appendChild(p);
+        return svg;
+    }
+
+    function mountBridge(target, initialPing) {
+        var bar = el('div', 'c1b-bar d-print-none');
+        bar.setAttribute('role', 'region');
+        bar.setAttribute('aria-label', '1C ბაზიდან პაციენტის შევსება');
+
+        var row = el('div', 'c1b-row');
+        var badge = el('span', 'c1b-badge');
+        badge.appendChild(el('span', 'c1b-dot'));
+        var badgeText = el('span', '', '1C ბაზა');
+        badge.appendChild(badgeText);
+        row.appendChild(badge);
+
+        // Search area (shown when authenticated)
+        var searchWrap = el('div', 'c1b-search-wrap');
+        var searchBox = el('div', 'c1b-search-box');
+        searchBox.appendChild(createSearchIcon());
+        var searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'c1b-input';
+        searchInput.autocomplete = 'off';
+        searchInput.spellcheck = false;
+        searchInput.placeholder = '1C პაციენტის ძებნა — სახელი, გვარი ან ბარათის №...';
+        searchInput.setAttribute('aria-label', '1C პაციენტის ძებნა');
+        var clearBtn = el('button', 'c1b-clear', '×');
+        clearBtn.type = 'button';
+        clearBtn.hidden = true;
+        clearBtn.title = 'გასუფთავება';
+        searchBox.appendChild(searchInput);
+        searchBox.appendChild(clearBtn);
+        var menu = el('div', 'c1b-menu');
+        menu.hidden = true;
+        searchWrap.appendChild(searchBox);
+        searchWrap.appendChild(menu);
+        row.appendChild(searchWrap);
+
+        // Status + action buttons
+        var statusEl = el('span', 'c1b-status', '');
+        row.appendChild(statusEl);
+
+        var actions = el('div', 'c1b-actions');
+        var connectBtn = el('button', 'c1b-btn primary', '1C-ში შესვლა');
+        connectBtn.type = 'button';
+        var logoutBtn = el('button', 'c1b-btn subtle', '1C გასვლა');
+        logoutBtn.type = 'button';
+        actions.appendChild(connectBtn);
+        actions.appendChild(logoutBtn);
+        row.appendChild(actions);
+
+        bar.appendChild(row);
+
+        // Inline 1C login strip (div to avoid nested <form> edge cases)
+        var loginForm = el('div', 'c1b-login-form');
+        loginForm.hidden = true;
+        var userInput = document.createElement('input');
+        userInput.type = 'text';
+        userInput.className = 'c1b-login-input';
+        userInput.placeholder = '1C მომხმარებელი';
+        userInput.autocomplete = 'username';
+        userInput.value = getSavedUser();
+        var passInput = document.createElement('input');
+        passInput.type = 'password';
+        passInput.className = 'c1b-login-input';
+        passInput.placeholder = '1C პაროლი';
+        passInput.autocomplete = 'current-password';
+        var submitBtn = el('button', 'c1b-btn primary', 'დაკავშირება');
+        submitBtn.type = 'button';
+        var cancelBtn = el('button', 'c1b-btn subtle', 'დახურვა');
+        cancelBtn.type = 'button';
+        var loginErr = el('div', 'c1b-login-err', '');
+        loginErr.hidden = true;
+        var loginNote = el('div', 'c1b-login-note', 'პაროლი იგზავნება მხოლოდ თქვენი კომპიუტერის ლოკალურ 1C კლიენტში (127.0.0.1) — ramaz.ge-ზე არ ინახება.');
+        loginForm.appendChild(userInput);
+        loginForm.appendChild(passInput);
+        loginForm.appendChild(submitBtn);
+        loginForm.appendChild(cancelBtn);
+        loginForm.appendChild(loginErr);
+        loginForm.appendChild(loginNote);
+        bar.appendChild(loginForm);
+
+        target.mount(bar);
+
+        // State
+        var isAuth = Boolean(initialPing && initialPing.authenticated);
+        var username = (initialPing && initialPing.username) || '';
+        var items = [];
+        var activeIdx = -1;
+        var debounceTimer = null;
+        var searchSeq = 0;
+
+        function setStatus(msg, cls) {
+            statusEl.textContent = msg || '';
+            statusEl.className = 'c1b-status' + (cls ? ' ' + cls : '');
+        }
+
+        function syncMode() {
+            bar.classList.toggle('is-auth', isAuth);
+            searchWrap.hidden = !isAuth;
+            logoutBtn.hidden = !isAuth;
+            connectBtn.hidden = isAuth;
+            if (isAuth) {
+                loginForm.hidden = true;
+                badgeText.textContent = '1C დაკავშირებულია';
+                if (!statusEl.textContent) {
+                    setStatus(username ? ('მომხმარებელი: ' + username) : '', '');
+                }
+            } else {
+                badgeText.textContent = '1C ბაზა';
+                setStatus('პაციენტის ავტოშევსებისთვის შედით 1C-ში', '');
+                closeMenu();
+            }
+        }
+
+        function closeMenu() {
+            menu.hidden = true;
+            activeIdx = -1;
+        }
+
+        function highlightActive() {
+            var btns = menu.querySelectorAll('.c1b-item');
+            for (var i = 0; i < btns.length; i++) {
+                var on = i === activeIdx;
+                btns[i].classList.toggle('is-active', on);
+                if (on && btns[i].scrollIntoView) {
+                    btns[i].scrollIntoView({ block: 'nearest' });
+                }
+            }
+        }
+
+        function renderMenu(list, emptyMsg) {
+            menu.textContent = '';
+            items = list || [];
+            activeIdx = -1;
+            if (!items.length) {
+                menu.appendChild(el('div', 'c1b-menu-msg', emptyMsg || 'პაციენტი ვერ მოიძებნა'));
+                menu.hidden = false;
+                return;
+            }
+            items.forEach(function (it, idx) {
+                var btn = el('button', 'c1b-item');
+                btn.type = 'button';
+
+                var top = el('div', 'c1b-item-top');
+                top.appendChild(el('span', 'c1b-item-name', it.patient_name || '—'));
+                top.appendChild(el(
+                    'span',
+                    'c1b-tag' + (it.is_active_inpatient ? ' inpatient' : ''),
+                    it.is_active_inpatient ? 'სტაციონარში' : 'ბაზაში'
+                ));
+                btn.appendChild(top);
+
+                var metaParts = [];
+                if (it.card_number) metaParts.push('ბარათი № ' + it.card_number);
+                if (it.ward_name) metaParts.push(it.ward_name);
+                if (it.age !== null && it.age !== undefined) metaParts.push(it.age + ' წ.');
+                if (it.attending_doctor) metaParts.push('ექ.: ' + it.attending_doctor);
+                if (metaParts.length) {
+                    var meta = el('div', 'c1b-item-meta');
+                    metaParts.forEach(function (mp) { meta.appendChild(el('span', '', mp)); });
+                    btn.appendChild(meta);
+                }
+
+                btn.addEventListener('mousedown', function (ev) {
+                    ev.preventDefault();
+                    selectPatient(it);
+                });
+                btn.addEventListener('mouseenter', function () {
+                    activeIdx = idx;
+                    highlightActive();
+                });
+                menu.appendChild(btn);
+            });
+            menu.hidden = false;
+        }
+
+        function handleUnauthorized() {
+            setToken('');
+            isAuth = false;
+            username = '';
+            syncMode();
+            setStatus('1C სესია დასრულდა — შედით ხელახლა', 'err');
+            loginForm.hidden = false;
+            passInput.focus();
+        }
+
+        function runSearch(q) {
+            var seq = ++searchSeq;
+            menu.textContent = '';
+            menu.appendChild(el('div', 'c1b-menu-msg', 'იძებნება 1C-ში...'));
+            menu.hidden = false;
+
+            bridgeFetch('/api/bridge/search?q=' + encodeURIComponent(q || ''), { timeoutMs: 12000 })
+                .then(function (res) {
+                    if (seq !== searchSeq) return;
+                    if (res.status === 401) {
+                        handleUnauthorized();
+                        return;
+                    }
+                    if (!res.ok) {
+                        renderMenu([], (res.data && res.data.error) || 'ძებნის შეცდომა');
+                        return;
+                    }
+                    renderMenu(
+                        (res.data && res.data.items) || [],
+                        q ? 'პაციენტი ვერ მოიძებნა' : 'სტაციონარში აქტიური პაციენტები არ მოიძებნა — აკრიფეთ სახელი ან გვარი'
+                    );
+                })
+                .catch(function () {
+                    if (seq !== searchSeq) return;
+                    renderMenu([], 'ლოკალურ 1C კლიენტთან კავშირი გაწყდა');
+                });
+        }
+
+        function selectPatient(item) {
+            closeMenu();
+            searchInput.value = item.patient_name || '';
+            clearBtn.hidden = !searchInput.value;
+            setStatus('იტვირთება 1C-დან: ' + (item.patient_name || '') + '...', '');
+
+            var url = '/api/bridge/patient?patient_key=' + encodeURIComponent(item.patient_key || '');
+            if (item.card_key) url += '&card_key=' + encodeURIComponent(item.card_key);
+
+            bridgeFetch(url, { timeoutMs: 20000 })
+                .then(function (res) {
+                    if (res.status === 401) {
+                        handleUnauthorized();
+                        return;
+                    }
+                    if (!res.ok) {
+                        setStatus((res.data && res.data.error) || 'მონაცემების წაკითხვა ვერ მოხერხდა', 'err');
+                        return;
+                    }
+                    var count = target.fill(res.data || {});
+                    var who = (res.data && res.data.patient_name) || item.patient_name || '';
+                    setStatus('✓ შეივსო: ' + who + ' (' + count + ' ველი)', 'ok');
+                })
+                .catch(function () {
+                    setStatus('1C-დან მონაცემების წაკითხვის შეცდომა', 'err');
+                });
+        }
+
+        // Events
+        connectBtn.addEventListener('click', function () {
+            loginForm.hidden = !loginForm.hidden;
+            loginErr.hidden = true;
+            if (!loginForm.hidden) {
+                (userInput.value ? passInput : userInput).focus();
+            }
+        });
+
+        cancelBtn.addEventListener('click', function () {
+            loginForm.hidden = true;
+            loginErr.hidden = true;
+        });
+
+        function submitLogin() {
+            var u = userInput.value.trim();
+            var pw = passInput.value;
+            if (!u) {
+                loginErr.textContent = 'შეიყვანეთ 1C მომხმარებლის სახელი';
+                loginErr.hidden = false;
+                userInput.focus();
+                return;
+            }
+            submitBtn.disabled = true;
+            loginErr.hidden = true;
+            bridgeFetch('/api/login', {
+                method: 'POST',
+                noAuth: true,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: u, password: pw }),
+                timeoutMs: 15000
+            }).then(function (res) {
+                submitBtn.disabled = false;
+                if (!res.ok || !res.data || !res.data.token) {
+                    loginErr.textContent = (res.data && res.data.error) || 'ავტორიზაცია ვერ მოხერხდა';
+                    loginErr.hidden = false;
+                    passInput.select();
+                    return;
+                }
+                setToken(res.data.token);
+                setSavedUser(u);
+                passInput.value = '';
+                isAuth = true;
+                username = u;
+                setStatus('დაკავშირებულია: ' + u, 'ok');
+                syncMode();
+                searchInput.focus();
+            }).catch(function () {
+                submitBtn.disabled = false;
+                loginErr.textContent = 'ლოკალურ 1C სერვერთან კავშირი ვერ დამყარდა (127.0.0.1:8787)';
+                loginErr.hidden = false;
+            });
+        }
+
+        submitBtn.addEventListener('click', submitLogin);
+        [userInput, passInput].forEach(function (inp) {
+            inp.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    submitLogin();
+                } else if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    loginForm.hidden = true;
+                }
+            });
+        });
+
+        logoutBtn.addEventListener('click', function () {
+            bridgeFetch('/api/logout', { method: 'POST', timeoutMs: 4000 }).catch(function () {});
+            setToken('');
+            isAuth = false;
+            username = '';
+            searchInput.value = '';
+            clearBtn.hidden = true;
+            syncMode();
+        });
+
+        searchInput.addEventListener('focus', function () {
+            if (!isAuth) return;
+            runSearch(searchInput.value.trim());
+        });
+
+        searchInput.addEventListener('input', function () {
+            var q = searchInput.value.trim();
+            clearBtn.hidden = !searchInput.value;
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(function () {
+                if (isAuth) runSearch(q);
+            }, 220);
+        });
+
+        searchInput.addEventListener('keydown', function (ev) {
+            if (menu.hidden) {
+                if (ev.key === 'ArrowDown' && isAuth) {
+                    ev.preventDefault();
+                    runSearch(searchInput.value.trim());
+                }
+                return;
+            }
+            if (ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                if (items.length) {
+                    activeIdx = (activeIdx + 1) % items.length;
+                    highlightActive();
+                }
+            } else if (ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                if (items.length) {
+                    activeIdx = (activeIdx - 1 + items.length) % items.length;
+                    highlightActive();
+                }
+            } else if (ev.key === 'Enter') {
+                if (items.length) {
+                    ev.preventDefault();
+                    selectPatient(items[activeIdx >= 0 ? activeIdx : 0]);
+                }
+            } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                closeMenu();
+            }
+        });
+
+        clearBtn.addEventListener('click', function () {
+            searchInput.value = '';
+            clearBtn.hidden = true;
+            searchInput.focus();
+            runSearch('');
+        });
+
+        document.addEventListener('click', function (ev) {
+            if (!searchWrap.contains(ev.target)) closeMenu();
+        });
+
+        syncMode();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Boot: detect form, silently ping local 1C bridge, mount if online   */
+    /* ------------------------------------------------------------------ */
+    function init() {
+        var target = detectForm();
+        if (!target) return;
+
+        bridgeFetch('/api/bridge/ping', { timeoutMs: 15000 })
+            .then(function (res) {
+                if (res && res.ok && res.data && res.data.ok) {
+                    if (!res.data.authenticated && getToken()) {
+                        // Clear expired RAM token from previous server session
+                        setToken('');
+                    }
+                    mountBridge(target, res.data);
+                }
+            })
+            .catch(function () {
+                // Local 1C Thin Client is not running on this device — stay invisible.
+            });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();
