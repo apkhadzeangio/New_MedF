@@ -1,0 +1,323 @@
+"""1C ambulatory + inpatient Doppler (Hadeco Smart-XT PDF) dynamics (strictly READ-ONLY).
+
+Finds every medical document of a patient in 1C whose template looks like a Doppler
+study, downloads the attached Smart-XT PDF from `Catalog_Файлы`, reads it with the
+existing `doppler.py` parser (ABI/TBI, pressures, peak velocities) and builds
+chronological comparison panels in the same shape as the lab dynamics table.
+"""
+from __future__ import annotations
+
+import base64
+import datetime
+import io
+import re
+from typing import Any
+
+try:
+    from . import doppler
+    from .c1_client import C1ODataError, C1ReadOnlyClient, EMPTY_DATE, EMPTY_GUID
+    from .c1_labs import _compute_trend, _resolve_patient_and_card
+except ImportError:  # pragma: no cover - standalone unittest
+    import doppler  # type: ignore[no-redef]
+    from c1_client import C1ODataError, C1ReadOnlyClient, EMPTY_DATE, EMPTY_GUID  # type: ignore[no-redef]
+    from c1_labs import _compute_trend, _resolve_patient_and_card  # type: ignore[no-redef]
+
+DOPPLER_KEYWORDS = (
+    'დოპლერ', 'doppler', 'допплер', 'доплер', 'abi', 'tbi', 'smart', 'ნაკად',
+    'კოჭ-მხრის', 'лодыжечно', 'артерий нижних',
+)
+MAX_PDFS = 12
+SIDE_NAMES = {'R': 'მარჯვ.', 'L': 'მარცხ.'}
+INDEX_ROWS = (('abi_pt', 'ABI (PT)', '1.00 – 1.40'), ('abi_dp', 'ABI (DP)', '1.00 – 1.40'), ('tbi', 'TBI', '> 0.70'))
+PRESSURE_ROWS = (('arm', 'მხრის წნევა'), ('pt', 'კოჭი — PT'), ('dp', 'ტერფი — DP'), ('toe', 'დიდი თითი'))
+_GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+
+
+def is_guid(value: str) -> bool:
+    return bool(value and _GUID_RE.match(value))
+
+
+def _doc_date(d: dict[str, Any]) -> str:
+    dt = str(d.get('бит_ДатаВШаблоне') or '')
+    if not dt or dt.startswith('0001-01-01') or dt == EMPTY_DATE:
+        dt = str(d.get('Date') or '')
+    return dt
+
+
+def _patient_documents(client: C1ReadOnlyClient, patient_key: str) -> list[dict[str, Any]]:
+    docs = client.get_json(
+        'Document_МедицинскийДокумент',
+        {
+            '$filter': f"Пациент_Key eq guid'{patient_key}' and DeletionMark eq false",
+            '$select': 'Ref_Key,Date,бит_ДатаВШаблоне,ШаблонМедицинскогоДокумента_Key,МедицинскаяКарта_Key',
+            '$top': '800',
+        },
+    ).get('value', [])
+    tpl_names = client.fetch_names_by_keys(
+        'Catalog_ШаблоныМедицинскихДокументов',
+        [d.get('ШаблонМедицинскогоДокумента_Key', '') for d in docs],
+    )
+    out = []
+    for d in docs:
+        rk = d.get('Ref_Key', '')
+        if not rk:
+            continue
+        out.append({
+            'doc_key': rk,
+            'iso': _doc_date(d),
+            'template': tpl_names.get(d.get('ШаблонМедицинскогоДокумента_Key', ''), ''),
+            'card_key': d.get('МедицинскаяКарта_Key', ''),
+        })
+    out.sort(key=lambda x: x['iso'], reverse=True)
+    return out
+
+
+def _attached_files(client: C1ReadOnlyClient, doc_keys: list[str]) -> list[dict[str, Any]]:
+    files: list[dict[str, Any]] = []
+    for i in range(0, len(doc_keys), 8):
+        chunk = doc_keys[i:i + 8]
+        filt = ' or '.join(f"ВладелецФайла eq '{k}'" for k in chunk)
+        try:
+            rows = client.get_json(
+                'Catalog_Файлы',
+                {
+                    '$filter': f'({filt}) and DeletionMark eq false',
+                    '$select': 'Ref_Key,Description,ВладелецФайла,ТекущаяВерсия_Key,ТекущаяВерсияРасширение',
+                    '$top': '60',
+                },
+            ).get('value', [])
+        except C1ODataError:
+            continue
+        for f in rows:
+            ext = str(f.get('ТекущаяВерсияРасширение') or '').lower().lstrip('.')
+            vk = f.get('ТекущаяВерсия_Key', '')
+            if vk and vk != EMPTY_GUID and ext in ('pdf', 'png'):
+                files.append({
+                    'owner': str(f.get('ВладелецФайла') or ''),
+                    'version_key': vk,
+                    'name': f.get('Description', '') or 'doppler',
+                    'ext': ext,
+                })
+    return files
+
+
+def fetch_file_bytes(client: C1ReadOnlyClient, version_key: str) -> bytes:
+    """Read an attached file's binary from 1C (Catalog_ВерсииФайлов or ХранимыеФайлыВерсий)."""
+    try:
+        ver = client.get_json(
+            f"Catalog_ВерсииФайлов(guid'{version_key}')",
+            {'$select': 'Ref_Key,ФайлХранилище_Base64Data'},
+        )
+        if ver.get('ФайлХранилище_Base64Data'):
+            return base64.b64decode(ver['ФайлХранилище_Base64Data'])
+    except C1ODataError:
+        pass
+    try:
+        reg = client.get_json(
+            'InformationRegister_ХранимыеФайлыВерсий',
+            {
+                '$filter': f"ВерсияФайла_Key eq guid'{version_key}'",
+                '$select': 'ВерсияФайла_Key,ХранимыйФайл_Base64Data',
+                '$top': '1',
+            },
+        ).get('value', [])
+        if reg and reg[0].get('ХранимыйФайл_Base64Data'):
+            return base64.b64decode(reg[0]['ХранимыйФайл_Base64Data'])
+    except C1ODataError:
+        pass
+    return b''
+
+
+def parse_doppler_bytes(raw: bytes) -> dict[str, Any] | None:
+    """Smart-XT PDF/PNG -> parsed data, or None when it is not a Smart-XT report."""
+    if not raw:
+        return None
+    try:
+        if raw[:5] == b'%PDF-':
+            image = doppler.image_from_pdf(raw)
+        else:
+            from PIL import Image
+            image = Image.open(io.BytesIO(raw)).convert('RGB')
+        return doppler.parse(image)
+    except doppler.DopplerError:
+        return None
+    except Exception:  # noqa: BLE001 - never let a bad file break the page
+        return None
+
+
+def _parsed_for_version(client: C1ReadOnlyClient, version_key: str) -> dict[str, Any] | None:
+    cache_key = f'c1:{client._scope_id}:doppler:{version_key}'
+    if client._cache_get:
+        hit = client._cache_get(cache_key)
+        if hit is not None:
+            return hit or None
+    parsed = parse_doppler_bytes(fetch_file_bytes(client, version_key))
+    if client._cache_set:
+        client._cache_set(cache_key, parsed or {}, 24 * 3600)
+    return parsed
+
+
+def _collect_studies(client: C1ReadOnlyClient, docs: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
+    candidates = [d for d in docs if any(k in d['template'].lower() for k in DOPPLER_KEYWORDS)]
+    files = _attached_files(client, [d['doc_key'] for d in candidates]) if candidates else []
+    if not files:
+        files = _attached_files(client, [d['doc_key'] for d in docs[:80]])
+    by_doc = {d['doc_key'].lower(): d for d in docs}
+    studies: list[dict[str, Any]] = []
+    unparsed: list[dict[str, Any]] = []
+    for f in files[:MAX_PDFS]:
+        doc = by_doc.get(f['owner'].lower(), {})
+        parsed = _parsed_for_version(client, f['version_key'])
+        entry = {
+            'version_key': f['version_key'],
+            'doc_key': doc.get('doc_key', ''),
+            'iso': doc.get('iso', ''),
+            'template': doc.get('template', '') or f['name'],
+            'file_name': f['name'],
+        }
+        if parsed:
+            studies.append({**entry, 'data': parsed})
+        else:
+            unparsed.append(entry)
+    studies.sort(key=lambda s: s['iso'])
+    return studies, unparsed
+
+
+def _flag_index(key: str, value: float | None) -> str:
+    if value is None:
+        return ''
+    if key == 'tbi':
+        return 'L' if value <= 0.70 else ''
+    if value > 1.40:
+        return 'H'
+    if value < 0.91:
+        return 'L'
+    return 'A' if value < 1.00 else ''
+
+
+def _cell(value: Any, flag: str = '') -> dict[str, Any] | None:
+    if value is None or value == '':
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return {'value': str(value), 'num': None, 'flag': flag}
+    disp = f'{num:.2f}' if isinstance(value, float) and num < 10 else (str(int(num)) if num == int(num) else str(num))
+    return {'value': disp, 'num': num, 'flag': flag}
+
+
+def _row(key: str, name: str, unit: str, norm: str, cells: list, order: int) -> dict[str, Any] | None:
+    if not any(cells):
+        return None
+    return {
+        'key': key, 'name': name, 'unit': unit, 'norm': norm, 'order': order,
+        'cells': cells, 'has_abnormal': any(c and c.get('flag') for c in cells),
+        'trend': _compute_trend(cells),
+    }
+
+
+def _columns(studies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    cols = []
+    for s in studies:
+        m = re.match(r'^(\d{4})-(\d{2})-(\d{2})', s['iso'] or '')
+        date_short = f'{m.group(3)}.{m.group(2)}.{m.group(1)[2:]}' if m else '—'
+        cols.append({
+            'iso': s['iso'], 'date_short': date_short, 'time_short': '',
+            'full_label': date_short, 'templates': [s['template']] if s['template'] else [],
+            'link': s['version_key'],
+        })
+    return cols
+
+
+def _build_panels(studies: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    cols = _columns(studies)
+    idx_rows, press_rows, psv_rows = [], [], []
+    order = 0
+    for side in ('R', 'L'):
+        for key, label, norm in INDEX_ROWS:
+            vals = [((s['data'].get('indices') or {}).get(side) or {}).get(key) for s in studies]
+            r = _row(f'{side}_{key}', f'{SIDE_NAMES[side]} {label}', '', norm,
+                     [_cell(v, _flag_index(key, v)) for v in vals], order)
+            order += 1
+            if r:
+                idx_rows.append(r)
+        for key, label in PRESSURE_ROWS:
+            vals = [((s['data'].get('pressures') or {}).get(side) or {}).get(key) for s in studies]
+            cells = [_cell(v, 'L' if key == 'toe' and v is not None and v < 30 else '') for v in vals]
+            r = _row(f'{side}_p_{key}', f'{SIDE_NAMES[side]} {label}', 'mmHg', '', cells, order)
+            order += 1
+            if r:
+                press_rows.append(r)
+        for site_key, site_label, _en in doppler.SITES:
+            vals = []
+            for s in studies:
+                site = next((x for x in (s['data'].get('sites') or [])
+                             if x.get('side') == side and x.get('key') == site_key), None)
+                vals.append(site.get('value') if site else None)
+            unit = 'mV/V' if site_key == 'toe' else 'cm/s'
+            r = _row(f'{side}_v_{site_key}', f'{SIDE_NAMES[side]} {site_label}', unit, '',
+                     [_cell(v) for v in vals], order)
+            order += 1
+            if r:
+                psv_rows.append(r)
+    panels = []
+    for pid, label, rows in (('dop_idx', 'ABI / TBI', idx_rows), ('dop_press', 'წნევები', press_rows),
+                             ('dop_psv', 'სიჩქარეები / PPG', psv_rows)):
+        if rows:
+            panels.append({'id': pid, 'label': label, 'columns': cols, 'rows': rows, 'run_count': len(studies)})
+    if panels:
+        panels.append({'id': 'dop_all', 'label': 'ყველა მაჩვენებელი', 'columns': cols,
+                       'rows': idx_rows + press_rows + psv_rows, 'run_count': len(studies)})
+    return panels
+
+
+def fetch_patient_dopplers(
+    client: C1ReadOnlyClient,
+    patient_key: str = '',
+    card_number: str = '',
+    patient_name: str = '',
+) -> dict[str, Any]:
+    """All Smart-XT Doppler studies of a patient (all cards incl. ambulatory) with dynamics."""
+    pk, _ck, pname, cnum = _resolve_patient_and_card(client, patient_key, '', card_number, patient_name)
+    if not pk:
+        return {'found': False, 'patient_name': pname, 'card_number': cnum, 'panels': [], 'total_runs': 0}
+    studies, unparsed = _collect_studies(client, _patient_documents(client, pk))
+    return {
+        'found': True,
+        'kind': 'doppler',
+        'patient_key': pk,
+        'patient_name': pname,
+        'card_number': cnum,
+        'total_runs': len(studies),
+        'panels': _build_panels(studies),
+        'studies': [
+            {'version_key': s['version_key'], 'iso': s['iso'], 'template': s['template'],
+             'warnings': len((s['data'] or {}).get('warnings') or [])}
+            for s in studies
+        ],
+        'unparsed': [
+            {'version_key': u['version_key'], 'iso': u['iso'], 'template': u['template'], 'file_name': u['file_name']}
+            for u in unparsed
+        ],
+    }
+
+
+def study_date(iso: str) -> datetime.date | None:
+    m = re.match(r'^(\d{4})-(\d{2})-(\d{2})', iso or '')
+    if not m:
+        return None
+    try:
+        return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def collect_for_import(client: C1ReadOnlyClient, patient_key: str) -> list[dict[str, Any]]:
+    """Parsed studies + raw bytes for saving into a MedicalForms case."""
+    studies, _unparsed = _collect_studies(client, _patient_documents(client, patient_key))
+    out = []
+    for s in studies:
+        raw = fetch_file_bytes(client, s['version_key'])
+        if raw:
+            out.append({**s, 'raw': raw})
+    return out

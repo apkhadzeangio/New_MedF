@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 
 from django.conf import settings
 from django.core.cache import cache
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .c1_client import C1ODataError, C1ReadOnlyClient, open_creds, seal_creds
+from .c1_doppler import collect_for_import, fetch_file_bytes, fetch_patient_dopplers, is_guid, study_date
 from .c1_labs import fetch_patient_lab_dynamics
 
 SESSION_KEY = 'c1_odata_creds'
@@ -209,3 +211,111 @@ def labs(request):
         if exc.status == 401 and state == 'session':
             request.session.pop(SESSION_KEY, None)
         return JsonResponse({'error': exc.message}, status=401 if exc.status == 401 else 502)
+
+
+def _client_or_error(request):
+    """Return (client, state, None) or (None, state, JsonResponse error)."""
+    unauth = _require_staff(request)
+    if unauth:
+        return None, 'none', unauth
+    client, state = _make_client(request)
+    if client is None:
+        code = 503 if state == 'disabled' else 401
+        return None, state, JsonResponse({'error': '1C სესია არ არის აქტიური'}, status=code)
+    return client, state, None
+
+
+def _odata_error_response(request, exc: C1ODataError, state: str) -> JsonResponse:
+    if exc.status == 401 and state == 'session':
+        request.session.pop(SESSION_KEY, None)
+    return JsonResponse({'error': exc.message}, status=401 if exc.status == 401 else 502)
+
+
+@never_cache
+@require_GET
+def dopplers(request):
+    """All Smart-XT Doppler studies of a patient (ambulatory + inpatient) with dynamics."""
+    client, state, err = _client_or_error(request)
+    if err:
+        return err
+    pkey = (request.GET.get('patient_key') or '').strip()
+    cnum = (request.GET.get('card_number') or '').strip()[:60]
+    pname = (request.GET.get('patient_name') or '').strip()[:120]
+    if pkey and not is_guid(pkey):
+        return JsonResponse({'error': 'არასწორი patient_key'}, status=400)
+    if not (pkey or cnum or pname):
+        return JsonResponse({'error': 'ჯერ აირჩიეთ პაციენტი'}, status=400)
+    try:
+        return JsonResponse(fetch_patient_dopplers(client, patient_key=pkey, card_number=cnum, patient_name=pname))
+    except C1ODataError as exc:
+        return _odata_error_response(request, exc, state)
+
+
+@never_cache
+@require_GET
+def file_view(request):
+    """Stream an attached 1C file (e.g. original Doppler PDF) to logged-in staff."""
+    client, state, err = _client_or_error(request)
+    if err:
+        return err
+    vkey = (request.GET.get('version_key') or '').strip()
+    if not is_guid(vkey):
+        return JsonResponse({'error': 'არასწორი version_key'}, status=400)
+    try:
+        raw = fetch_file_bytes(client, vkey)
+    except C1ODataError as exc:
+        return _odata_error_response(request, exc, state)
+    if not raw:
+        return JsonResponse({'error': 'ფაილი ვერ მოიძებნა'}, status=404)
+    ctype = 'application/pdf' if raw[:5] == b'%PDF-' else 'image/png'
+    resp = HttpResponse(raw, content_type=ctype)
+    resp['Content-Disposition'] = 'inline; filename="doppler.' + ('pdf' if ctype == 'application/pdf' else 'png') + '"'
+    resp['Cache-Control'] = 'private, max-age=600'
+    return resp
+
+
+@never_cache
+@require_POST
+def case_doppler_import(request, pk):
+    """Import every 1C Smart-XT Doppler of the chosen patient into a MedicalForms case."""
+    from django.core.files.base import ContentFile
+    from django.shortcuts import get_object_or_404
+    from django.utils import timezone
+
+    from .models import Case, DopplerStudy
+
+    client, state, err = _client_or_error(request)
+    if err:
+        return err
+    case = get_object_or_404(Case, pk=pk)
+    try:
+        body = json.loads((request.body or b'{}').decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({'error': 'არასწორი მოთხოვნა'}, status=400)
+    pkey = str(body.get('patient_key') or '').strip()
+    if not is_guid(pkey):
+        return JsonResponse({'error': 'ჯერ აირჩიეთ პაციენტი 1C-ის ძებნიდან'}, status=400)
+    try:
+        studies = collect_for_import(client, pkey)
+    except C1ODataError as exc:
+        return _odata_error_response(request, exc, state)
+
+    existing = {str((d.data or {}).get('c1_version_key') or '') for d in case.dopplers.all()}
+    today = timezone.localdate()
+    created = skipped = 0
+    for s in studies:
+        if s['version_key'] in existing:
+            skipped += 1
+            continue
+        data = dict(s['data'])
+        data['c1_version_key'] = s['version_key']
+        data['source'] = '1C'
+        performed = study_date(s['iso']) or today
+        study = DopplerStudy(case=case, performed_on=min(performed, today), data=data, created_by=request.user)
+        ext = 'pdf' if s['raw'][:5] == b'%PDF-' else 'png'
+        study.file.save(f'{uuid.uuid4().hex}.{ext}', ContentFile(s['raw']), save=False)
+        study.save()
+        created += 1
+    if created:
+        Case.objects.filter(pk=case.pk).update(updated_at=timezone.now(), updated_by=request.user)
+    return JsonResponse({'ok': True, 'created': created, 'skipped': skipped, 'found': len(studies)})

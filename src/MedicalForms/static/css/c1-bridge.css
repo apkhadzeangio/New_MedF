@@ -583,6 +583,15 @@
     color: var(--ink, #1B2437);
 }
 
+a.c1b-lab-date {
+    color: var(--ward, #2F5DA8);
+    text-decoration: underline dotted;
+}
+
+a.c1b-lab-date:hover {
+    color: var(--accent, #B42B5E);
+}
+
 .c1b-lab-time {
     display: block;
     font-size: 11px;

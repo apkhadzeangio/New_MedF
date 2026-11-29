@@ -146,6 +146,9 @@ API_URLS = [
     path('api/1c/search/', c1_bridge.search, name='c1-search'),
     path('api/1c/patient/', c1_bridge.patient, name='c1-patient'),
     path('api/1c/labs/', c1_bridge.labs, name='c1-labs'),
+    path('api/1c/dopplers/', c1_bridge.dopplers, name='c1-dopplers'),
+    path('api/1c/file/', c1_bridge.file_view, name='c1-file'),
+    path('cases/<int:pk>/doppler/import-1c/', c1_bridge.case_doppler_import, name='case-doppler-import-1c'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]
 

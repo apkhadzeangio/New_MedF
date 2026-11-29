@@ -167,6 +167,7 @@
                 </form>
             </div>
         </div>
+        <div id="c1-case-doppler" hidden data-import-url="{% url 'case-doppler-import-1c' case.pk %}" data-patient-name="{{ case.patient_name }}"></div>
         {% if manual_doppler_rows %}
         <div class="dp-sum dp-manual-summary">
             {% for row in manual_doppler_rows %}

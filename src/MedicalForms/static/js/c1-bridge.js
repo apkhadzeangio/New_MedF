@@ -149,6 +149,7 @@
             return {
                 id: 'niv',
                 showLabs: true,
+                showDoppler: true,
                 mount: function (bar) { rxCards.parentNode.insertBefore(bar, rxCards); },
                 getCurrentPatient: function () {
                     var cn = document.getElementById('card_number');
@@ -231,6 +232,7 @@
             return {
                 id: 'cases',
                 showLabs: true,
+                showDoppler: true,
                 mount: function (bar) { caseForm.parentNode.insertBefore(bar, caseForm); },
                 getCurrentPatient: function () {
                     var pn = caseForm.querySelector('input[name="patient_name"]');
@@ -301,6 +303,24 @@
             };
         }
 
+        // 8. Case detail page — Doppler section: 1C Doppler dynamics + import into the case
+        var caseCtx = document.getElementById('c1-case-doppler');
+        if (caseCtx && caseCtx.parentNode) {
+            return {
+                id: 'case_detail',
+                showLabs: true,
+                showDoppler: true,
+                noFill: true,
+                defaultMode: 'doppler',
+                importUrl: caseCtx.getAttribute('data-import-url') || '',
+                mount: function (bar) { caseCtx.parentNode.insertBefore(bar, caseCtx); },
+                getCurrentPatient: function () {
+                    return { card_number: '', patient_name: (caseCtx.getAttribute('data-patient-name') || '').trim() };
+                },
+                fill: function () { return 0; }
+            };
+        }
+
         return null;
     }
 
@@ -365,6 +385,16 @@
                 if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
                 if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
                 return timedFetch('/api/1c/labs/?' + q.join('&'), { method: 'GET', credentials: 'same-origin' }, 30000);
+            },
+            dopplers: function (params) {
+                var q = [];
+                if (params.patient_key) q.push('patient_key=' + encodeURIComponent(params.patient_key));
+                if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
+                if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                return timedFetch('/api/1c/dopplers/?' + q.join('&'), { method: 'GET', credentials: 'same-origin' }, 110000);
+            },
+            fileUrl: function (versionKey) {
+                return '/api/1c/file/?version_key=' + encodeURIComponent(versionKey || '');
             }
         };
     }
@@ -586,11 +616,17 @@
         labsBtn.appendChild(createChartIcon());
         labsBtn.appendChild(el('span', '', 'ანალიზების დინამიკა'));
         labsBtn.hidden = true;
+        var dopBtn = el('button', 'c1b-btn labs-toggle');
+        dopBtn.type = 'button';
+        dopBtn.appendChild(createChartIcon());
+        dopBtn.appendChild(el('span', '', 'დოპლერების დინამიკა'));
+        dopBtn.hidden = true;
         var connectBtn = el('button', 'c1b-btn primary', '1C-ში შესვლა');
         connectBtn.type = 'button';
         var logoutBtn = el('button', 'c1b-btn subtle', '1C გასვლა');
         logoutBtn.type = 'button';
         if (target.showLabs && api.labs) actions.appendChild(labsBtn);
+        if (target.showDoppler && api.dopplers) actions.appendChild(dopBtn);
         actions.appendChild(connectBtn);
         actions.appendChild(logoutBtn);
         row.appendChild(actions);
@@ -650,6 +686,10 @@
         abnLabel.appendChild(el('span', '', 'მხოლოდ გადახრილი'));
         var labsCopyBtn = el('button', 'c1b-btn subtle', 'კოპირება');
         labsCopyBtn.type = 'button';
+        var dopImportBtn = el('button', 'c1b-btn primary', 'ქეისში შემოტანა');
+        dopImportBtn.type = 'button';
+        dopImportBtn.hidden = true;
+        dopImportBtn.title = '1C-ის ყველა Smart-XT დოპლერი შეინახება ამ ქეისში (დუბლიკატების გარეშე)';
         var labsRefreshBtn = el('button', 'c1b-btn subtle', 'განახლება');
         labsRefreshBtn.type = 'button';
         var labsCloseBtn = el('button', 'c1b-btn subtle', '×');
@@ -658,6 +698,7 @@
         labsTools.appendChild(labsFilter);
         labsTools.appendChild(abnLabel);
         labsTools.appendChild(labsCopyBtn);
+        labsTools.appendChild(dopImportBtn);
         labsTools.appendChild(labsRefreshBtn);
         labsTools.appendChild(labsCloseBtn);
         labsHead.appendChild(labsTools);
@@ -677,6 +718,8 @@
         var username = (initialPing && initialPing.username) || '';
         var selectedPatient = null;
         var labData = null;
+        var panelMode = 'labs';
+        var dataCache = { labs: null, doppler: null };
         var activePanelId = '';
         var items = [];
         var activeIdx = -1;
@@ -694,9 +737,11 @@
             logoutBtn.hidden = !isAuth || isServiceMode;
             connectBtn.hidden = isAuth || isServiceMode;
             labsBtn.hidden = !(isAuth && target.showLabs && api.labs);
+            dopBtn.hidden = !(isAuth && target.showDoppler && api.dopplers);
             if (!isAuth) {
                 labsPanel.hidden = true;
                 labsBtn.classList.remove('is-open');
+                dopBtn.classList.remove('is-open');
             }
             if (isAuth) {
                 loginForm.hidden = true;
@@ -816,6 +861,21 @@
             closeMenu();
             searchInput.value = item.patient_name || '';
             clearBtn.hidden = !searchInput.value;
+
+            if (target.noFill) {
+                selectedPatient = {
+                    patient_key: item.patient_key || '',
+                    card_key: item.card_key || '',
+                    patient_name: item.patient_name || '',
+                    card_number: item.card_number || ''
+                };
+                dataCache = { labs: null, doppler: null };
+                labData = null;
+                setStatus('✓ არჩეულია: ' + (item.patient_name || ''), 'ok');
+                openPanel(target.defaultMode || 'doppler', true);
+                return;
+            }
+
             setStatus('იტვირთება 1C-დან: ' + (item.patient_name || '') + '...', '');
 
             api.patient(item.patient_key || '', item.card_key || '')
@@ -837,8 +897,9 @@
                         card_number: (res.data && res.data.card_number) || item.card_number || ''
                     };
                     labData = null;
+                    dataCache = { labs: null, doppler: null };
                     setStatus('✓ შეივსო: ' + who + ' (' + count + ' ველი)', 'ok');
-                    if (!labsPanel.hidden) loadLabs();
+                    if (!labsPanel.hidden) loadPanel(panelMode);
                 })
                 .catch(function () {
                     setStatus('1C-დან მონაცემების წაკითხვის შეცდომა', 'err');
@@ -848,8 +909,12 @@
         function renderLabTable() {
             labsTabs.textContent = '';
             labsBody.textContent = '';
+            dopImportBtn.hidden = !(panelMode === 'doppler' && target.importUrl && labData && labData.total_runs);
             if (!labData || !labData.panels || !labData.panels.length) {
-                labsBody.appendChild(el('div', 'c1b-labs-empty', 'ამ პაციენტისთვის ლაბორატორიული ანალიზები 1C-ში არ მოიძებნა.'));
+                labsBody.appendChild(el('div', 'c1b-labs-empty', panelMode === 'doppler'
+                    ? 'ამ პაციენტისთვის 1C-ში Smart-XT დოპლერის PDF ვერ მოიძებნა.'
+                    : 'ამ პაციენტისთვის ლაბორატორიული ანალიზები 1C-ში არ მოიძებნა.'));
+                appendUnparsedNote();
                 return;
             }
             var panels = labData.panels;
@@ -899,7 +964,16 @@
                 } else {
                     th.title = col.full_label || col.date_short;
                 }
-                th.appendChild(el('span', 'c1b-lab-date', col.date_short));
+                if (col.link && api.fileUrl) {
+                    var a = el('a', 'c1b-lab-date', col.date_short);
+                    a.href = api.fileUrl(col.link);
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.title = 'ორიგინალი PDF-ის გახსნა';
+                    th.appendChild(a);
+                } else {
+                    th.appendChild(el('span', 'c1b-lab-date', col.date_short));
+                }
                 if (col.time_short) th.appendChild(el('span', 'c1b-lab-time', col.time_short));
                 htr.appendChild(th);
             });
@@ -958,83 +1032,160 @@
             table.appendChild(tbody);
             wrap.appendChild(table);
             labsBody.appendChild(wrap);
+            appendUnparsedNote();
         }
 
-        function loadLabs() {
-            if (!api.labs) return;
+        function appendUnparsedNote() {
+            if (panelMode !== 'doppler' || !labData || !labData.unparsed || !labData.unparsed.length) return;
+            var note = el('div', 'c1b-labs-empty');
+            note.appendChild(el('span', '', labData.unparsed.length + ' მიმაგრებული ფაილი Smart-XT ფორმატით ვერ წავიკითხე: '));
+            labData.unparsed.forEach(function (u, i) {
+                var a = el('a', '', (u.iso || '').slice(0, 10) + ' ' + (u.template || u.file_name || ''));
+                if (api.fileUrl) {
+                    a.href = api.fileUrl(u.version_key);
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                }
+                if (i) note.appendChild(document.createTextNode(' · '));
+                note.appendChild(a);
+            });
+            labsBody.appendChild(note);
+        }
+
+        var MODE_TEXT = {
+            labs: { title: 'ანალიზების დინამიკა', unit: ' ანალიზი', loading: 'იტვირთება ანალიზების დინამიკა 1C-დან...', first: 'cbc' },
+            doppler: { title: 'დოპლერების დინამიკა', unit: ' დოპლერი', loading: 'იტვირთება დოპლერები 1C-დან (PDF-ების წაკითხვას პირველად ~10-30 წამი სჭირდება)...', first: 'dop_idx' }
+        };
+
+        function loadPanel(mode) {
+            panelMode = mode;
+            var fetcher = mode === 'doppler' ? api.dopplers : api.labs;
+            var txt = MODE_TEXT[mode];
+            if (!fetcher) return;
             var reqParams = selectedPatient ? Object.assign({}, selectedPatient) : (target.getCurrentPatient ? target.getCurrentPatient() : {});
+            labsTabs.textContent = '';
+            labsBody.textContent = '';
+            dopImportBtn.hidden = true;
             if (!(reqParams.patient_key || reqParams.card_number || reqParams.patient_name)) {
-                labsTabs.textContent = '';
-                labsBody.textContent = '';
                 labsCount.textContent = '';
-                labsTitleTxt.textContent = 'ანალიზების დინამიკა';
+                labsTitleTxt.textContent = txt.title;
                 labsBody.appendChild(el('div', 'c1b-labs-empty', 'ჯერ აირჩიეთ პაციენტი 1C-ის ძებნის ველიდან ან შეავსეთ პაციენტის სახელი / ბარათის ნომერი.'));
                 return;
             }
-            labsTabs.textContent = '';
-            labsBody.textContent = '';
-            labsBody.appendChild(el('div', 'c1b-labs-empty', 'იტვირთება ანალიზების დინამიკა 1C-დან...'));
+            if (dataCache[mode]) {
+                labData = dataCache[mode];
+                applyHeader(txt);
+                renderLabTable();
+                return;
+            }
+            labsTitleTxt.textContent = txt.title;
+            labsCount.textContent = '';
+            labsBody.appendChild(el('div', 'c1b-labs-empty', txt.loading));
             labsRefreshBtn.disabled = true;
 
-            api.labs(reqParams)
+            fetcher(reqParams)
                 .then(function (res) {
                     labsRefreshBtn.disabled = false;
+                    if (panelMode !== mode) return;
                     if (res.status === 401) {
                         handleUnauthorized();
                         return;
                     }
                     if (!res.ok) {
                         labsBody.textContent = '';
-                        labsBody.appendChild(el('div', 'c1b-labs-empty err', (res.data && res.data.error) || 'ანალიზების წაკითხვა ვერ მოხერხდა'));
+                        labsBody.appendChild(el('div', 'c1b-labs-empty err', (res.data && res.data.error) || 'მონაცემების წაკითხვა ვერ მოხერხდა'));
                         return;
                     }
-                    labData = res.data || {};
-                    if (!labData.found) {
+                    var data = res.data || {};
+                    if (!data.found) {
                         labsBody.textContent = '';
                         labsBody.appendChild(el('div', 'c1b-labs-empty', 'პაციენტი 1C ბაზაში ვერ მოიძებნა — აირჩიეთ ძებნის ველიდან.'));
                         return;
                     }
-                    if (labData.patient_key) {
+                    if (data.patient_key) {
                         selectedPatient = {
-                            patient_key: labData.patient_key,
-                            card_key: labData.card_key || '',
-                            patient_name: labData.patient_name || '',
-                            card_number: labData.card_number || ''
+                            patient_key: data.patient_key,
+                            card_key: data.card_key || (selectedPatient && selectedPatient.card_key) || '',
+                            patient_name: data.patient_name || '',
+                            card_number: data.card_number || ''
                         };
                     }
-                    labsTitleTxt.textContent = (labData.patient_name || 'ანალიზების დინამიკა') + (labData.card_number ? (' · № ' + labData.card_number) : '');
-                    labsCount.textContent = (labData.total_runs || 0) + ' ანალიზი';
-                    // Prefer CBC tab by default when available
+                    dataCache[mode] = data;
+                    labData = data;
                     activePanelId = '';
-                    if (labData.panels && labData.panels.length) {
-                        var cbc = labData.panels.find(function (x) { return x.id === 'cbc'; });
-                        activePanelId = cbc ? 'cbc' : labData.panels[0].id;
+                    if (data.panels && data.panels.length) {
+                        var first = data.panels.find(function (x) { return x.id === txt.first; });
+                        activePanelId = first ? first.id : data.panels[0].id;
                     }
+                    applyHeader(txt);
                     renderLabTable();
                 })
                 .catch(function () {
                     labsRefreshBtn.disabled = false;
                     labsBody.textContent = '';
-                    labsBody.appendChild(el('div', 'c1b-labs-empty err', '1C სერვერთან კავშირის შეცდომა'));
+                    labsBody.appendChild(el('div', 'c1b-labs-empty err', '1C სერვერთან კავშირის შეცდომა ან დრო ამოიწურა — სცადეთ „განახლება“.'));
                 });
         }
 
-        labsBtn.addEventListener('click', function () {
-            var opening = labsPanel.hidden;
-            labsPanel.hidden = !opening;
-            labsBtn.classList.toggle('is-open', opening);
-            if (opening) {
-                if (labData) renderLabTable();
-                else loadLabs();
+        function applyHeader(txt) {
+            labsTitleTxt.textContent = txt.title + ' — ' + (labData.patient_name || '') + (labData.card_number ? (' · № ' + labData.card_number) : '');
+            labsCount.textContent = (labData.total_runs || 0) + txt.unit;
+        }
+
+        function openPanel(mode, forceReload) {
+            labsPanel.hidden = false;
+            labsBtn.classList.toggle('is-open', mode === 'labs');
+            dopBtn.classList.toggle('is-open', mode === 'doppler');
+            if (forceReload) dataCache[mode] = null;
+            if (mode !== panelMode) activePanelId = '';
+            loadPanel(mode);
+        }
+
+        function togglePanel(mode) {
+            if (!labsPanel.hidden && panelMode === mode) {
+                labsPanel.hidden = true;
+                labsBtn.classList.remove('is-open');
+                dopBtn.classList.remove('is-open');
+                return;
             }
-        });
+            openPanel(mode, false);
+        }
+
+        labsBtn.addEventListener('click', function () { togglePanel('labs'); });
+        dopBtn.addEventListener('click', function () { togglePanel('doppler'); });
         labsCloseBtn.addEventListener('click', function () {
             labsPanel.hidden = true;
             labsBtn.classList.remove('is-open');
+            dopBtn.classList.remove('is-open');
         });
         labsRefreshBtn.addEventListener('click', function () {
-            labData = null;
-            loadLabs();
+            openPanel(panelMode, true);
+        });
+        dopImportBtn.addEventListener('click', function () {
+            if (!target.importUrl || !selectedPatient || !selectedPatient.patient_key) return;
+            dopImportBtn.disabled = true;
+            dopImportBtn.textContent = 'შემოდის...';
+            timedFetch(target.importUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+                body: JSON.stringify({ patient_key: selectedPatient.patient_key })
+            }, 120000).then(function (res) {
+                dopImportBtn.disabled = false;
+                dopImportBtn.textContent = 'ქეისში შემოტანა';
+                if (!res.ok) {
+                    setStatus((res.data && res.data.error) || 'შემოტანა ვერ მოხერხდა', 'err');
+                    return;
+                }
+                var d = res.data || {};
+                setStatus('✓ შემოვიდა ' + (d.created || 0) + ' დოპლერი' + (d.skipped ? (' (' + d.skipped + ' უკვე იყო)') : ''), 'ok');
+                if (d.created) window.location.hash = 'doppler';
+                if (d.created) window.location.reload();
+            }).catch(function () {
+                dopImportBtn.disabled = false;
+                dopImportBtn.textContent = 'ქეისში შემოტანა';
+                setStatus('შემოტანის დრო ამოიწურა — სცადეთ თავიდან', 'err');
+            });
         });
         labsFilter.addEventListener('input', renderLabTable);
         abnCheck.addEventListener('change', renderLabTable);

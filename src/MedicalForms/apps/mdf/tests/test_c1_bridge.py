@@ -16,9 +16,10 @@ if str(_APP_DIR) not in sys.path:
     sys.path.insert(0, str(_APP_DIR))
 
 try:
-    from apps.mdf import c1_client, c1_labs
+    from apps.mdf import c1_client, c1_doppler, c1_labs
 except ImportError:  # pragma: no cover - standalone unittest without Django
     import c1_client  # type: ignore[no-redef]
+    import c1_doppler  # type: ignore[no-redef]
     import c1_labs  # type: ignore[no-redef]
 
 
@@ -118,12 +119,24 @@ def _mock_patient_registers(path: str) -> dict:
             {'Ref_Key': '10000002-0000-0000-0000-000000000002', 'Date': '2026-11-26T08:30:00', 'ШаблонМедицинскогоДокумента_Key': '20000001-0000-0000-0000-000000000001'},
             {'Ref_Key': '10000003-0000-0000-0000-000000000003', 'Date': '2026-11-25T10:00:00', 'ШаблонМедицинскогоДокумента_Key': '20000002-0000-0000-0000-000000000002'},
             {'Ref_Key': '10000004-0000-0000-0000-000000000004', 'Date': '2026-11-25T10:25:00', 'ШаблонМедицинскогоДокумента_Key': '20000003-0000-0000-0000-000000000003'},
+            {'Ref_Key': '30000001-0000-0000-0000-000000000001', 'Date': '2026-03-10T11:00:00', 'ШаблонМедицинскогоДокумента_Key': '20000004-0000-0000-0000-000000000004'},
+            {'Ref_Key': '30000002-0000-0000-0000-000000000002', 'Date': '2026-09-02T12:00:00', 'ШаблонМедицинскогоДокумента_Key': '20000004-0000-0000-0000-000000000004'},
         ]}
+    if path.endswith('/Catalog_Файлы'):
+        return {'value': [
+            {'Ref_Key': '40000001-0000-0000-0000-000000000001', 'Description': 'Smart-XT', 'ВладелецФайла': '30000001-0000-0000-0000-000000000001',
+             'ТекущаяВерсия_Key': '50000001-0000-0000-0000-000000000001', 'ТекущаяВерсияРасширение': 'pdf'},
+            {'Ref_Key': '40000002-0000-0000-0000-000000000002', 'Description': 'Smart-XT', 'ВладелецФайла': '30000002-0000-0000-0000-000000000002',
+             'ТекущаяВерсия_Key': '50000002-0000-0000-0000-000000000002', 'ТекущаяВерсияРасширение': 'pdf'},
+        ]}
+    if "Catalog_ВерсииФайлов(guid'" in path:
+        return {'Ref_Key': 'x', 'ФайлХранилище_Base64Data': base64.b64encode(b'%PDF-1.4 fake').decode('ascii')}
     if path.endswith('/Catalog_ШаблоныМедицинскихДокументов'):
         return {'value': [
             {'Ref_Key': '20000001-0000-0000-0000-000000000001', 'Description': 'სისხლის საერთო ანალიზი'},
             {'Ref_Key': '20000002-0000-0000-0000-000000000002', 'Description': 'კალიუმი სისხლში (K+)'},
             {'Ref_Key': '20000003-0000-0000-0000-000000000003', 'Description': 'კრეატინინი (CREA)'},
+            {'Ref_Key': '20000004-0000-0000-0000-000000000004', 'Description': 'ქვედა კიდურების არტერიების დოპლეროგრაფია'},
         ]}
     if path.endswith('/ChartOfCharacteristicTypes_ВидыПоказателейЗдоровья'):
         return {'value': [
@@ -282,3 +295,44 @@ class C1ClientTests(unittest.TestCase):
         # Unified "all" panel holds all 4 parameters across 3 chronological columns
         self.assertEqual(len(by_id['all']['columns']), 3)
         self.assertEqual(len(by_id['all']['rows']), 4)
+
+
+class C1DopplerTests(C1ClientTests):
+    """Ambulatory Smart-XT Doppler dynamics pulled from 1C attachments."""
+
+    def test_doppler_dynamics_from_1c_attachments(self):
+        fake = {
+            '50000001-0000-0000-0000-000000000001': {
+                'indices': {'R': {'abi_pt': 0.95, 'abi_dp': 0.92, 'tbi': 0.72}, 'L': {'abi_pt': 0.60, 'abi_dp': 0.55, 'tbi': 0.40}},
+                'pressures': {'R': {'arm': 130, 'pt': 124, 'dp': 120, 'toe': 94}, 'L': {'arm': 128, 'pt': 78, 'dp': 72, 'toe': 52}},
+                'sites': [{'key': 'femoral', 'side': 'L', 'value': 61.0}], 'warnings': [],
+            },
+            '50000002-0000-0000-0000-000000000002': {
+                'indices': {'R': {'abi_pt': 0.97, 'abi_dp': 0.94, 'tbi': 0.74}, 'L': {'abi_pt': 0.88, 'abi_dp': 0.84, 'tbi': 0.61}},
+                'pressures': {'R': {'arm': 132, 'pt': 128, 'dp': 124, 'toe': 98}, 'L': {'arm': 130, 'pt': 114, 'dp': 109, 'toe': 79}},
+                'sites': [{'key': 'femoral', 'side': 'L', 'value': 74.5}], 'warnings': ['x'],
+            },
+        }
+        original = c1_doppler._parsed_for_version
+        c1_doppler._parsed_for_version = lambda client, vk: fake.get(vk)
+        try:
+            client = c1_client.C1ReadOnlyClient(self.url, 'ექიმი ტესტი', 'pass123')
+            data = c1_doppler.fetch_patient_dopplers(client, patient_key='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+        finally:
+            c1_doppler._parsed_for_version = original
+
+        self.assertTrue(data['found'])
+        self.assertEqual(data['total_runs'], 2)
+        by_id = {p['id']: p for p in data['panels']}
+        self.assertEqual([c['date_short'] for c in by_id['dop_idx']['columns']], ['10.03.26', '02.09.26'])
+        self.assertEqual(by_id['dop_idx']['columns'][0]['link'], '50000001-0000-0000-0000-000000000001')
+
+        left_abi = next(r for r in by_id['dop_idx']['rows'] if r['key'] == 'L_abi_pt')
+        self.assertEqual(left_abi['cells'][0]['flag'], 'L')
+        self.assertEqual(left_abi['trend']['direction'], 'up')
+        self.assertAlmostEqual(left_abi['trend']['delta'], 0.28)
+
+        toe = next(r for r in by_id['dop_press']['rows'] if r['key'] == 'L_p_toe')
+        self.assertEqual(toe['cells'][1]['value'], '79')
+        self.assertIn('dop_psv', by_id)
+        self.assertEqual(data['studies'][1]['warnings'], 1)
