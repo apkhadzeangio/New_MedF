@@ -196,15 +196,16 @@ def labs(request):
     ckey = (request.GET.get('card_key') or '').strip()
     cnum = (request.GET.get('card_number') or '').strip()[:60]
     pname = (request.GET.get('patient_name') or '').strip()[:120]
+    pid = re.sub(r'\D', '', request.GET.get('person_id') or '')[:11]
     if pkey and not _GUID_RE.match(pkey):
         return JsonResponse({'error': 'არასწორი patient_key'}, status=400)
     if ckey and not _GUID_RE.match(ckey):
         return JsonResponse({'error': 'არასწორი card_key'}, status=400)
-    if not (pkey or cnum or pname):
+    if not (pkey or cnum or pname or pid):
         return JsonResponse({'error': 'ჯერ აირჩიეთ პაციენტი ან შეავსეთ სახელი/ბარათის ნომერი'}, status=400)
     try:
         data = fetch_patient_lab_dynamics(
-            client, patient_key=pkey, card_key=ckey, card_number=cnum, patient_name=pname,
+            client, patient_key=pkey, card_key=ckey, card_number=cnum, patient_name=pname, person_id=pid,
         )
         return JsonResponse(data)
     except C1ODataError as exc:
@@ -241,12 +242,15 @@ def dopplers(request):
     pkey = (request.GET.get('patient_key') or '').strip()
     cnum = (request.GET.get('card_number') or '').strip()[:60]
     pname = (request.GET.get('patient_name') or '').strip()[:120]
+    pid = re.sub(r'\D', '', request.GET.get('person_id') or '')[:11]
     if pkey and not is_guid(pkey):
         return JsonResponse({'error': 'არასწორი patient_key'}, status=400)
-    if not (pkey or cnum or pname):
+    if not (pkey or cnum or pname or pid):
         return JsonResponse({'error': 'ჯერ აირჩიეთ პაციენტი'}, status=400)
     try:
-        return JsonResponse(fetch_patient_dopplers(client, patient_key=pkey, card_number=cnum, patient_name=pname))
+        return JsonResponse(fetch_patient_dopplers(
+            client, patient_key=pkey, card_number=cnum, patient_name=pname, person_id=pid,
+        ))
     except C1ODataError as exc:
         return _odata_error_response(request, exc, state)
 

@@ -135,12 +135,23 @@ def _resolve_patient_and_card(
     card_key: str,
     card_number: str,
     patient_name: str,
+    person_id: str = '',
 ) -> tuple[str, str, str, str]:
     """Resolve patient_key, card_key, patient_name, card_number when opened from saved NIV."""
     pk = (patient_key or '').strip()
     ck = (card_key or '').strip()
     pname = (patient_name or '').strip()
     cnum = (card_number or '').strip()
+
+    # Personal ID is unique — most reliable when the form is already filled
+    if not pk and re.sub(r'\D', '', person_id or ''):
+        try:
+            by_pid = client.find_patients_by_person_id(person_id)
+        except C1ODataError:
+            by_pid = []
+        if by_pid:
+            pk = by_pid[0]['patient_key']
+            pname = by_pid[0].get('patient_name') or pname
 
     if not pk and (cnum or pname):
         hits = client.bridge_search_patients(cnum or pname)
@@ -309,9 +320,10 @@ def fetch_patient_lab_dynamics(
     card_key: str = '',
     card_number: str = '',
     patient_name: str = '',
+    person_id: str = '',
 ) -> dict[str, Any]:
     """Fetch and structure all lab analyses dynamics for one patient/card."""
-    pk, ck, pname, cnum = _resolve_patient_and_card(client, patient_key, card_key, card_number, patient_name)
+    pk, ck, pname, cnum = _resolve_patient_and_card(client, patient_key, card_key, card_number, patient_name, person_id)
     if not pk:
         return {'found': False, 'patient_name': pname, 'card_number': cnum, 'panels': [], 'total_runs': 0}
 

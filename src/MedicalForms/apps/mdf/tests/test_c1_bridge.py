@@ -62,7 +62,7 @@ def _mock_patient_registers(path: str) -> dict:
         return {'value': [{'Period': '2026-01-01T00:00:00', 'Пациент_Key': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
                            'ДатаРождения': '1972-03-10T00:00:00', 'Пол': 'Мужской'}]}
     if path.endswith('/InformationRegister_ПаспортныеДанныеПациентов_RecordType'):
-        return {'value': [{'Period': '2026-01-01T00:00:00', 'ДокументНомер': '01008054321'}]}
+        return {'value': [{'Period': '2026-01-01T00:00:00', 'Пациент_Key': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ДокументНомер': '01008054321'}]}
     if path.endswith('/InformationRegister_КонтактнаяИнформацияПациента_RecordType'):
         return {'value': [{'Period': '2026-01-01T00:00:00', 'Представление': '599123456', 'Тип': 'Телефон'}]}
     if path.endswith('/InformationRegister_ЛечащиеВрачи_RecordType'):
@@ -336,3 +336,12 @@ class C1DopplerTests(C1ClientTests):
         self.assertEqual(toe['cells'][1]['value'], '79')
         self.assertIn('dop_psv', by_id)
         self.assertEqual(data['studies'][1]['warnings'], 1)
+
+    def test_person_id_search_and_resolution(self):
+        client = c1_client.C1ReadOnlyClient(self.url, 'ექიმი ტესტი', 'pass123')
+        hits = client.search_patients('01008054321')
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]['patient_key'], 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+        data = c1_labs.fetch_patient_lab_dynamics(client, person_id='010-0805-4321')
+        self.assertTrue(data['found'])
+        self.assertEqual(data['patient_key'], 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')

@@ -366,11 +366,31 @@ class C1ReadOnlyClient:
             raise last_err
         return []
 
+    def find_patients_by_person_id(self, person_id: str) -> list[dict[str, Any]]:
+        """Exact lookup by Georgian 11-digit personal ID (ПаспортныеДанныеПациентов.ДокументНомер)."""
+        pid = re.sub(r'\D', '', person_id or '')
+        if len(pid) != 11:
+            return []
+        rows = self.get_json(
+            'InformationRegister_ПаспортныеДанныеПациентов_RecordType',
+            {'$filter': f"ДокументНомер eq '{pid}'", '$select': 'Period,Пациент_Key,ДокументНомер', '$top': '10'},
+        ).get('value', [])
+        pkeys = list(dict.fromkeys(r.get('Пациент_Key', '') for r in rows if r.get('Пациент_Key')))
+        names = self.fetch_names_by_keys('Catalog_Картотека', pkeys)
+        return [
+            {'patient_key': pk, 'patient_name': names.get(pk, ''), 'card_key': '', 'card_number': '', 'person_id': pid}
+            for pk in pkeys if names.get(pk)
+        ]
+
     def search_patients(self, query: str) -> list[dict[str, Any]]:
         """Search entire 1C patient catalog & card numbers (order-agnostic multi-word)."""
         q = query.strip()
         if not q:
             return []
+        if re.fullmatch(r'\d{11}', q):
+            hits = self.find_patients_by_person_id(q)
+            if hits:
+                return hits
         q_esc = q.replace("'", "''")
         tokens = [t.replace("'", "''") for t in q.split() if t]
         results: list[dict[str, Any]] = []

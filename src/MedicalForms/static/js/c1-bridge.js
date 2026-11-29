@@ -154,7 +154,9 @@
                 getCurrentPatient: function () {
                     var cn = document.getElementById('card_number');
                     var pn = document.getElementById('patient_name');
+                    var pi = document.getElementById('person_id');
                     return {
+                        person_id: pi ? pi.value.trim() : '',
                         card_number: cn ? cn.value.trim() : '',
                         patient_name: pn ? pn.value.trim() : ''
                     };
@@ -184,7 +186,9 @@
                 getCurrentPatient: function () {
                     var cn = document.getElementById('id_card_number');
                     var pn = document.getElementById('id_patient_name');
+                    var pi = document.getElementById('id_person_id');
                     return {
+                        person_id: pi ? pi.value.trim() : '',
                         card_number: cn ? cn.value.trim() : '',
                         patient_name: pn ? pn.value.trim() : ''
                     };
@@ -384,6 +388,7 @@
                 if (params.card_key) q.push('card_key=' + encodeURIComponent(params.card_key));
                 if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
                 if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                if (params.person_id) q.push('person_id=' + encodeURIComponent(params.person_id));
                 return timedFetch('/api/1c/labs/?' + q.join('&'), { method: 'GET', credentials: 'same-origin' }, 30000);
             },
             dopplers: function (params) {
@@ -391,6 +396,7 @@
                 if (params.patient_key) q.push('patient_key=' + encodeURIComponent(params.patient_key));
                 if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
                 if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                if (params.person_id) q.push('person_id=' + encodeURIComponent(params.person_id));
                 return timedFetch('/api/1c/dopplers/?' + q.join('&'), { method: 'GET', credentials: 'same-origin' }, 110000);
             },
             fileUrl: function (versionKey) {
@@ -592,7 +598,7 @@
         searchInput.className = 'c1b-input';
         searchInput.autocomplete = 'off';
         searchInput.spellcheck = false;
-        searchInput.placeholder = '1C პაციენტის ძებნა — სახელი, გვარი ან ბარათის №...';
+        searchInput.placeholder = '1C პაციენტის ძებნა — პირადი №, სახელი, გვარი ან ბარათის №...';
         searchInput.setAttribute('aria-label', '1C პაციენტის ძებნა');
         var clearBtn = el('button', 'c1b-clear', '×');
         clearBtn.type = 'button';
@@ -1094,7 +1100,7 @@
             labsTabs.textContent = '';
             labsBody.textContent = '';
             dopImportBtn.hidden = true;
-            if (!(reqParams.patient_key || reqParams.card_number || reqParams.patient_name)) {
+            if (!(reqParams.patient_key || reqParams.person_id || reqParams.card_number || reqParams.patient_name)) {
                 labsCount.textContent = '';
                 labsTitleTxt.textContent = txt.title;
                 labsBody.appendChild(el('div', 'c1b-labs-empty', 'ჯერ აირჩიეთ პაციენტი 1C-ის ძებნის ველიდან ან შეავსეთ პაციენტის სახელი / ბარათის ნომერი.'));

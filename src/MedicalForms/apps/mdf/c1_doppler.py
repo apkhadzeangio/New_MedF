@@ -351,9 +351,10 @@ def fetch_patient_dopplers(
     patient_key: str = '',
     card_number: str = '',
     patient_name: str = '',
+    person_id: str = '',
 ) -> dict[str, Any]:
     """All Smart-XT Doppler studies of a patient (all cards incl. ambulatory) with dynamics."""
-    pk, _ck, pname, cnum = _resolve_patient_and_card(client, patient_key, '', card_number, patient_name)
+    pk, _ck, pname, cnum = _resolve_patient_and_card(client, patient_key, '', card_number, patient_name, person_id)
     if not pk:
         return {'found': False, 'patient_name': pname, 'card_number': cnum, 'panels': [], 'total_runs': 0}
     diag: dict[str, Any] = {}
