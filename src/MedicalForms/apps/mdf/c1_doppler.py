@@ -72,33 +72,85 @@ def _patient_documents(client: C1ReadOnlyClient, patient_key: str) -> list[dict[
     return out
 
 
-def _attached_files(client: C1ReadOnlyClient, doc_keys: list[str]) -> list[dict[str, Any]]:
+FILE_SELECT = (
+    'Ref_Key,Description,ВладелецФайла,ВладелецФайла_Type,ТекущаяВерсия_Key,'
+    'ТекущаяВерсияРасширение,ТекущаяВерсияРазмер,ТекущаяВерсияТом_Key,ДатаСоздания'
+)
+OWNER_DIALECTS = (
+    lambda k, t: f"ВладелецФайла eq cast(guid'{k}', '{t}')",
+    lambda k, t: f"ВладелецФайла eq '{k}'",
+    lambda k, t: f"ВладелецФайла eq guid'{k}'",
+)
+IMAGE_EXTS = ('pdf', 'png', 'jpg', 'jpeg')
+
+
+def _query_files_for_owners(
+    client: C1ReadOnlyClient, keys: list[str], type_name: str, diag: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Files owned by the given objects; auto-detects the composite-owner filter syntax."""
+    cache_key = f'c1:{client._scope_id}:owner_dialect'
+    cached = client._cache_get(cache_key) if client._cache_get else None
+    order = list(range(len(OWNER_DIALECTS)))
+    if isinstance(cached, int) and cached in order:
+        order.remove(cached)
+        order.insert(0, cached)
+    rows: list[dict[str, Any]] = []
+    for i in range(0, len(keys), 6):
+        chunk = keys[i:i + 6]
+        for idx in order:
+            filt = ' or '.join(OWNER_DIALECTS[idx](k, type_name) for k in chunk)
+            try:
+                rows.extend(client.get_json(
+                    'Catalog_Файлы',
+                    {'$filter': f'({filt}) and DeletionMark eq false', '$select': FILE_SELECT, '$top': '80'},
+                ).get('value', []))
+                if client._cache_set:
+                    client._cache_set(cache_key, idx, 86400)
+                order = [idx] + [o for o in order if o != idx]
+                break
+            except C1ODataError as exc:
+                diag.setdefault('errors', [])
+                if len(diag['errors']) < 3:
+                    diag['errors'].append(exc.message[:200])
+                if exc.status not in (400, 500, 501):
+                    raise
+    return rows
+
+
+def _attached_files(
+    client: C1ReadOnlyClient, owners: list[tuple[str, str]], diag: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """owners: [(guid, 'Document_МедицинскийДокумент' | 'Catalog_МедицинскиеКарты' | 'Catalog_Картотека')]."""
+    by_type: dict[str, list[str]] = {}
+    for key, type_name in owners:
+        if key and key != EMPTY_GUID:
+            by_type.setdefault(type_name, []).append(key)
     files: list[dict[str, Any]] = []
-    for i in range(0, len(doc_keys), 8):
-        chunk = doc_keys[i:i + 8]
-        filt = ' or '.join(f"ВладелецФайла eq '{k}'" for k in chunk)
-        try:
-            rows = client.get_json(
-                'Catalog_Файлы',
-                {
-                    '$filter': f'({filt}) and DeletionMark eq false',
-                    '$select': 'Ref_Key,Description,ВладелецФайла,ТекущаяВерсия_Key,ТекущаяВерсияРасширение',
-                    '$top': '60',
-                },
-            ).get('value', [])
-        except C1ODataError:
-            continue
-        for f in rows:
-            ext = str(f.get('ТекущаяВерсияРасширение') or '').lower().lstrip('.')
+    seen: set[str] = set()
+    for type_name, keys in by_type.items():
+        for f in _query_files_for_owners(client, sorted(set(keys)), type_name, diag):
             vk = f.get('ТекущаяВерсия_Key', '')
-            if vk and vk != EMPTY_GUID and ext in ('pdf', 'png'):
-                files.append({
-                    'owner': str(f.get('ВладелецФайла') or ''),
-                    'version_key': vk,
-                    'name': f.get('Description', '') or 'doppler',
-                    'ext': ext,
-                })
-    return files
+            if not vk or vk == EMPTY_GUID or vk in seen:
+                continue
+            seen.add(vk)
+            ext = str(f.get('ТекущаяВерсияРасширение') or '').lower().lstrip('.')
+            on_volume = bool(f.get('ТекущаяВерсияТом_Key')) and f.get('ТекущаяВерсияТом_Key') != EMPTY_GUID
+            entry = {
+                'owner': str(f.get('ВладелецФайла') or ''),
+                'owner_type': str(f.get('ВладелецФайла_Type') or type_name).replace('StandardODATA.', ''),
+                'version_key': vk,
+                'name': f.get('Description', '') or 'file',
+                'ext': ext,
+                'size': f.get('ТекущаяВерсияРазмер') or 0,
+                'created': str(f.get('ДатаСоздания') or ''),
+                'on_volume': on_volume,
+            }
+            files.append(entry)
+    diag['files_total'] = len(files)
+    diag['files'] = [
+        {k: f[k] for k in ('name', 'ext', 'owner_type', 'created', 'on_volume')} for f in files[:25]
+    ]
+    return [f for f in files if f['ext'] in IMAGE_EXTS]
 
 
 def fetch_file_bytes(client: C1ReadOnlyClient, version_key: str) -> bytes:
@@ -157,12 +209,34 @@ def _parsed_for_version(client: C1ReadOnlyClient, version_key: str) -> dict[str,
     return parsed
 
 
-def _collect_studies(client: C1ReadOnlyClient, docs: list[dict[str, Any]]) -> tuple[list[dict], list[dict]]:
-    candidates = [d for d in docs if any(k in d['template'].lower() for k in DOPPLER_KEYWORDS)]
-    files = _attached_files(client, [d['doc_key'] for d in candidates]) if candidates else []
-    if not files:
-        files = _attached_files(client, [d['doc_key'] for d in docs[:80]])
+def _is_doppler_text(text: str) -> bool:
+    t = (text or '').lower()
+    return any(k in t for k in DOPPLER_KEYWORDS)
+
+
+def _collect_studies(
+    client: C1ReadOnlyClient, patient_key: str, docs: list[dict[str, Any]], diag: dict[str, Any],
+) -> tuple[list[dict], list[dict]]:
+    keyword_docs = [d for d in docs if _is_doppler_text(d['template'])]
+    owners: list[tuple[str, str]] = [(patient_key, 'Catalog_Картотека')]
+    owners += [(ck, 'Catalog_МедицинскиеКарты') for ck in {d['card_key'] for d in docs if d.get('card_key')}]
+    scan_docs = keyword_docs + [d for d in docs[:60] if d not in keyword_docs]
+    owners += [(d['doc_key'], 'Document_МедицинскийДокумент') for d in scan_docs]
+    diag['docs_total'] = len(docs)
+    diag['doppler_docs'] = [f"{d['iso'][:10]} {d['template']}" for d in keyword_docs[:15]]
+    templates: dict[str, int] = {}
+    for d in docs:
+        templates[d['template'] or '—'] = templates.get(d['template'] or '—', 0) + 1
+    diag['templates'] = sorted(templates.items(), key=lambda x: -x[1])[:40]
+
+    files = _attached_files(client, owners, diag)
     by_doc = {d['doc_key'].lower(): d for d in docs}
+    kw_keys = {d['doc_key'].lower() for d in keyword_docs}
+    files.sort(key=lambda f: (
+        0 if (f['owner'].lower() in kw_keys or _is_doppler_text(f['name'])) else 1,
+        0 if f['ext'] == 'pdf' else 1,
+        f['created'],
+    ))
     studies: list[dict[str, Any]] = []
     unparsed: list[dict[str, Any]] = []
     for f in files[:MAX_PDFS]:
@@ -171,9 +245,10 @@ def _collect_studies(client: C1ReadOnlyClient, docs: list[dict[str, Any]]) -> tu
         entry = {
             'version_key': f['version_key'],
             'doc_key': doc.get('doc_key', ''),
-            'iso': doc.get('iso', ''),
+            'iso': doc.get('iso', '') or f['created'],
             'template': doc.get('template', '') or f['name'],
             'file_name': f['name'],
+            'on_volume': f['on_volume'],
         }
         if parsed:
             studies.append({**entry, 'data': parsed})
@@ -281,7 +356,8 @@ def fetch_patient_dopplers(
     pk, _ck, pname, cnum = _resolve_patient_and_card(client, patient_key, '', card_number, patient_name)
     if not pk:
         return {'found': False, 'patient_name': pname, 'card_number': cnum, 'panels': [], 'total_runs': 0}
-    studies, unparsed = _collect_studies(client, _patient_documents(client, pk))
+    diag: dict[str, Any] = {}
+    studies, unparsed = _collect_studies(client, pk, _patient_documents(client, pk), diag)
     return {
         'found': True,
         'kind': 'doppler',
@@ -290,13 +366,15 @@ def fetch_patient_dopplers(
         'card_number': cnum,
         'total_runs': len(studies),
         'panels': _build_panels(studies),
+        'diag': diag,
         'studies': [
             {'version_key': s['version_key'], 'iso': s['iso'], 'template': s['template'],
              'warnings': len((s['data'] or {}).get('warnings') or [])}
             for s in studies
         ],
         'unparsed': [
-            {'version_key': u['version_key'], 'iso': u['iso'], 'template': u['template'], 'file_name': u['file_name']}
+            {'version_key': u['version_key'], 'iso': u['iso'], 'template': u['template'],
+             'file_name': u['file_name'], 'on_volume': u['on_volume']}
             for u in unparsed
         ],
     }
@@ -314,7 +392,7 @@ def study_date(iso: str) -> datetime.date | None:
 
 def collect_for_import(client: C1ReadOnlyClient, patient_key: str) -> list[dict[str, Any]]:
     """Parsed studies + raw bytes for saving into a MedicalForms case."""
-    studies, _unparsed = _collect_studies(client, _patient_documents(client, patient_key))
+    studies, _unparsed = _collect_studies(client, patient_key, _patient_documents(client, patient_key), {})
     out = []
     for s in studies:
         raw = fetch_file_bytes(client, s['version_key'])

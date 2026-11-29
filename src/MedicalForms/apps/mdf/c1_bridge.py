@@ -299,6 +299,8 @@ def case_doppler_import(request, pk):
         studies = collect_for_import(client, pkey)
     except C1ODataError as exc:
         return _odata_error_response(request, exc, state)
+    if not studies:
+        return JsonResponse({'ok': True, 'created': 0, 'skipped': 0, 'found': 0})
 
     existing = {str((d.data or {}).get('c1_version_key') or '') for d in case.dopplers.all()}
     today = timezone.localdate()

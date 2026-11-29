@@ -1036,11 +1036,12 @@
         }
 
         function appendUnparsedNote() {
+            appendDopplerDiag();
             if (panelMode !== 'doppler' || !labData || !labData.unparsed || !labData.unparsed.length) return;
             var note = el('div', 'c1b-labs-empty');
             note.appendChild(el('span', '', labData.unparsed.length + ' მიმაგრებული ფაილი Smart-XT ფორმატით ვერ წავიკითხე: '));
             labData.unparsed.forEach(function (u, i) {
-                var a = el('a', '', (u.iso || '').slice(0, 10) + ' ' + (u.template || u.file_name || ''));
+                var a = el('a', '', (u.iso || '').slice(0, 10) + ' ' + (u.template || u.file_name || '') + (u.on_volume ? ' (1C სერვერის დისკზეა)' : ''));
                 if (api.fileUrl) {
                     a.href = api.fileUrl(u.version_key);
                     a.target = '_blank';
@@ -1050,6 +1051,33 @@
                 note.appendChild(a);
             });
             labsBody.appendChild(note);
+        }
+
+        function appendDopplerDiag() {
+            if (panelMode !== 'doppler' || !labData || !labData.diag || labData.total_runs) return;
+            var d = labData.diag;
+            var box = el('details', 'c1b-diag');
+            box.appendChild(el('summary', '', 'დიაგნოსტიკა — რა ვნახე 1C-ში (გადამიგზავნეთ სქრინი)'));
+            var lines = [];
+            lines.push('პაციენტის დოკუმენტები 1C-ში: ' + (d.docs_total || 0));
+            lines.push('მიმაგრებული ფაილები (პაციენტი / ბარათები / დოკუმენტები): ' + (d.files_total || 0));
+            lines.push('დოპლერის მსგავსი შაბლონები: ' + ((d.doppler_docs && d.doppler_docs.length) ? d.doppler_docs.join('; ') : 'ვერ ვიპოვე'));
+            lines.forEach(function (t) { box.appendChild(el('div', '', t)); });
+            if (d.files && d.files.length) {
+                box.appendChild(el('div', 'c1b-diag-h', 'ფაილები:'));
+                d.files.forEach(function (f) {
+                    box.appendChild(el('div', '', '• ' + f.name + '.' + f.ext + ' — ' + f.owner_type + ' — ' + (f.created || '').slice(0, 10) + (f.on_volume ? ' — ინახება დისკზე (ტომში)' : '')));
+                });
+            }
+            if (d.errors && d.errors.length) {
+                box.appendChild(el('div', 'c1b-diag-h', 'შეცდომები:'));
+                d.errors.forEach(function (e) { box.appendChild(el('div', '', '• ' + e)); });
+            }
+            if (d.templates && d.templates.length) {
+                box.appendChild(el('div', 'c1b-diag-h', 'პაციენტის დოკუმენტების შაბლონები:'));
+                d.templates.forEach(function (t) { box.appendChild(el('div', '', '• ' + t[0] + ' (' + t[1] + ')')); });
+            }
+            labsBody.appendChild(box);
         }
 
         var MODE_TEXT = {

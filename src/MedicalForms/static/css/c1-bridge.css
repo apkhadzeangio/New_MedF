@@ -695,6 +695,27 @@ a.c1b-lab-date:hover {
     font-weight: 600;
 }
 
+.c1b-diag {
+    font-size: 12.5px;
+    color: var(--ink-2, #33405A);
+    background: #F8FAFC;
+    border: 1px dashed var(--line, #D5D9E3);
+    border-radius: 10px;
+    padding: 8px 12px;
+    line-height: 1.55;
+}
+
+.c1b-diag summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--ward, #2F5DA8);
+}
+
+.c1b-diag-h {
+    margin-top: 6px;
+    font-weight: 700;
+}
+
 @media (max-width: 640px) {
     .c1b-actions {
         margin-left: 0;
