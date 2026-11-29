@@ -611,6 +611,20 @@ a.c1b-lab-date:hover {
     background: #F4F8FF;
 }
 
+.c1b-lab-table.is-text .c1b-lab-cell {
+    white-space: pre-line;
+    text-align: left;
+    min-width: 220px;
+    max-width: 420px;
+    vertical-align: top;
+    font-variant-numeric: normal;
+}
+
+.c1b-lab-table.is-text .c1b-lab-val {
+    font-weight: 500;
+    display: block;
+}
+
 .c1b-lab-cell.is-empty {
     color: #C2C8D6;
 }

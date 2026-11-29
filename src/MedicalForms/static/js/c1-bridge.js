@@ -401,6 +401,9 @@
             },
             fileUrl: function (versionKey) {
                 return '/api/1c/file/?version_key=' + encodeURIComponent(versionKey || '');
+            },
+            docUrl: function (docKey, title) {
+                return '/api/1c/doc/?doc_key=' + encodeURIComponent(docKey || '') + (title ? '&title=' + encodeURIComponent(title) : '');
             }
         };
     }
@@ -915,7 +918,7 @@
         function renderLabTable() {
             labsTabs.textContent = '';
             labsBody.textContent = '';
-            dopImportBtn.hidden = !(panelMode === 'doppler' && target.importUrl && labData && labData.total_runs);
+            dopImportBtn.hidden = !(panelMode === 'doppler' && target.importUrl && labData && labData.studies && labData.studies.length);
             if (!labData || !labData.panels || !labData.panels.length) {
                 labsBody.appendChild(el('div', 'c1b-labs-empty', panelMode === 'doppler'
                     ? 'ამ პაციენტისთვის 1C-ში Smart-XT დოპლერის PDF ვერ მოიძებნა.'
@@ -959,7 +962,7 @@
             }
 
             var wrap = el('div', 'c1b-lab-table-wrap');
-            var table = el('table', 'c1b-lab-table');
+            var table = el('table', 'c1b-lab-table' + (current.text_panel ? ' is-text' : ''));
             var thead = document.createElement('thead');
             var htr = document.createElement('tr');
             htr.appendChild(el('th', 'col-name', 'მაჩვენებელი / ნორმა'));
@@ -977,6 +980,13 @@
                     a.rel = 'noopener';
                     a.title = 'ორიგინალი PDF-ის გახსნა';
                     th.appendChild(a);
+                } else if (col.doc_link && api.docUrl) {
+                    var ad = el('a', 'c1b-lab-date', col.date_short);
+                    ad.href = api.docUrl(col.doc_link, (col.templates && col.templates[0]) || '');
+                    ad.target = '_blank';
+                    ad.rel = 'noopener';
+                    ad.title = '1C დოკუმენტის გახსნა';
+                    th.appendChild(ad);
                 } else {
                     th.appendChild(el('span', 'c1b-lab-date', col.date_short));
                 }
@@ -1068,6 +1078,7 @@
             lines.push('პაციენტის დოკუმენტები 1C-ში: ' + (d.docs_total || 0));
             lines.push('მიმაგრებული ფაილები (პაციენტი / ბარათები / დოკუმენტები): ' + (d.files_total || 0));
             lines.push('დოპლერის მსგავსი შაბლონები: ' + ((d.doppler_docs && d.doppler_docs.length) ? d.doppler_docs.join('; ') : 'ვერ ვიპოვე'));
+            if (d.template_docs_read) lines.push('შაბლონის დოკუმენტებიდან შიგთავსი წავიკითხე: ' + d.template_docs_read);
             lines.forEach(function (t) { box.appendChild(el('div', '', t)); });
             if (d.files && d.files.length) {
                 box.appendChild(el('div', 'c1b-diag-h', 'ფაილები:'));

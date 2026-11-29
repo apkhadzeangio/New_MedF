@@ -328,3 +328,37 @@ def case_doppler_import(request, pk):
     if created:
         Case.objects.filter(pk=case.pk).update(updated_at=timezone.now(), updated_by=request.user)
     return JsonResponse({'ok': True, 'created': created, 'skipped': skipped, 'found': len(studies)})
+
+
+@never_cache
+@require_GET
+def doc_view(request):
+    """Readable view of one 1C medical document (e.g. a Doppler template) for staff."""
+    from django.utils.html import escape
+
+    from .c1_cda import tables_to_html
+    from .c1_doppler_docs import doc_tables
+
+    client, state, err = _client_or_error(request)
+    if err:
+        return err
+    dkey = (request.GET.get('doc_key') or '').strip()
+    if not is_guid(dkey):
+        return JsonResponse({'error': 'არასწორი doc_key'}, status=400)
+    try:
+        tables = doc_tables(client, dkey)
+    except C1ODataError as exc:
+        return _odata_error_response(request, exc, state)
+    body = tables_to_html(tables) or '<p>დოკუმენტის შიგთავსი 1C-დან ვერ წავიკითხე.</p>'
+    title = escape(request.GET.get('title') or '1C დოკუმენტი')
+    page = (
+        '<!doctype html><html lang="ka"><head><meta charset="utf-8"><title>' + title + '</title>'
+        '<style>body{font-family:"Noto Sans Georgian",sans-serif;margin:24px;color:#1B2437}'
+        'table{border-collapse:collapse;width:100%;margin-bottom:16px}'
+        'td{border:1px solid #D5D9E3;padding:5px 8px;font-size:13.5px;vertical-align:top}'
+        '@media print{body{margin:0}}</style></head><body><h3>' + title + '</h3>' + body + '</body></html>'
+    )
+    resp = HttpResponse(page, content_type='text/html; charset=utf-8')
+    resp['Cache-Control'] = 'private, no-store'
+    resp['X-Frame-Options'] = 'SAMEORIGIN'
+    return resp

@@ -16,10 +16,12 @@ from typing import Any
 try:
     from . import doppler
     from .c1_client import C1ODataError, C1ReadOnlyClient, EMPTY_DATE, EMPTY_GUID
+    from .c1_doppler_docs import template_doppler_panels
     from .c1_labs import _compute_trend, _resolve_patient_and_card
 except ImportError:  # pragma: no cover - standalone unittest
     import doppler  # type: ignore[no-redef]
     from c1_client import C1ODataError, C1ReadOnlyClient, EMPTY_DATE, EMPTY_GUID  # type: ignore[no-redef]
+    from c1_doppler_docs import template_doppler_panels  # type: ignore[no-redef]
     from c1_labs import _compute_trend, _resolve_patient_and_card  # type: ignore[no-redef]
 
 DOPPLER_KEYWORDS = (
@@ -358,15 +360,20 @@ def fetch_patient_dopplers(
     if not pk:
         return {'found': False, 'patient_name': pname, 'card_number': cnum, 'panels': [], 'total_runs': 0}
     diag: dict[str, Any] = {}
-    studies, unparsed = _collect_studies(client, pk, _patient_documents(client, pk), diag)
+    docs = _patient_documents(client, pk)
+    studies, unparsed = _collect_studies(client, pk, docs, diag)
+    pdf_docs = {s['doc_key'] for s in studies}
+    tpl_docs = [d for d in docs if _is_doppler_text(d['template']) and d['doc_key'] not in pdf_docs]
+    tpl_panels, tpl_read, tpl_total = template_doppler_panels(client, pk, tpl_docs)
+    diag['template_docs_read'] = f'{tpl_read}/{tpl_total}'
     return {
         'found': True,
         'kind': 'doppler',
         'patient_key': pk,
         'patient_name': pname,
         'card_number': cnum,
-        'total_runs': len(studies),
-        'panels': _build_panels(studies),
+        'total_runs': len(studies) + tpl_read,
+        'panels': _build_panels(studies) + tpl_panels,
         'diag': diag,
         'studies': [
             {'version_key': s['version_key'], 'iso': s['iso'], 'template': s['template'],

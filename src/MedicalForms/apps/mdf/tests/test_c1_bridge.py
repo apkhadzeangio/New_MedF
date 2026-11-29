@@ -350,3 +350,59 @@ class C1DopplerTests(C1ClientTests):
         data = c1_labs.fetch_patient_lab_dynamics(client, person_id='010-0805-4321')
         self.assertTrue(data['found'])
         self.assertEqual(data['patient_key'], 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+
+
+class C1TemplateDopplerTests(unittest.TestCase):
+    """Doppler written as a 1C template document (no PDF): body -> measurements -> dynamics."""
+
+    @staticmethod
+    def _body(right_cfa: str, left_cfa: str, abi: str, conclusion: str) -> str:
+        import html as _h
+        inner = (
+            '<ClinicalDocument1C xmlns="urn:hl7-org:v3"><component><structuredBody><component><section><text>'
+            '<table><tbody>'
+            '<tr><td colspan="4" align="center">ქვემო კიდურების მაგისტრალური არტერიების დოპლეროგრაფია</td></tr>'
+            '<tr><td>პაციენტი:</td><td colspan="3">მინდიაშვილი ვაჟა</td></tr>'
+            '<tr><td>არტერია</td><td>მარჯვენა PSV</td><td>მარცხენა PSV</td><td>ნაკადი</td></tr>'
+            f'<tr><td>CFA</td><td>{right_cfa}</td><td>{left_cfa}</td><td>ტრიფაზური</td></tr>'
+            f'<tr><td>ABI:</td><td colspan="3">{abi}</td></tr>'
+            f'<tr><td colspan="4">დასკვნა: {conclusion}</td></tr>'
+            '</tbody></table></text></section></component></structuredBody></component></ClinicalDocument1C>'
+        )
+        outer = f'<String xmlns="http://www.w3.org/2001/XMLSchema">{_h.escape(inner)}</String>'
+        return base64.b64encode(outer.encode('utf-8')).decode('ascii')
+
+    def test_parse_template_body(self):
+        from apps.mdf import c1_cda, c1_doppler_docs
+        tables = c1_cda.extract_tables(c1_cda.decode_body(self._body('85 სმ/წმ', '62 სმ/წმ', '0.72', 'სტენოზი')))
+        params = dict(c1_doppler_docs.parse_doppler_tables(tables))
+        self.assertNotIn('პაციენტი', ' '.join(params))
+        cfa_right = next(v for k, v in params.items() if 'CFA' in k and 'მარჯვენა' in k)
+        self.assertEqual(cfa_right, '85 სმ/წმ')
+        self.assertEqual(next(v for k, v in params.items() if k.endswith('ABI')), '0.72')
+        self.assertIn('სტენოზი', next(v for k, v in params.items() if 'დასკვნა' in k))
+
+    def test_template_panels_dynamics(self):
+        from apps.mdf import c1_cda, c1_doppler_docs
+        bodies = {
+            'd1': c1_cda.extract_tables(c1_cda.decode_body(self._body('85 სმ/წმ', '62 სმ/წმ', '0.72', 'სტენოზი 50%'))),
+            'd2': c1_cda.extract_tables(c1_cda.decode_body(self._body('70 სმ/წმ', '64 სმ/წმ', '0.81', 'ოკლუზია'))),
+        }
+        saved = (c1_doppler_docs.doc_tables, c1_doppler_docs._doc_cda_keys, c1_doppler_docs._indicator_values)
+        c1_doppler_docs.doc_tables = lambda client, dk, ck='': bodies[dk]
+        c1_doppler_docs._doc_cda_keys = lambda client, keys: {}
+        c1_doppler_docs._indicator_values = lambda client, pk, keys: {}
+        try:
+            docs = [{'doc_key': 'd2', 'iso': '2025-06-25T10:00:00', 'template': 'დოპლეროგრაფია'},
+                    {'doc_key': 'd1', 'iso': '2023-10-23T10:00:00', 'template': 'დოპლეროგრაფია'}]
+            panels, read, total = c1_doppler_docs.template_doppler_panels(None, 'p', docs)
+        finally:
+            c1_doppler_docs.doc_tables, c1_doppler_docs._doc_cda_keys, c1_doppler_docs._indicator_values = saved
+        self.assertEqual((read, total), (2, 2))
+        by_id = {p['id']: p for p in panels}
+        self.assertEqual([c['date_short'] for c in by_id['tpl_num']['columns']], ['23.10.23', '25.06.25'])
+        cfa = next(r for r in by_id['tpl_num']['rows'] if 'CFA' in r['name'] and 'მარჯვენა' in r['name'])
+        self.assertEqual(cfa['trend']['direction'], 'down')
+        self.assertEqual(cfa['unit'], 'სმ/წმ')
+        concl = next(r for r in by_id['tpl_txt']['rows'] if 'დასკვნა' in r['name'])
+        self.assertEqual(concl['cells'][1]['flag'], 'A')
