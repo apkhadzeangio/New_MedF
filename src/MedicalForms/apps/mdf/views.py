@@ -737,7 +737,7 @@ BACKUP_MODELS = [
     'mdf.consentform',
     'mdf.rosterperson', 'mdf.rosterday', 'mdf.rosterlog',
     'mdf.quote',
-    'mdf.case', 'mdf.casephoto', 'mdf.dopplerstudy',   # their files are in PRIVATE_MEDIA_ROOT (not in this file)
+    'mdf.case', 'mdf.casephoto', 'mdf.dopplerstudy', 'mdf.caseprocedure',   # their files are in PRIVATE_MEDIA_ROOT (not in this file)
     'mdf.preoppatient', 'mdf.preopfile',               # preoperative records (files in PRIVATE_MEDIA_ROOT)
     'mdf.dutynote',             # the old duty notes (read-only history)
 ]

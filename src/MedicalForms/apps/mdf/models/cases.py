@@ -112,6 +112,41 @@ class DopplerStudy(models.Model):
         verbose_name_plural = 'დოპლეროგრაფიები'
 
 
+class CaseProcedure(models.Model):
+    """A cath-lab intervention on one limb: balloons and stents placed on the artery map (see cathlab.py).
+
+    Kept apart from the limb's angiographic map on purpose: the map stays the pre-procedure
+    angiography, the devices are drawn over it.
+    """
+
+    class Side(models.TextChoices):
+        RIGHT = 'R', 'მარჯვენა'
+        LEFT = 'L', 'მარცხენა'
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name='procedures')
+    side = models.CharField('კიდური', max_length=1, choices=Side.choices)
+    performed_on = models.DateField('ინტერვენციის თარიღი', default=timezone.localdate)
+    operator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name='ოპერატორი', null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+',
+    )
+    devices = models.JSONField('ბალონები და სტენტები', default=list, blank=True)
+    note = models.TextField('შენიშვნა', blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+
+    class Meta:
+        db_table = 'case_procedures'
+        ordering = ('performed_on', 'id')
+        verbose_name = 'ინტერვენცია (კათლაბი)'
+        verbose_name_plural = 'ინტერვენციები (კათლაბი)'
+
+    def __str__(self):
+        return f'{self.case} — {self.get_side_display()} {self.performed_on:%d.%m.%Y}'
+
+
 @receiver(post_delete, sender=CasePhoto)
 @receiver(post_delete, sender=DopplerStudy)
 def _delete_private_files(sender, instance, **kwargs):
