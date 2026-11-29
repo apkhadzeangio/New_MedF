@@ -1,0 +1,3 @@
+<div class="pr-tl" role="group" aria-label="მოწყობილობების სტატუსი ვიზიტის მიხედვით">
+    {% for t in timeline %}<button type="button" class="pr-tl-btn{% if forloop.last %} on{% endif %}" data-tl="{{ t.key }}" aria-pressed="{% if forloop.last %}true{% else %}false{% endif %}">{{ t.label }}</button>{% endfor %}
+</div>

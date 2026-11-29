@@ -120,10 +120,15 @@
                 </div>
             </header>
             <div class="pr-card-body">
-                <div class="st-map pr-mini">{% include "mdf/cases/_artery_map.html" with am=pv.am side_name=pv.side_name interactive=False %}</div>
+                <div class="pr-mini-wrap" data-timeline="tl-{{ pv.p.pk }}">
+                    {% if pv.timeline %}{{ pv.timeline|json_script:pv.tl_id }}{% include "mdf/cases/_timeline_chips.html" with timeline=pv.timeline %}{% endif %}
+                    <div class="st-map pr-mini">{% include "mdf/cases/_artery_map.html" with am=pv.am side_name=pv.side_name interactive=False %}</div>
+                </div>
                 <div class="pr-card-info">
                     {% include "mdf/cases/_procedure_legend.html" with rows=pv.rows %}
                     {% if pv.p.note %}<p class="pr-note">{{ pv.p.note|linebreaksbr }}</p>{% endif %}
+                    {% if pv.hemo_chart %}{% include "mdf/cases/_followup_chart.html" with chart=pv.hemo_chart title="ABI · TBI დროში" %}{% endif %}
+                    {% if pv.psvr_chart %}{% include "mdf/cases/_followup_chart.html" with chart=pv.psvr_chart title="PSVR ჩარეულ სეგმენტებზე" %}{% endif %}
                 </div>
             </div>
             {% if pv.slots %}
@@ -247,4 +252,4 @@
 </dialog>
 {% endblock %}
 
-{% block extra_scripts %}<script src="{% static_v 'js/cases.js' %}"></script>{% endblock %}
+{% block extra_scripts %}<script src="{% static_v 'js/cases.js' %}"></script><script src="{% static_v 'js/timeline.js' %}"></script>{% endblock %}

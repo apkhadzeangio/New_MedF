@@ -302,3 +302,45 @@ class ScheduleViewTests(PrivateMediaTest):
         self.assertTrue(new.followup_closed)
         page = self.client.get(reverse('cases-followup') + '?all=1')
         self.assertNotContains(page, 'ვადაგადაცილებული პაციენტი')
+
+
+class TimelineTests(PrivateMediaTest):
+
+    def test_charts_timeline_and_presentation(self):
+        import datetime
+
+        from .. import followup_charts
+        from ..models import Case, CaseProcedure, DopplerStudy, FollowUpVisit
+        case = Case.objects.create(patient_name='გრაფიკი ტესტაძე', side='R')
+        proc = CaseProcedure.objects.create(case=case, side='R', performed_on=datetime.date(2026, 5, 20), devices=[
+            {'kind': 'balloon', 'subtype': 'dcb', 'segments': ['sfa1']},
+            {'kind': 'stent', 'subtype': 'des', 'segments': ['sfa3', 'pop1']}])
+        DopplerStudy.objects.create(case=case, performed_on=datetime.date(2026, 5, 15), file='x.pdf',
+                                    data={'indices': {'R': {'abi_pt': 0.52, 'tbi': 0.3}}})
+        v1 = FollowUpVisit.objects.create(procedure=proc, kind='control', visited_on=datetime.date(2026, 5, 22),
+                                          abi=0.98, duplex=[{'seg': 'sfa1', 'psvr': 1.2, 'patency': 'patent'}])
+        v2 = FollowUpVisit.objects.create(procedure=proc, kind='m3', visited_on=datetime.date(2026, 8, 25), abi=0.8,
+                                          duplex=[{'seg': 'sfa1', 'psvr': 2.7, 'patency': 'restenosis'},
+                                                  {'seg': 'sfa3', 'patency': 'patent'},
+                                                  {'seg': 'pop1', 'patency': 'occlusion'}])
+        visits = [v1, v2]
+        hemo = followup_charts.hemo_chart(case, proc, visits)
+        abi = next(s for s in hemo['series'] if s['name'] == 'ABI')
+        self.assertEqual([d['label'] for d in abi['dots']], ['0,52', '0,98', '0,8'])   # baseline first
+        xs = [d['x'] for d in abi['dots']]
+        self.assertTrue(xs[0] < hemo['proc_x'] < xs[1])                                  # procedure between
+        psvr = followup_charts.psvr_chart(proc, visits)
+        self.assertEqual([s['name'] for s in psvr['series']], ['SFA პროქს.'])
+        self.assertIsNone(followup_charts.psvr_chart(proc, []))
+        self.assertIsNone(followup_charts.hemo_chart(case, proc, []))
+
+        tl = followup_charts.device_timeline(proc, visits)
+        self.assertEqual([t['status'] for t in tl], [{}, {'1': 'patent'}, {'1': 'restenosis', '2': 'occlusion'}])
+
+        detail = self.client.get(reverse('case', args=[case.pk]))
+        self.assertContains(detail, f'data-timeline="tl-{proc.pk}"')
+        self.assertContains(detail, 'ABI · TBI დროში')
+        self.assertContains(detail, 'data-dev="2"')
+        slide = self.client.get(reverse('cases-present') + f'?ids={case.pk}')
+        self.assertContains(slide, 'pz-proc-slide')
+        self.assertNotContains(slide, reverse('case-visit-edit', args=[v1.pk]))

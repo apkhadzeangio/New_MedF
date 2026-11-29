@@ -20,7 +20,7 @@
                     {% if fv.v.reintervention == 'yes' %}<span class="fu-cl bad">ხელახალი ჩარევა</span>{% endif %}
                     {% if fv.v.note %}<small class="fu-note">{{ fv.v.note }}</small>{% endif %}
                 </td>
-                <td class="fu-act"><a class="x-btn sm" href="{% url 'case-visit-edit' fv.v.pk %}">შეცვლა</a></td>
+                <td class="fu-act">{% if not present %}<a class="x-btn sm" href="{% url 'case-visit-edit' fv.v.pk %}">შეცვლა</a>{% endif %}</td>
             </tr>
             {% endfor %}
         </tbody>

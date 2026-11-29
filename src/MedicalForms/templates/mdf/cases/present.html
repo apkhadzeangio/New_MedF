@@ -129,6 +129,26 @@
         {% include "mdf/cases/_present_decide.html" with c=c %}
     </section>
     {% endfor %}
+    {% for pv in c.procedure_views %}
+    <section class="pz-slide pz-proc-slide" data-case="{{ forloop.parentloop.counter }}" data-pk="{{ c.pk }}" data-decision="{% url 'case-decision' c.pk %}" aria-label="ინტერვენცია და follow-up" hidden>
+        <header class="pz-head pz-stage-head">
+            <h1><span class="pz-full">{{ c.patient_name }}</span><span class="pz-init">{{ c.initials }}</span> <small>· ინტერვენცია {{ pv.p.performed_on|date:'d.m.Y' }} — {{ pv.side_name }} კიდური</small></h1>
+        </header>
+        <div class="pz-proc-main">
+            <div class="pr-mini-wrap pz-proc-map" data-timeline="{{ pv.tl_id }}">
+                {% if pv.timeline %}{{ pv.timeline|json_script:pv.tl_id }}{% include "mdf/cases/_timeline_chips.html" with timeline=pv.timeline %}{% endif %}
+                <div class="st-map">{% include "mdf/cases/_artery_map.html" with am=pv.am side_name=pv.side_name interactive=False %}</div>
+            </div>
+            <div class="pz-proc-info">
+                {% include "mdf/cases/_procedure_legend.html" with rows=pv.rows %}
+                {% if pv.hemo_chart %}{% include "mdf/cases/_followup_chart.html" with chart=pv.hemo_chart title="ABI · TBI დროში" %}{% endif %}
+                {% if pv.psvr_chart %}{% include "mdf/cases/_followup_chart.html" with chart=pv.psvr_chart title="PSVR ჩარეულ სეგმენტებზე" %}{% endif %}
+                {% include "mdf/cases/_followup_table.html" with visits=pv.visits present=True %}
+            </div>
+        </div>
+        {% include "mdf/cases/_present_decide.html" with c=c %}
+    </section>
+    {% endfor %}
     {% for dv in c.doppler_views %}
     <section class="pz-slide pz-dop" data-case="{{ forloop.parentloop.counter }}" data-pk="{{ c.pk }}" data-decision="{% url 'case-decision' c.pk %}" aria-label="დოპლეროგრაფია" hidden>
         <header class="pz-head"><h1><span class="pz-full">{{ c.patient_name }}</span><span class="pz-init">{{ c.initials }}</span></h1></header>
@@ -153,5 +173,6 @@
 
 {% csrf_token %}
 <script src="{% static_v 'js/cases.js' %}"></script>
+<script src="{% static_v 'js/timeline.js' %}"></script>
 </body>
 </html>
