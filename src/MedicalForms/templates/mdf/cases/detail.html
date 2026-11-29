@@ -101,6 +101,34 @@
         <p class="text-muted m-0">შეავსეთ ცალ-ცალკე ფანჯრებიდან: <b>ანგიოგრაფია</b> (არტერიების რუკა, GLASS და პროტოკოლი) და <b>WIfI · PLAN</b> (ჭრილობა, ინფექცია, იშემია).</p>{% endif %}
     </section>
 
+    <section class="x-card cs-procs" id="procedures" aria-label="ინტერვენციები">
+        <div class="cs-photos-head">
+            <h2>ინტერვენციები — კათლაბი</h2>
+            <div class="cs-entry-btns">
+                {% for key, name in limbs %}
+                <a class="x-btn sm primary" href="{% url 'case-procedure-new' case.pk key %}">+ {% if limbs|length > 1 %}{{ name }} — {% endif %}ინტერვენცია</a>
+                {% endfor %}
+            </div>
+        </div>
+        {% for pv in procedures %}
+        <article class="pr-card">
+            <header class="pr-card-head">
+                <h3>{{ pv.p.performed_on|date:'d.m.Y' }} · {{ pv.side_name }} კიდური{% if pv.operator %} · {{ pv.operator }}{% endif %}</h3>
+                <a class="x-btn sm" href="{% url 'case-procedure-edit' pv.p.pk %}">რედაქტირება</a>
+            </header>
+            <div class="pr-card-body">
+                <div class="st-map pr-mini">{% include "mdf/cases/_artery_map.html" with am=pv.am side_name=pv.side_name interactive=False %}</div>
+                <div class="pr-card-info">
+                    {% include "mdf/cases/_procedure_legend.html" with rows=pv.rows %}
+                    {% if pv.p.note %}<p class="pr-note">{{ pv.p.note|linebreaksbr }}</p>{% endif %}
+                </div>
+            </div>
+        </article>
+        {% empty %}
+        <p class="text-muted m-0">ანგიოგრაფიული რუკის შემდეგ აქ ჩაიწერება, სად რა ბალონი გაკეთდა და რა სტენტი ჩაიდგა.</p>
+        {% endfor %}
+    </section>
+
     <section class="x-card cs-dops" id="doppler" aria-label="დოპლეროგრაფია">
         <div class="cs-photos-head">
             <h2>დოპლეროგრაფია</h2>

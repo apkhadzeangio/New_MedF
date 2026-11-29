@@ -911,3 +911,68 @@ body.cs-present {
     body.cs-present .pz-v-cell em, body.cs-present .pz-v-side { color: #334155 !important; }
 }
 
+
+/* ---- Cath-lab procedure: devices drawn over the pre-procedure map ---- */
+.am-proc-stent { fill: none; stroke: #0E7490; stroke-width: 1.9; stroke-linejoin: round; }
+.am-proc-sleeve { fill: rgba(8, 145, 178, .22); stroke: none; }
+.am-proc-dot { fill: #22D3EE; stroke: #083344; stroke-width: .8; }
+.am-proc-pta { fill: none; stroke: #0891B2; stroke-width: 2.2; stroke-dasharray: 4 3; stroke-linecap: round; }
+.am-proc-pta.dcb { stroke-dasharray: 1.5 2.5; stroke-width: 2.6; }
+.am-proc-pta.atherectomy { stroke: #7C3AED; stroke-dasharray: 6 2 1.5 2; }
+.am-proc-badge line { stroke: #0E7490; stroke-width: 1.6; }
+.am-proc-badge circle { fill: #0E7490; stroke: #fff; stroke-width: 2.4; }
+.am-proc-badge.balloon circle { fill: #fff; stroke: #0E7490; stroke-width: 3; }
+.am-proc-badge text { fill: #fff; font-size: 20px; font-weight: 700; font-family: 'Noto Sans Georgian', system-ui, sans-serif; }
+.am-proc-badge.balloon text { fill: #0E7490; }
+.am-dsa-mode .am-proc-stent { stroke: #22D3EE; }
+
+.pr-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.pr-map-card { position: sticky; top: 12px; }
+.pr-map .am { height: min(74vh, 760px); width: 100%; }
+.pr-map .am.am-zoomed { height: min(70vh, 720px); }
+.pr-zoom { margin: 8px 0; }
+.pr-hint { font-size: 13px; color: #0E7490; font-weight: 600; }
+.pr-map-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.pr-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pr-side .x-card > h2 { font-size: 16px; }
+.pr-dev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pr-dev-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.pr-add { display: flex; gap: 6px; }
+.pr-devices { display: flex; flex-direction: column; gap: 10px; }
+.pr-dev { border: 1.5px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pr-dev.active { border-color: #0E7490; box-shadow: 0 0 0 3px rgba(14, 116, 144, .14); }
+.pr-dev-top { display: flex; align-items: center; gap: 8px; }
+.pr-dev-top select { flex: 1 1 auto; min-width: 0; }
+.pr-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 4px; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pr-dev.active .pr-pick { border-color: #0E7490; color: #0E7490; }
+.pr-no { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #0E7490; color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.pr-dev.balloon .pr-no, .pr-legend li.balloon .pr-no { background: #fff; color: #0E7490; box-shadow: inset 0 0 0 2px #0E7490; }
+.pr-tools { display: flex; gap: 4px; }
+.pr-tool { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 14px; line-height: 1; }
+.pr-tool.del { color: #B42318; }
+.pr-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pr-num span { display: block; font-size: 12px; color: var(--muted); }
+.pr-segs { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-seg { min-height: 30px; padding: 0 10px; border-radius: 15px; border: 0; background: #E0F2F7; color: #0E5266; font: inherit; font-size: 13px; font-weight: 600; }
+.pr-warn { font-size: 13px; color: #B54708; }
+.pr-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pr-legend li { display: flex; gap: 10px; align-items: flex-start; }
+.pr-txt { font-size: 15px; line-height: 1.45; }
+.pr-txt small { display: block; font-size: 13px; color: var(--muted); }
+.pr-txt small.pr-warn { color: #B54708; }
+.pr-delete { margin-top: 18px; }
+.pr-card { border-top: 1px solid var(--line); padding-top: 14px; }
+.pr-card:first-of-type { border-top: 0; padding-top: 0; }
+.pr-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.pr-card-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.pr-card-body { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.pr-mini .am { height: 460px; width: 100%; }
+.pr-note { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+@media (max-width: 900px) {
+    .pr-grid { grid-template-columns: minmax(0, 1fr); }
+    .pr-map-card { position: static; }
+    .pr-map .am { height: 520px; }
+    .pr-card-body { grid-template-columns: minmax(0, 1fr); }
+}
+.pr-page .page-head h1 { flex-wrap: wrap; row-gap: 2px; }
+@media (max-width: 600px) { .pr-page .page-head h1 .count { flex-basis: 100%; font-size: 14px; } }

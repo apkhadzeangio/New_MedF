@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% load static_version %}
+
+{% block title %}{{ case.patient_name }} — ინტერვენცია{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static_v 'css/cases.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-main pr-page">
+    <a href="{% url 'case' case.pk %}#procedures" class="small">← {{ case.patient_name }}</a>
+    <div class="page-head">
+        <h1>ინტერვენცია <span class="count">· {{ side_name }} კიდური · ბალონები და სტენტები რუკაზე</span></h1>
+    </div>
+
+    <form method="post" id="pr-form" class="pr-grid" autocomplete="off"
+          action="{% if proc %}{% url 'case-procedure-edit' proc.pk %}{% else %}{% url 'case-procedure-new' case.pk side %}{% endif %}">
+        {% csrf_token %}
+        {{ values.devices|json_script:"pr-devices-data" }}
+        {{ catalog|json_script:"pr-catalog" }}
+        <input type="hidden" name="devices" value="">
+
+        <section class="x-card pr-map-card" aria-label="არტერიების რუკა">
+            <div class="st-map-head">
+                <h2>რუკა — {{ side_name }}</h2>
+                <span class="pr-hint" id="pr-hint">აირჩიეთ მოწყობილობა და დააჭირეთ სეგმენტებს რუკაზე</span>
+            </div>
+            <div class="st-zoom pr-zoom" role="toolbar" aria-label="ზონის გადიდება">
+                <button type="button" class="st-zoom-btn{% if am.proc.focus %} on{% endif %}" data-zoom="focus" data-viewbox="{{ am.proc.focus }}"{% if not am.proc.focus %} hidden{% endif %}>ჩარევის არე</button>
+                {% for zkey, zlabel, zview in zoom_zones %}<button type="button" class="st-zoom-btn{% if zkey == 'all' and not am.proc.focus %} on{% endif %}" data-zoom="{{ zkey }}" data-viewbox="{{ zview }}">{{ zlabel }}</button>{% endfor %}
+            </div>
+            <div class="st-map pr-map" id="pr-map">{% include "mdf/cases/_artery_map.html" %}</div>
+            <p class="pr-map-note">რუკა აჩვენებს ინტერვენციამდე ანგიოგრაფიას; ფირუზისფერი, ნომრებით — ამ ინტერვენციის ბალონები (თეთრი წრე) და სტენტები (სავსე წრე).</p>
+        </section>
+
+        <div class="pr-side">
+            <section class="x-card">
+                <div class="cs-row">
+                    <label class="fld">თარიღი
+                        <input type="date" name="performed_on" class="form-control" value="{{ values.performed_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+                    </label>
+                    <label class="fld cs-grow">ოპერატორი
+                        <select name="operator" class="form-select">
+                            <option value="">—</option>
+                            {% for pk, name in doctors %}<option value="{{ pk }}" {% if values.operator == pk %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                        </select>
+                    </label>
+                </div>
+            </section>
+
+            <section class="x-card" aria-label="მოწყობილობები">
+                <div class="pr-dev-head">
+                    <h2>მოწყობილობები <small class="text-muted">გამოყენების რიგით</small></h2>
+                    <div class="pr-add">
+                        <button type="button" class="x-btn sm" data-add="balloon">+ ბალონი</button>
+                        <button type="button" class="x-btn sm" data-add="stent">+ სტენტი</button>
+                    </div>
+                </div>
+                <div id="pr-devices" class="pr-devices"></div>
+                <p class="text-muted m-0 pr-empty" id="pr-empty">დაამატეთ ბალონი ან სტენტი — შემდეგ რუკაზე მონიშნეთ, სად გაკეთდა.</p>
+            </section>
+
+            <section class="x-card">
+                <h2>ლეგენდა</h2>
+                <div id="pr-legend">{% include "mdf/cases/_procedure_legend.html" %}</div>
+            </section>
+
+            <section class="x-card">
+                <label class="fld">შენიშვნა
+                    <textarea name="note" class="form-control" rows="3" maxlength="2000">{{ values.note }}</textarea>
+                </label>
+            </section>
+
+            <div class="d-flex gap-2 flex-wrap">
+                <button type="submit" class="x-btn primary">შენახვა</button>
+                <a class="x-btn" href="{% url 'case' case.pk %}#procedures">გაუქმება</a>
+            </div>
+        </div>
+    </form>
+    {% if proc %}
+    <form method="post" action="{% url 'case-procedure-delete' proc.pk %}" class="pr-delete" onsubmit="return confirm('წავშალო ეს ინტერვენციის ოქმი?')">
+        {% csrf_token %}
+        <button type="submit" class="x-btn sm danger">ოქმის წაშლა</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}<script src="{% static_v 'js/procedure.js' %}"></script>{% endblock %}

@@ -1,0 +1,15 @@
+{% if rows %}
+<ol class="pr-legend">
+    {% for r in rows %}
+    <li class="{{ r.kind }}">
+        <span class="pr-no">{{ r.no }}</span>
+        <span class="pr-txt"><b>{{ r.label }}</b>{% if r.segments %} — {{ r.segments }}{% endif %}
+            {% if r.details %}<small>{{ r.details }}</small>{% endif %}
+            {% if r.missing_segments %}<small class="pr-warn">სეგმენტი არ არის მონიშნული</small>{% endif %}
+        </span>
+    </li>
+    {% endfor %}
+</ol>
+{% else %}
+<p class="text-muted m-0">მოწყობილობა ჯერ არ არის დამატებული.</p>
+{% endif %}

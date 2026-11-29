@@ -13,6 +13,7 @@ from ..duty import strip_astral
 from ..models import BoardPatient, Case, CasePhoto
 from .doppler_views import doppler_view
 from .photos import _date, _photos_by_kind
+from .procedures import procedure_views
 from .staging_views import _limbs_of, case_limb_metrics, case_plan_info, staging_views
 
 TEXT_FIELDS = ('diagnosis', 'comorbidities', 'past_history', 'history', 'findings', 'proposal')
@@ -144,6 +145,7 @@ class CaseView(LoginRequiredMixin, generic.TemplateView):
             'case': case, 'groups': _photos_by_kind(case), 'kinds': CasePhoto.Kind.choices,
             'dopplers': [doppler_view(d) for d in case.dopplers.all()],
             'stagings': staging_views(case), 'limbs': _limbs_of(case),
+            'procedures': procedure_views(case),
             'limb_metrics': limb_metrics,
             'manual_doppler_rows': [row for row in limb_metrics if row['has_manual_doppler']],
             'plan_items': plan_info['items'], 'plan_show_side': plan_info['show_side'],

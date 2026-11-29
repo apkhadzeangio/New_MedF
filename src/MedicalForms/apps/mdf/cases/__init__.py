@@ -24,6 +24,7 @@ from .photos import (
     add_photo,
     process_photo,
 )
+from .procedures import ProcedureDeleteView, ProcedureFormView, procedure_views
 from .staging_views import (
     LIMBS,
     StagingView,
@@ -67,6 +68,8 @@ __all__ = [
     'PhotoUploadView',
     'PhotoView',
     'PresentView',
+    'ProcedureDeleteView',
+    'ProcedureFormView',
     'StagingView',
     'WifiView',
     '_date',
@@ -78,6 +81,7 @@ __all__ = [
     'case_plan_info',
     'doppler_view',
     'models_nulls_last',
+    'procedure_views',
     'process_photo',
     'staging_views',
 ]
