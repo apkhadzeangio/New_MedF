@@ -14,6 +14,8 @@ import hmac
 import json
 import re
 import secrets
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +23,11 @@ from typing import Any, Callable
 
 EMPTY_GUID = '00000000-0000-0000-0000-000000000000'
 EMPTY_DATE = '0001-01-01T00:00:00'
+
+# In-process patient name index (1C rejects server-side string filters on this build).
+_PATIENT_INDEX: dict[str, tuple[float, list[tuple[str, str, str]]]] = {}
+_INDEX_LOCK = threading.Lock()
+INDEX_TTL = 30 * 60
 
 
 class C1ODataError(Exception):
@@ -146,7 +153,9 @@ class C1ReadOnlyClient:
         qs = urllib.parse.urlencode(q, quote_via=urllib.parse.quote, safe="()'.,=:/-$*")
         return f'{self.base_url}/{encoded_path}?{qs}'
 
-    def get_json(self, resource: str, params: dict[str, str] | None = None) -> dict[str, Any]:
+    def get_json(
+        self, resource: str, params: dict[str, str] | None = None, timeout: int | None = None,
+    ) -> dict[str, Any]:
         """Execute a strictly GET OData query and return parsed JSON."""
         url = self._build_url(resource, params)
         req = urllib.request.Request(
@@ -159,7 +168,7 @@ class C1ReadOnlyClient:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 data = resp.read()
                 return json.loads(data.decode('utf-8-sig'))
         except urllib.error.HTTPError as exc:
@@ -335,9 +344,7 @@ class C1ReadOnlyClient:
             lambda f, t: f"like({f}, '%{t}%')",
             lambda f, t: f"substringof('{t}', {f}) eq true",
             lambda f, t: f"substringof('{t}', {f})",
-            lambda f, t: f"{f} like '%{t}%'",
             lambda f, t: f"startswith({f}, '{t}') eq true",
-            lambda f, t: f"startswith({f}, '{t}')",
         )
         cache_key = f'c1:{self._scope_id}:str_dialect'
         cached_idx = self._cache_get(cache_key) if self._cache_get else None
@@ -382,8 +389,68 @@ class C1ReadOnlyClient:
             for pk in pkeys if names.get(pk)
         ]
 
+    def _index_key(self) -> str:
+        return self._scope_id + ':' + hashlib.sha256(self.username.encode('utf-8')).hexdigest()[:8]
+
+    def patient_index(self) -> list[tuple[str, str, str]]:
+        """All 1C patients (Ref_Key, name, lowercase name), loaded once and kept 30 minutes."""
+        key = self._index_key()
+        ent = _PATIENT_INDEX.get(key)
+        if ent and time.time() - ent[0] < INDEX_TTL:
+            return ent[1]
+        with _INDEX_LOCK:
+            ent = _PATIENT_INDEX.get(key)
+            if ent and time.time() - ent[0] < INDEX_TTL:
+                return ent[1]
+            rows = self.get_json(
+                'Catalog_Картотека', {'$select': 'Ref_Key,Description,DeletionMark'}, timeout=120,
+            ).get('value', [])
+            idx = []
+            for r in rows:
+                name = str(r.get('Description') or '').strip()
+                if name and r.get('Ref_Key') and not r.get('DeletionMark'):
+                    idx.append((r['Ref_Key'], name, name.lower()))
+            _PATIENT_INDEX[key] = (time.time(), idx)
+            return idx
+
+    def warm_patient_index(self) -> None:
+        try:
+            self.patient_index()
+        except Exception:  # noqa: BLE001 - background warm-up only
+            pass
+
+    def _search_index(self, tokens: list[str], limit: int = 25) -> list[dict[str, Any]]:
+        toks = [t.lower() for t in tokens if t]
+        if not toks:
+            return []
+        starts, contains = [], []
+        for rk, name, low in self.patient_index():
+            if all(t in low for t in toks):
+                (starts if low.startswith(toks[0]) else contains).append((rk, name))
+                if len(starts) >= limit:
+                    break
+        hits = (starts + contains)[:limit]
+        return [{'patient_key': rk, 'patient_name': nm, 'card_key': '', 'card_number': ''} for rk, nm in hits]
+
+    def _cards_by_number(self, number: str) -> list[dict[str, Any]]:
+        num = number.replace("'", "''")
+        try:
+            return self.get_json(
+                'Catalog_МедицинскиеКарты',
+                {
+                    '$filter': f"НомерКартыПредставление eq '{num}'",
+                    '$select': 'Ref_Key,Description,НомерКартыПредставление,Пациент_Key,DeletionMark',
+                    '$top': '15',
+                },
+            ).get('value', [])
+        except C1ODataError:
+            return self._filter_by_text(
+                'Catalog_МедицинскиеКарты', 'НомерКартыПредставление', [num],
+                'Ref_Key,Description,НомерКартыПредставление,Пациент_Key', '15',
+            )
+
     def search_patients(self, query: str) -> list[dict[str, Any]]:
-        """Search entire 1C patient catalog & card numbers (order-agnostic multi-word)."""
+        """Search patients: personal ID (exact), card number (exact), names (local index)."""
         q = query.strip()
         if not q:
             return []
@@ -391,35 +458,17 @@ class C1ReadOnlyClient:
             hits = self.find_patients_by_person_id(q)
             if hits:
                 return hits
-        q_esc = q.replace("'", "''")
-        tokens = [t.replace("'", "''") for t in q.split() if t]
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
         last_err: C1ODataError | None = None
 
-        try:
-            for r in self._filter_by_text('Catalog_Картотека', 'Description', tokens, 'Ref_Key,Description', '25'):
-                rk = r.get('Ref_Key', '')
-                if rk and rk not in seen:
-                    seen.add(rk)
-                    results.append({'patient_key': rk, 'patient_name': r.get('Description', ''), 'card_key': '', 'card_number': ''})
-        except C1ODataError as exc:
-            last_err = exc
-
-        if any(ch.isdigit() for ch in q) or '/' in q:
+        if any(ch.isdigit() for ch in q):
             try:
-                crows = self._filter_by_text(
-                    'Catalog_МедицинскиеКарты',
-                    'НомерКартыПредставление',
-                    [q_esc],
-                    'Ref_Key,Description,НомерКартыПредставление,Пациент_Key',
-                    '15',
-                )
-                extra_pks = [r.get('Пациент_Key', '') for r in crows if r.get('Пациент_Key') not in seen]
-                pnames = self.fetch_names_by_keys('Catalog_Картотека', extra_pks)
+                crows = [c for c in self._cards_by_number(q) if not c.get('DeletionMark')]
+                pnames = self.fetch_names_by_keys('Catalog_Картотека', [c.get('Пациент_Key', '') for c in crows])
                 for c in crows:
                     pk = c.get('Пациент_Key', '')
-                    if pk and pk not in seen:
+                    if pk and pk not in seen and pnames.get(pk):
                         seen.add(pk)
                         results.append({
                             'patient_key': pk,
@@ -428,8 +477,17 @@ class C1ReadOnlyClient:
                             'card_number': c.get('НомерКартыПредставление') or c.get('Description') or '',
                         })
             except C1ODataError as exc:
-                if not results and last_err is None:
-                    last_err = exc
+                last_err = exc
+
+        name_tokens = [t for t in q.split() if not any(ch.isdigit() for ch in t)]
+        if name_tokens:
+            try:
+                for hit in self._search_index(name_tokens):
+                    if hit['patient_key'] not in seen:
+                        seen.add(hit['patient_key'])
+                        results.append(hit)
+            except C1ODataError as exc:
+                last_err = exc
 
         if not results and last_err is not None:
             raise last_err

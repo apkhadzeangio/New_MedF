@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import uuid
 
 from django.conf import settings
@@ -120,6 +121,8 @@ def login_1c(request):
         return JsonResponse({'error': exc.message}, status=status)
 
     request.session[SESSION_KEY] = seal_creds(username, password, settings.SECRET_KEY)
+    # Pre-load the patient name index in the background so the first search is instant
+    threading.Thread(target=client.warm_patient_index, daemon=True).start()
     return JsonResponse({'ok': True, 'username': username, 'session': info})
 
 

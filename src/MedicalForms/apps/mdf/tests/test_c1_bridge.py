@@ -175,6 +175,11 @@ class _Mock1CHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         # Simulate strict 1C build that rejects `like(...)` and requires `substringof(...) eq true`
+        low_full = decoded_full.lower()
+        if 'catalog_картотека' in low_full and any(f in low_full for f in ('substringof(', 'like(', 'startswith(')):
+            self.send_response(400)
+            self.end_headers()
+            return
         if 'like(' in decoded_full.lower() or ' like ' in decoded_full.lower():
             self.send_response(400)
             self.end_headers()
@@ -238,7 +243,7 @@ class C1ClientTests(unittest.TestCase):
 
         # Direct catalog search with cold cache uses substringof(...) eq true
         cold = c1_client.C1ReadOnlyClient(self.url, 'ექიმი ტესტი', 'pass123')
-        cat_hits = cold.bridge_search_patients('ყიფი')
+        cat_hits = cold.bridge_search_patients('იასაღ')
         self.assertEqual(len(cat_hits), 1)
 
         prof = client.bridge_get_patient_profile('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
