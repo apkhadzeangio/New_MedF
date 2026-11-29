@@ -11,6 +11,7 @@ from .doppler_views import (
     DopplerUploadView,
     doppler_view,
 )
+from .followups import FollowUpDeleteView, FollowUpFormView
 from .photos import (
     FULL_SIZE,
     MAX_UPLOAD,
@@ -63,6 +64,8 @@ __all__ = [
     'DopplerEditView',
     'DopplerFileView',
     'DopplerUploadView',
+    'FollowUpDeleteView',
+    'FollowUpFormView',
     'PhotoEditView',
     'PhotoError',
     'PhotoUploadView',

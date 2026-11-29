@@ -111,10 +111,13 @@
             </div>
         </div>
         {% for pv in procedures %}
-        <article class="pr-card">
+        <article class="pr-card" id="proc-{{ pv.p.pk }}">
             <header class="pr-card-head">
                 <h3>{{ pv.p.performed_on|date:'d.m.Y' }} · {{ pv.side_name }} კიდური{% if pv.operator %} · {{ pv.operator }}{% endif %}</h3>
-                <a class="x-btn sm" href="{% url 'case-procedure-edit' pv.p.pk %}">რედაქტირება</a>
+                <div class="cs-entry-btns">
+                    <a class="x-btn sm primary" href="{% url 'case-visit-new' pv.p.pk %}">+ ვიზიტი / დოპლერი</a>
+                    <a class="x-btn sm" href="{% url 'case-procedure-edit' pv.p.pk %}">ოქმის რედაქტირება</a>
+                </div>
             </header>
             <div class="pr-card-body">
                 <div class="st-map pr-mini">{% include "mdf/cases/_artery_map.html" with am=pv.am side_name=pv.side_name interactive=False %}</div>
@@ -123,6 +126,7 @@
                     {% if pv.p.note %}<p class="pr-note">{{ pv.p.note|linebreaksbr }}</p>{% endif %}
                 </div>
             </div>
+            {% include "mdf/cases/_followup_table.html" with visits=pv.visits %}
         </article>
         {% empty %}
         <p class="text-muted m-0">ანგიოგრაფიული რუკის შემდეგ აქ ჩაიწერება, სად რა ბალონი გაკეთდა და რა სტენტი ჩაიდგა.</p>

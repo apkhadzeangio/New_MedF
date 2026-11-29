@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% load static_version %}
+
+{% block title %}{{ case.patient_name }} — follow-up{% endblock %}
+{% block extra_styles %}<link rel="stylesheet" href="{% static_v 'css/cases.css' %}">{% endblock %}
+
+{% block content %}
+<div class="app-main fu-page">
+    <a href="{% url 'case' case.pk %}#proc-{{ proc.pk }}" class="small">← {{ case.patient_name }}</a>
+    <div class="page-head">
+        <h1>{% if visit.pk %}ვიზიტი{% else %}ახალი ვიზიტი{% endif %} <span class="count">· {{ side_name }} კიდური · ინტერვენცია {{ proc.performed_on|date:'d.m.Y' }}</span></h1>
+    </div>
+
+    <form method="post" class="fu-form" autocomplete="off"
+          action="{% if visit.pk %}{% url 'case-visit-edit' visit.pk %}{% else %}{% url 'case-visit-new' proc.pk %}{% endif %}">
+        {% csrf_token %}
+        <section class="x-card">
+            <div class="cs-row">
+                <label class="fld">თარიღი
+                    <input type="date" name="visited_on" class="form-control" value="{{ visit.visited_on|date:'Y-m-d' }}"
+                           min="{{ proc.performed_on|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+                </label>
+                <label class="fld cs-grow">ვიზიტი
+                    <select name="kind" class="form-select">
+                        {% for key, label in kinds %}<option value="{{ key }}" {% if visit.kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+            </div>
+        </section>
+
+        <section class="x-card">
+            <div class="fu-head">
+                <h2>ჰემოდინამიკა</h2>
+                {% if dopplers %}
+                <label class="fu-from">დოპლერის კვლევიდან
+                    <select class="form-select form-select-sm" id="fu-doppler">
+                        <option value="">—</option>
+                        {% for d in dopplers %}<option value="{{ d.pk }}" data-abi="{{ d.abi|default_if_none:'' }}" data-tbi="{{ d.tbi|default_if_none:'' }}" data-ap="{{ d.ap|default_if_none:'' }}" data-tp="{{ d.tp|default_if_none:'' }}">{{ d.date|date:'d.m.Y' }}{% if d.abi is not None %} · ABI {{ d.abi }}{% endif %}</option>{% endfor %}
+                    </select>
+                </label>
+                {% endif %}
+            </div>
+            <div class="fu-nums">
+                <label class="fld">ABI<input type="text" inputmode="decimal" name="abi" class="form-control" value="{{ visit.abi|default_if_none:'' }}" placeholder="0,85"></label>
+                <label class="fld">TBI<input type="text" inputmode="decimal" name="tbi" class="form-control" value="{{ visit.tbi|default_if_none:'' }}" placeholder="0,55"></label>
+                <label class="fld">კოჭის წნევა <small>mmHg</small><input type="text" inputmode="numeric" name="ap" class="form-control" value="{{ visit.ap|default_if_none:'' }}"></label>
+                <label class="fld">თითის წნევა <small>mmHg</small><input type="text" inputmode="numeric" name="tp" class="form-control" value="{{ visit.tp|default_if_none:'' }}"></label>
+            </div>
+        </section>
+
+        <section class="x-card">
+            <h2>დუპლექსი — ჩარეული სეგმენტები</h2>
+            {% if rows %}
+            <div class="fu-duplex">
+                {% for r in rows %}
+                <div class="fu-drow">
+                    <b class="fu-seg">{{ r.name }}</b>
+                    <label class="fld">PSV <small>სმ/წმ</small><input type="text" inputmode="numeric" name="psv_{{ r.seg }}" class="form-control form-control-sm" value="{{ r.psv|default_if_none:'' }}"></label>
+                    <label class="fld">PSVR<input type="text" inputmode="decimal" name="psvr_{{ r.seg }}" class="form-control form-control-sm" value="{{ r.psvr|default_if_none:'' }}"></label>
+                    <div class="fu-pat" role="radiogroup" aria-label="{{ r.name }} — გამავლობა">
+                        {% for key, label in patency %}<label class="fu-pat-{{ key }}"><input type="radio" name="pat_{{ r.seg }}" value="{{ key }}" {% if r.patency == key %}checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <p class="text-muted fu-hint">ზღვრები არ გამოიყენება — გამავლობას თქვენ ნიშნავთ.</p>
+            {% else %}
+            <p class="text-muted m-0">ინტერვენციის ოქმში სეგმენტი არ არის მონიშნული.</p>
+            {% endif %}
+        </section>
+
+        <section class="x-card">
+            <h2>კლინიკა</h2>
+            <div class="fu-nums">
+                <label class="fld">Rutherford
+                    <select name="rutherford" class="form-select"><option value="">—</option>
+                        {% for key, label in rutherford %}<option value="{{ key }}" {% if visit.rutherford == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="fld">ჭრილობა (WIfI W)
+                    <select name="wound" class="form-select"><option value="">—</option>
+                        {% for key, label in wound %}<option value="{{ key }}" {% if visit.wound == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="fld">სიარულის მანძილი <small>მ</small><input type="text" inputmode="numeric" name="walking_m" class="form-control" value="{{ visit.walking_m|default_if_none:'' }}"></label>
+                <label class="fld">ხელახალი ჩარევა
+                    <select name="reintervention" class="form-select">
+                        {% for key, label in reinterventions %}<option value="{{ key }}" {% if visit.reintervention == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </label>
+            </div>
+            <label class="fld">შენიშვნა
+                <textarea name="note" class="form-control" rows="3" maxlength="2000">{{ visit.note }}</textarea>
+            </label>
+        </section>
+
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="submit" class="x-btn primary">შენახვა</button>
+            <a class="x-btn" href="{% url 'case' case.pk %}#proc-{{ proc.pk }}">გაუქმება</a>
+        </div>
+    </form>
+    {% if visit.pk %}
+    <form method="post" action="{% url 'case-visit-delete' visit.pk %}" class="pr-delete" onsubmit="return confirm('წავშალო ეს ვიზიტი?')">
+        {% csrf_token %}
+        <button type="submit" class="x-btn sm danger">ვიზიტის წაშლა</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}<script src="{% static_v 'js/followup.js' %}"></script>{% endblock %}
