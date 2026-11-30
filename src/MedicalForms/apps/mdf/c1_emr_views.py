@@ -22,6 +22,8 @@ from .c1_emr import (
     emr_search_icd10,
     emr_search_patients,
 )
+from .emr.c1_writer import c1_write_config
+from .emr.views import list_local_docs_for_patient
 
 _GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 
@@ -33,11 +35,14 @@ def emr_portal(request):
     """Render the full 1C Inpatient Post + Electronic Medical Record portal inside `ramaz.ge`."""
     url = _odata_url()
     c1_user, _, c1_mode = _resolve_creds(request)
+    wcfg = c1_write_config()
     return render(request, 'mdf/c1_emr.html', {
         'c1_configured': bool(url),
         'c1_authenticated': bool(url and c1_user),
         'c1_username': c1_user,
         'c1_mode': c1_mode,
+        'c1_write_enabled': wcfg['enabled'],
+        'c1_write_mode': wcfg['mode'],
     })
 
 
@@ -97,7 +102,16 @@ def emr_patient_overview(request) -> JsonResponse:
     if ckey and ckey != 'all' and not _GUID_RE.match(ckey):
         return JsonResponse({'error': 'არასწორი card_key'}, status=400)
     try:
-        return JsonResponse(emr_get_patient_overview(client, pkey, selected_card_key=ckey))
+        data = emr_get_patient_overview(client, pkey, selected_card_key=ckey)
+        pid = str((data.get('patient') or {}).get('person_id') or '').strip()
+        local_docs = list_local_docs_for_patient(patient_key=pkey, person_id=pid, card_key=data.get('active_card_key') or ckey)
+        c1_docs = data.get('medical_documents') or []
+        synced_c1_keys = {d['c1_meddoc_key'] for d in local_docs if d.get('c1_meddoc_key')}
+        filtered_c1 = [d for d in c1_docs if d.get('ref_key') not in synced_c1_keys]
+        merged = sorted(local_docs + filtered_c1, key=lambda x: str(x.get('template_date') or x.get('date') or ''), reverse=True)
+        data['medical_documents'] = merged
+        data['local_documents'] = local_docs
+        return JsonResponse(data)
     except C1ODataError as exc:
         return _odata_error_response(request, exc, state)
 

@@ -2,6 +2,7 @@
 from django.urls import path
 
 from . import blood, board, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from .emr import views as emr_views
 from .preop.views import c1_labs as preop_c1_labs
 
 AUTH_URLS = [
@@ -163,6 +164,17 @@ API_URLS = [
     path('api/1c/emr/templates/', c1_emr_views.emr_templates_list, name='c1-emr-templates'),
     path('api/1c/emr/template/', c1_emr_views.emr_template_detail, name='c1-emr-template'),
     path('api/1c/emr/icd10/', c1_emr_views.emr_icd10_search, name='c1-emr-icd10'),
+    path('api/1c/emr/schemas/', emr_views.emr_schemas_view, name='emr-schemas'),
+    path('api/1c/emr/local-docs/', emr_views.emr_local_docs_view, name='emr-local-docs'),
+    path('api/1c/emr/ncsp/', emr_views.emr_ncsp_view, name='emr-ncsp'),
+    path('api/1c/emr/phrases/', emr_views.emr_phrases_view, name='emr-phrases'),
+    path('api/1c/emr/autofill/', emr_views.emr_autofill_view, name='emr-autofill'),
+    path('api/1c/emr/doc/save/', emr_views.emr_doc_save, name='emr-doc-save'),
+    path('api/1c/emr/doc/<uuid:doc_uuid>/', emr_views.emr_doc_detail, name='emr-doc-detail'),
+    path('api/1c/emr/doc/<uuid:doc_uuid>/sign/', emr_views.emr_doc_sign, name='emr-doc-sign'),
+    path('api/1c/emr/doc/<uuid:doc_uuid>/reopen/', emr_views.emr_doc_reopen, name='emr-doc-reopen'),
+    path('api/1c/emr/doc/<uuid:doc_uuid>/sync/', emr_views.emr_doc_sync, name='emr-doc-sync'),
+    path('1c/doc/<uuid:doc_uuid>/print/', emr_views.emr_doc_print, name='emr-doc-print'),
     path('cases/<int:pk>/doppler/import-1c/', c1_bridge.case_doppler_import, name='case-doppler-import-1c'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]

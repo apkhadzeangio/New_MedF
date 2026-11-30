@@ -40,8 +40,8 @@
                 </div>
             </div>
             <div class="c1e-ro-banner">
-                <strong>ეტაპი 1 — მხოლოდ წაკითხვის (READ-ONLY) რეჟიმი</strong>
-                <div>1C ბაზაში არაფერი იცვლება. ერთხელ შესვლისას სესია ავტომატურად მუშაობს მთელ საიტზე.</div>
+                <strong>ეტაპი II — სტაციონარის პოსტი და კლინიკური დოკუმენტების შექმნა</strong>
+                <div>დღიურები, ოპერაციის ოქმები, ფორმა IV-100/ა და ეპიკრიზები ინახება საიტის ბაზაში{% if not c1_write_enabled %} (პროდუქციულ 1C-ში ჩაწერა გამორთულია დაცულობისთვის){% endif %}.</div>
             </div>
             <form id="c1e-login-form" class="d-flex flex-column gap-2">
                 <label class="c1e-fld">1C მომხმარებელი
@@ -60,7 +60,7 @@
     <div class="c1e-app" id="c1e-app-view" {% if not c1_authenticated %}hidden{% endif %}>
         <div class="c1e-subbar d-print-none">
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="c1e-ro-pill">1C · READ-ONLY</span>
+                <span class="c1e-ro-pill">{% if c1_write_enabled %}1C · ჰიბრიდული სინქრონიზაცია{% else %}1C · ჰიბრიდული (ლოკალური ჩაწერა){% endif %}</span>
                 <div class="c1e-nav-tabs" role="tablist">
                     <button type="button" class="c1e-nav-tab active" data-sec="post">განყოფილების პოსტი</button>
                     <button type="button" class="c1e-nav-tab" id="c1e-pat-nav" data-sec="patient" hidden>პაციენტის ისტორია</button>
@@ -184,10 +184,29 @@
             <div id="c1e-modal-body" class="c1e-modal-body"></div>
         </div>
     </div>
+
+    <!-- Stage II Clinical Document Authoring Modal -->
+    <div id="c1e-editor-modal" class="c1e-modal-backdrop" hidden>
+        <div class="c1e-modal-dialog c1e-editor-dialog">
+            <div class="c1e-modal-head d-print-none">
+                <div>
+                    <h3 id="c1e-ed-heading" class="m-0">ახალი კლინიკური დოკუმენტი</h3>
+                    <div id="c1e-ed-sub" class="c1e-muted"></div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span id="c1e-ed-toast" class="c1e-ed-toast" hidden></span>
+                    <button type="button" class="c1e-btn sm" id="c1e-ed-close">დახურვა ✕</button>
+                </div>
+            </div>
+            <div id="c1e-ed-body" class="c1e-modal-body"></div>
+            <div id="c1e-ed-foot" class="c1e-modal-foot d-print-none"></div>
+        </div>
+    </div>
     {% endif %}
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script src="{% static_v 'js/c1-emr.js' %}" defer></script>
+<script src="{% static_v 'js/c1-emr-editor.js' %}" defer></script>
 {% endblock %}
