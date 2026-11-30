@@ -9,7 +9,7 @@ from django.utils import timezone
 
 
 class EmrPatientRegistry(models.Model):
-    """Local-first Master Patient Index & Medical Card registry (`Catalog_Пациенты` + `Catalog_Картотека`)."""
+    """Local-first Master Patient Index & Medical Card registry (1C `Catalog_Картотека` + `Catalog_МедицинскиеКарты`)."""
 
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
     person_id = models.CharField('პირადი ნომერი', max_length=20, blank=True, default='', db_index=True)

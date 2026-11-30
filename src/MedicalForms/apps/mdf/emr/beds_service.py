@@ -71,7 +71,7 @@ def register_or_update_patient(payload: dict[str, Any], user: Any = None) -> Emr
 
 
 def search_combined_patients(client: C1ReadOnlyClient | None, query: str) -> list[dict[str, Any]]:
-    """Search both local `EmrPatientRegistry` and 1C `Catalog_Пациенты`, deduplicated."""
+    """Search both local `EmrPatientRegistry` and 1C `Catalog_Картотека`, deduplicated."""
     q = (query or '').strip()
     local_hits: list[dict[str, Any]] = []
     seen_pids: set[str] = set()
@@ -191,7 +191,7 @@ def _load_c1_wards_and_beds(client: C1ReadOnlyClient) -> tuple[list[dict[str, An
         timeout=15,
     )
     bed_keys = [_clean_str(p.get('Койка_Key')) for p in placements if _clean_str(p.get('Койка_Key'))]
-    bed_names = client.fetch_names_by_keys('Catalog_Койки', bed_keys) if bed_keys else {}
+    bed_names = client.fetch_names_by_keys('Catalog_ПаспортКоечногоФонда', bed_keys) if bed_keys else {}
     by_ward: dict[str, list[dict[str, str]]] = {}
     for p in placements:
         wk = _clean_str(p.get('Палата_Key'))
