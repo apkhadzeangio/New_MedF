@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static_version %}
 
-{% block title %}1C კლინიკა — სტაციონარის პოსტი და ელექტრონული ისტორიები{% endblock %}
+{% block title %}1C კლინიკა — მედიცინა. საავადმყოფო, რედაქცია 1.1{% endblock %}
 
 {% block extra_styles %}
 <link rel="stylesheet" href="{% static_v 'css/c1-emr.css' %}">
@@ -21,127 +21,208 @@
      data-url-blood="{% url 'blood-order' %}"
      data-url-consent="{% url 'consent-new' %}">
 
-    <!-- Inline 1C Sign-In Card (shown only when doctor has not signed into 1C yet) -->
-    <div class="c1e-center-box" id="c1e-login-view" {% if c1_authenticated %}hidden{% endif %}>
-        <div class="c1e-login-card">
-            <div class="c1e-brand-head">
-                <div class="c1e-brand-icon">1C</div>
-                <div>
-                    <h2 class="m-0">1C კლინიკური პორტალი</h2>
-                    <div class="c1e-sub">სტაციონარის პოსტი · სამედიცინო ისტორიები · ფორმა 100 / 066 · კვლევები</div>
-                </div>
-            </div>
-            <div class="c1e-ro-banner">
-                <strong>ეტაპი II — სტაციონარის პოსტი და კლინიკური დოკუმენტების შექმნა</strong>
-                <div>დღიურები, ოპერაციის ოქმები, ფორმა IV-100/ა და ეპიკრიზები ინახება საიტის ბაზაში{% if not c1_write_enabled %} (პროდუქციულ 1C-ში ჩაწერა გამორთულია დაცულობისთვის){% endif %}.</div>
-            </div>
-            <div id="c1e-conn-status" class="c1e-ro-banner" hidden></div>
-            <form id="c1e-login-form" class="d-flex flex-column gap-2">
-                <label class="c1e-fld">1C მომხმარებელი
-                    <input type="text" id="c1e-user-inp" placeholder="მაგ. l.sharazia" autocomplete="username" required>
-                </label>
-                <label class="c1e-fld">1C პაროლი
-                    <input type="password" id="c1e-pass-inp" placeholder="••••••••" autocomplete="current-password">
-                </label>
-                <div id="c1e-login-err" class="c1e-err" hidden></div>
-                <button type="submit" class="c1e-btn primary full" id="c1e-login-btn">შესვლა 1C-ში</button>
-                <button type="button" class="c1e-btn full" id="c1e-local-mode-btn">🏥 გაგრძელება ლოკალურ HIS რეჟიმში (1C კავშირის გარეშე)</button>
-            </form>
+    <!-- Top 1C:Enterprise 8.3 System Window Bar -->
+    <div class="c1e-winbar d-print-none">
+        <div class="c1e-winbar-left">
+            <span class="c1e-1c-mark">1C</span>
+            <span class="c1e-win-title" id="c1e-win-caption">შპს „ნ. ბოხუას სახელობის კარდიოვასკულური ცენტრი“ / {{ doctor_username|default:c1_username|default:"ექიმი" }} / მედიცინა. საავადმყოფო, რედაქცია 1.1 (1C:საწარმო)</span>
+        </div>
+        <div class="c1e-winbar-right">
+            <span class="c1e-ro-pill" id="c1e-conn-pill">{% if c1_write_enabled %}1C · სინქრონიზაცია{% else %}1C · ჰიბრიდული{% endif %}</span>
+            <span class="c1e-user-pill" id="c1e-user-pill">{{ c1_username|default:doctor_username }}</span>
+            <button type="button" class="c1e-sys-btn" id="c1e-reconnect-btn" hidden title="1C-თან დაკავშირება">🔌 1C კავშირი</button>
+            <button type="button" class="c1e-sys-btn" id="c1e-fullscreen-btn" title="სამუშაო პროგრამის სრულ ეკრანზე გაშლა (F11)">⛶ სრულ ეკრანზე</button>
+            <button type="button" class="c1e-sys-btn" id="c1e-refresh-btn" title="განახლება (F5)">↻ განახლება</button>
+            {% if c1_mode != 'service' %}
+            <button type="button" class="c1e-sys-btn" id="c1e-logout-btn">1C გასვლა</button>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Main 1C Clinical Workspace -->
-    <div class="c1e-app" id="c1e-app-view" {% if not c1_authenticated %}hidden{% endif %}>
-        <div class="c1e-subbar d-print-none">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="c1e-ro-pill" id="c1e-conn-pill">{% if c1_write_enabled %}1C · ჰიბრიდული სინქრონიზაცია{% else %}1C · ჰიბრიდული (ლოკალური ჩაწერა){% endif %}</span>
-                <div class="c1e-nav-tabs" role="tablist">
-                    <button type="button" class="c1e-nav-tab active" data-sec="post">განყოფილების პოსტი</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="beds">საწოლფონდი / მიმღები</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="exec">შესრულების კონტროლი</button>
-                    <button type="button" class="c1e-nav-tab" id="c1e-pat-nav" data-sec="patient" hidden>პაციენტის ისტორია</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="operations">ოპერაციები</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="outpatient">ამბულატორია</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="stats">სტატისტიკა</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="ehrhub">EHR / სინქრონიზაცია</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="templates">შაბლონები</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="icd10">ICD-10</button>
-                </div>
+    <!-- 1C Authentication Window -->
+    <div class="c1e-center-box" id="c1e-login-view" {% if c1_authenticated %}hidden{% endif %}>
+        <div class="c1e-login-card">
+            <div class="c1e-login-titlebar">
+                <span class="c1e-1c-mark">1C</span>
+                <span>1C:საწარმო — ავტორიზაცია საინფორმაციო ბაზაში</span>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="c1e-user-pill" id="c1e-user-pill">{{ c1_username }}</span>
-                <button type="button" class="c1e-btn sm" id="c1e-reconnect-btn" hidden>🔌 1C დაკავშირება</button>
-                <button type="button" class="c1e-btn sm" id="c1e-refresh-btn">↻ განახლება</button>
-                {% if c1_mode != 'service' %}
-                <button type="button" class="c1e-btn sm" id="c1e-logout-btn">1C გასვლა</button>
-                {% endif %}
+            <div class="c1e-login-body">
+                <div class="c1e-brand-head">
+                    <div class="c1e-brand-icon">1C</div>
+                    <div>
+                        <div style="font-weight:700;font-size:14px">მედიცინა. საავადმყოფო, რედაქცია 1.1</div>
+                        <div class="c1e-sub">შპს „ნ. ბოხუას სახელობის კარდიოვასკულური ცენტრი“</div>
+                    </div>
+                </div>
+                <div id="c1e-conn-status" class="c1e-ro-banner" hidden></div>
+                <form id="c1e-login-form" class="d-flex flex-column gap-2">
+                    <label class="c1e-fld">მომხმარებელი (1C):
+                        <input type="text" id="c1e-user-inp" placeholder="მაგ. l.sharazia" autocomplete="username" required>
+                    </label>
+                    <label class="c1e-fld">პაროლი:
+                        <input type="password" id="c1e-pass-inp" placeholder="••••••••" autocomplete="current-password">
+                    </label>
+                    <div id="c1e-login-err" class="c1e-err" hidden></div>
+                    <div class="d-flex gap-2 mt-1">
+                        <button type="submit" class="c1e-btn primary" style="flex:1" id="c1e-login-btn">OK — შესვლა 1C-ში</button>
+                    </div>
+                    <button type="button" class="c1e-btn full mt-1" id="c1e-local-mode-btn">🏥 გაგრძელება ლოკალურ HIS რეჟიმში (1C კავშირის გარეშე)</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main 1C:Enterprise 8.3 Clinical Workspace -->
+    <div class="c1e-app" id="c1e-app-view" {% if not c1_authenticated %}hidden{% endif %}>
+
+        <!-- 1C Sections Panel ("განყოფილებების პანელი" — exact 6 tiles from Bokhua 1C!) -->
+        <div class="c1e-ribbon d-print-none" role="navigation" aria-label="1C განყოფილებების პანელი">
+            <div class="c1e-sec-tiles">
+                <button type="button" class="c1e-sec-tile active" data-ribbon="desktop" data-sec="post">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><rect x="4" y="6" width="24" height="16" rx="2" fill="#E3F2FD" stroke="#3B6E9C" stroke-width="1.8"/><path d="M11 26h10M16 22v4" stroke="#5C5C5C" stroke-width="2" stroke-linecap="round"/><circle cx="23" cy="11" r="3" fill="#FFD54F" stroke="#C79100" stroke-width="1.2"/></svg>
+                    </span>
+                    <span>სამუშაო<br>მაგიდა</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" data-ribbon="registry" data-sec="beds">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><rect x="6" y="4" width="20" height="24" rx="2" fill="#FFFDF7" stroke="#6D685A" stroke-width="1.8"/><path d="M11 4h10v4H11z" fill="#A5D6A7" stroke="#388E3C" stroke-width="1.4"/><path d="M10 13h12M10 18h12M10 23h8" stroke="#5A7D9A" stroke-width="1.6" stroke-linecap="round"/></svg>
+                    </span>
+                    <span>რეგისტრატურა</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" data-ribbon="exec" data-sec="exec">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><rect x="6" y="7" width="20" height="20" rx="3" fill="#FFF8E1" stroke="#8D6E63" stroke-width="1.8"/><path d="M16 11v10M11 16h10" stroke="#D32F2F" stroke-width="2.8" stroke-linecap="round"/></svg>
+                    </span>
+                    <span>შესრულების<br>კონტროლი</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" data-ribbon="dept" data-sec="operations">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><path d="M4 22h24M6 14v11M26 17v8" stroke="#5D6D7E" stroke-width="2" stroke-linecap="round"/><rect x="7" y="16" width="18" height="5" rx="1.5" fill="#D6EAF8" stroke="#3B6E9C" stroke-width="1.4"/><rect x="8" y="13" width="6" height="3" rx="1" fill="#FFF"/></svg>
+                    </span>
+                    <span>განყოფილება</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" data-ribbon="stats" data-sec="stats">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><rect x="6" y="4" width="20" height="24" rx="2" fill="#FFFDF7" stroke="#6D685A" stroke-width="1.8"/><rect x="10" y="17" width="3" height="7" fill="#64B5F6"/><rect x="15" y="12" width="3" height="12" fill="#81C784"/><rect x="20" y="9" width="3" height="15" fill="#FFB74D"/></svg>
+                    </span>
+                    <span>სტატისტიკა</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" data-ribbon="organizer" data-sec="ehrhub">
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><rect x="4" y="8" width="24" height="17" rx="2" fill="#E8F5E9" stroke="#388E3C" stroke-width="1.7"/><path d="M5 9l11 8 11-8" stroke="#388E3C" stroke-width="1.7"/><circle cx="23" cy="21" r="4" fill="#FFF176" stroke="#BC8F00" stroke-width="1.3"/></svg>
+                    </span>
+                    <span>ორგანაიზერი</span>
+                </button>
+                <button type="button" class="c1e-sec-tile" id="c1e-pat-nav" data-ribbon="patient" data-sec="patient" hidden>
+                    <span class="c1e-tile-ico">
+                        <svg viewBox="0 0 32 32" fill="none"><path d="M5 8h9l2 3h11v15H5V8z" fill="#FFE082" stroke="#B28704" stroke-width="1.6"/></svg>
+                    </span>
+                    <span id="c1e-pat-nav-lbl">პაციენტის<br>ისტორია</span>
+                </button>
             </div>
         </div>
 
-        <!-- SECTION 1: INPATIENT POST & GLOBAL SEARCH -->
+        <!-- Secondary Function Bar for multi-screen sections -->
+        <div class="c1e-func-bar d-print-none" id="c1e-func-bar" hidden></div>
+
+        <!-- Hidden compatibility nav buttons so existing hooks stay 100% intact -->
+        <div hidden>
+            <button type="button" class="c1e-nav-tab active" data-sec="post"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="beds"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="exec"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="patient"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="operations"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="outpatient"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="stats"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="ehrhub"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="templates"></button>
+            <button type="button" class="c1e-nav-tab" data-sec="icd10"></button>
+        </div>
+
+        <!-- SECTION 1: INPATIENT POST ("სტაციონარული განყოფილების პოსტი" — exact Screenshot 1!) -->
         <section id="c1e-sec-post" class="c1e-sec">
-            <div class="c1e-card c1e-toolbar-card d-print-none">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <h2 class="c1e-title m-0">სტაციონარული განყოფილების პოსტი</h2>
-                    <div class="c1e-seg" id="c1e-post-tabs">
-                        <button type="button" class="c1e-seg-btn active" data-ptab="active">განყოფილების პაციენტები</button>
-                        <button type="button" class="c1e-seg-btn" data-ptab="transferred">გადაყვანილი</button>
-                        <button type="button" class="c1e-seg-btn" data-ptab="discharged">გაწერილი</button>
-                        <button type="button" class="c1e-seg-btn" data-ptab="search">ძებნა მთელ 1C ბაზაში</button>
-                    </div>
-                </div>
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2" id="c1e-post-filters">
-                        <select id="c1e-dept-sel" class="c1e-inp" style="min-width:220px">
-                            <option value="">ყველა განყოფილება</option>
-                        </select>
-                        <input type="text" id="c1e-post-flt" class="c1e-inp" style="min-width:250px" placeholder="ფილტრი: გვარი, ბარათის №, პალატა, ექიმი...">
-                        <label class="c1e-chk"><input type="checkbox" id="c1e-only-mine"> <span>მხოლოდ ჩემი პაციენტები</span></label>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2" id="c1e-search-bar" hidden>
-                        <input type="text" id="c1e-global-q" class="c1e-inp" style="min-width:310px" placeholder="პირადი № (11 ციფრი), ბარათის № ან გვარი და სახელი...">
-                        <button type="button" class="c1e-btn primary sm" id="c1e-global-btn">ძებნა 1C-ში</button>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center gap-1">
-                        <span class="c1e-muted me-1" id="c1e-post-count"></span>
-                        <button type="button" class="c1e-btn sm" id="c1e-reg-pat-btn">+ ახალი პაციენტი</button>
-                        <button type="button" class="c1e-btn primary sm" id="c1e-open-docs-btn" disabled>დოკუმენტების სია</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-post-ward-btn" disabled>პალატის ცვლილება</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-post-doc-btn" disabled>მკურნალი ექიმი</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-post-xfer-btn" disabled>გადაყვანა</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-post-vit-btn" disabled>ფიზიკალური მონაცემები</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-open-labs-btn" disabled>ანალიზები</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-open-066-btn" disabled>სტატისტიკა (066/უ)</button>
-                        <button type="button" class="c1e-btn sm" id="c1e-post-dis-btn" disabled>გაწერა</button>
-                    </div>
-                </div>
+            <h2 class="c1e-form-title d-print-none">სტაციონარული განყოფილების პოსტი</h2>
+
+            <div class="c1e-folder-tabs d-print-none" id="c1e-post-tabs">
+                <button type="button" class="c1e-seg-btn active" data-ptab="active">განყოფილების პაციენტები</button>
+                <button type="button" class="c1e-seg-btn" data-ptab="transferred">გადაყვანილი პაციენტები</button>
+                <button type="button" class="c1e-seg-btn" data-ptab="discharged">გაწერილი პაციენტები</button>
+                <button type="button" class="c1e-seg-btn" data-ptab="search">ძებნა მთელ 1C ბაზაში</button>
             </div>
 
-            <div class="c1e-table-card">
-                <table class="c1e-table" id="c1e-post-table">
-                    <thead>
-                        <tr>
-                            <th>გვარი, სახელი</th>
-                            <th>ბარათის №</th>
-                            <th>ასაკი</th>
-                            <th>მკურნალი ექიმი</th>
-                            <th>პალატა</th>
-                            <th>ჰოსპიტალიზაცია</th>
-                            <th>განყოფილება</th>
-                            <th>კომენტარი</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody id="c1e-post-tbody">
-                        <tr><td colspan="9" class="c1e-empty">იტვირთება 1C-დან...</td></tr>
-                    </tbody>
-                </table>
+            <div class="c1e-form-frame">
+                <!-- 1C Field Row ("პოსტის ჩამონათვალი: [ ანგიოლოგია ... | 🔍 ]") -->
+                <div class="c1e-field-row d-print-none" id="c1e-post-filters">
+                    <span class="c1e-field-lbl">პოსტის ჩამონათვალი:</span>
+                    <span class="c1e-1c-lookup">
+                        <select id="c1e-dept-sel" class="c1e-inp" style="min-width:230px">
+                            <option value="">ყველა განყოფილება</option>
+                        </select>
+                        <span class="c1e-lookup-addon" title="განყოფილების არჩევა">...</span>
+                        <span class="c1e-lookup-addon" id="c1e-dept-reload" title="განახლება">🔍</span>
+                    </span>
+                    <input type="text" id="c1e-post-flt" class="c1e-inp" style="min-width:250px" placeholder="სწრაფი ფილტრი (Ctrl+F): გვარი, ბარათის №, პალატა, ექიმი...">
+                    <label class="c1e-chk"><input type="checkbox" id="c1e-only-mine"> <span>მხოლოდ ჩემი პაციენტები</span></label>
+                    <span class="c1e-muted ms-auto fw-bold" id="c1e-post-count"></span>
+                </div>
+
+                <!-- Global 1C Search Bar (shown on 4th tab) -->
+                <div class="c1e-field-row d-print-none" id="c1e-search-bar" hidden>
+                    <span class="c1e-field-lbl">ძებნა კარტოთეკაში:</span>
+                    <input type="text" id="c1e-global-q" class="c1e-inp" style="min-width:340px" placeholder="პირადი № (11 ციფრი), ბარათის № ან გვარი და სახელი...">
+                    <button type="button" class="c1e-btn primary sm" id="c1e-global-btn">🔍 ძებნა 1C-ში</button>
+                    <span class="c1e-muted ms-auto fw-bold" id="c1e-search-count"></span>
+                </div>
+
+                <!-- 1C Command Bar ("ბრძანებების პანელი" — exact Screenshot 1 button order!) -->
+                <div class="c1e-cmdbar d-print-none">
+                    <div class="c1e-cmd-group">
+                        <button type="button" class="c1e-cmd-btn" id="c1e-focus-find-btn" title="ძებნა ცხრილში (Ctrl+F)">🔍 ძებნა...</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-clear-find-btn" title="ფილტრის გასუფთავება">🔍×</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-refresh-btn" title="სიის განახლება (F5)">🔄</button>
+                        <span class="c1e-cmd-sep"></span>
+                        <button type="button" class="c1e-cmd-btn is-default" id="c1e-open-docs-btn" disabled title="პაციენტის სამედიცინო დოკუმენტების სიის გახსნა (Enter)">📂 სამედიცინო დოკუმენტების სია</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-ward-btn" disabled>🛏 პალატის ცვლილება</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-open-066-btn" disabled>📊 სტატისტიკა</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-doc-btn" disabled>👨‍⚕️ მკურნალი ექიმი</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-xfer-btn" disabled>⇄ გადაყვანა</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-vit-btn" disabled>🌡 ფიზიკალური მონაცემები</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-open-hosp-btn" disabled>🏥 ჰოსპიტალიზაციის ისტორია</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-post-dis-btn" disabled>🚪 გაწერა</button>
+                        <button type="button" class="c1e-cmd-btn" id="c1e-open-labs-btn" disabled>🧪 ანალიზები</button>
+                    </div>
+                    <div class="c1e-cmd-group">
+                        <button type="button" class="c1e-cmd-btn is-green-add" id="c1e-reg-pat-btn"><span class="c1e-plus-ico">+</span> ახალი პაციენტი</button>
+                    </div>
+                </div>
+
+                <!-- Dense 1C Inpatient Grid -->
+                <div class="c1e-table-card">
+                    <table class="c1e-table" id="c1e-post-table">
+                        <thead>
+                            <tr>
+                                <th class="sortable" data-sort="patient_name">გვარი, სახელი</th>
+                                <th class="sortable" data-sort="card_number">სამედიცინო ბარათი</th>
+                                <th class="sortable" data-sort="age" style="width:58px">ასაკი</th>
+                                <th class="sortable" data-sort="attending_doctor">მკურნალი ექიმი</th>
+                                <th class="sortable" data-sort="ward_name">პალატა</th>
+                                <th class="sortable" data-sort="period">ჰოსპიტალიზაცია ▾</th>
+                                <th class="sortable" data-sort="department_name">განყოფილება</th>
+                                <th>კომენტარი</th>
+                            </tr>
+                        </thead>
+                        <tbody id="c1e-post-tbody">
+                            <tr><td colspan="8" class="c1e-empty">იტვირთება 1C-დან...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </section>
 
-        <!-- SECTION 2: PATIENT ELECTRONIC MEDICAL RECORD -->
+        <!-- SECTION 2: PATIENT ELECTRONIC MEDICAL RECORD ("პაციენტის სამედიცინო დოკუმენტების სია") -->
         <section id="c1e-sec-patient" class="c1e-sec" hidden>
-            <div class="c1e-card d-print-none" id="c1e-pat-head"></div>
+            <div class="d-print-none" id="c1e-pat-head"></div>
             <div id="c1e-pat-body" class="c1e-pat-body"></div>
         </section>
 
@@ -165,9 +246,10 @@
 
         <!-- SECTION 3: TEMPLATES (ШМД) -->
         <section id="c1e-sec-templates" class="c1e-sec" hidden>
+            <h2 class="c1e-form-title">სამედიცინო დოკუმენტების შაბლონები (ШМД)</h2>
             <div class="c1e-split">
                 <aside class="c1e-side d-print-none">
-                    <div class="p-2 border-bottom d-flex flex-column gap-2">
+                    <div class="p-2 border-bottom d-flex flex-column gap-2" style="background:#F7F2DF">
                         <input type="text" id="c1e-tpl-q" class="c1e-inp" placeholder="შაბლონის ძებნა (ფორმა 100, დღიური, ოქმი)...">
                         <div class="d-flex justify-content-between align-items-center">
                             <label class="c1e-chk"><input type="checkbox" id="c1e-tpl-f100"> <span>მხოლოდ ფორმა 100</span></label>
@@ -184,26 +266,35 @@
 
         <!-- SECTION 4: ICD-10 DIRECTORY -->
         <section id="c1e-sec-icd10" class="c1e-sec" hidden>
-            <div class="c1e-card mb-3">
-                <h2 class="c1e-title mb-2">ICD-10 (МКБ-10) დიაგნოზების ცნობარი</h2>
+            <h2 class="c1e-form-title">ICD-10 (МКБ-10) დიაგნოზების კლასიფიკატორი</h2>
+            <div class="c1e-card mb-2">
                 <div class="d-flex gap-2">
                     <input type="text" id="c1e-icd-q" class="c1e-inp" style="flex:1" placeholder="მაგ. I70, I71, I65, ათეროსკლეროზი, ანევრიზმა...">
-                    <button type="button" class="c1e-btn primary" id="c1e-icd-btn">ძებნა</button>
+                    <button type="button" class="c1e-btn primary" id="c1e-icd-btn">🔍 ძებნა</button>
                 </div>
             </div>
             <div class="c1e-table-card" id="c1e-icd-res">
                 <div class="c1e-empty">შეიყვანეთ ICD-10 კოდი ან დასახელება.</div>
             </div>
         </section>
+
+        <!-- Bottom 1C Open-Windows Taskbar (MDI Tabs — Screenshot 1 & 6!) -->
+        <div class="c1e-taskbar d-print-none" id="c1e-taskbar"></div>
     </div>
+
+    <!-- Right-Click 1C Context Menu -->
+    <div id="c1e-ctx-menu" class="c1e-ctx-menu d-print-none" hidden></div>
 
     <!-- Fullscreen Document Reader Modal -->
     <div id="c1e-doc-modal" class="c1e-modal-backdrop" hidden>
         <div class="c1e-modal-dialog">
             <div class="c1e-modal-head d-print-none">
-                <div>
-                    <h3 id="c1e-modal-title" class="m-0">დოკუმენტი</h3>
-                    <div id="c1e-modal-sub" class="c1e-muted"></div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="c1e-1c-mark">1C</span>
+                    <div>
+                        <h3 id="c1e-modal-title" class="m-0">დოკუმენტი</h3>
+                        <div id="c1e-modal-sub" class="c1e-muted"></div>
+                    </div>
                 </div>
                 <button type="button" class="c1e-btn sm" id="c1e-modal-close">დახურვა ✕</button>
             </div>
@@ -215,9 +306,12 @@
     <div id="c1e-editor-modal" class="c1e-modal-backdrop" hidden>
         <div class="c1e-modal-dialog c1e-editor-dialog">
             <div class="c1e-modal-head d-print-none">
-                <div>
-                    <h3 id="c1e-ed-heading" class="m-0">ახალი კლინიკური დოკუმენტი</h3>
-                    <div id="c1e-ed-sub" class="c1e-muted"></div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="c1e-1c-mark">1C</span>
+                    <div>
+                        <h3 id="c1e-ed-heading" class="m-0">ახალი კლინიკური დოკუმენტი</h3>
+                        <div id="c1e-ed-sub" class="c1e-muted"></div>
+                    </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <span id="c1e-ed-toast" class="c1e-ed-toast" hidden></span>

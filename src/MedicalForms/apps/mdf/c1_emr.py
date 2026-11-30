@@ -312,7 +312,8 @@ def _fetch_meddocs_for_overview(
         'Document_МедицинскийДокумент',
         {
             '$filter': md_filter,
-            '$top': '400',
+            '$orderby': 'Date desc',
+            '$top': '800',
             '$select': (
                 'Ref_Key,Number,Date,Posted,МедицинскаяКарта_Key,ШаблонМедицинскогоДокумента_Key,'
                 'CDAДокумент_Key,Ответственный_Key,бит_Автор_Key,бит_Примечание,'

@@ -567,6 +567,7 @@
             '<div class="text-end"><button type="button" class="c1e-btn primary" id="pcmt-save">✓ შენახვა</button></div>';
         $('c1e-doc-modal').hidden = false;
         $('pcmt-inp').focus();
+        $('pcmt-inp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('pcmt-save').click(); } });
         $('pcmt-save').addEventListener('click', function () {
             api('/api/1c/emr/post-comment/', {
                 method: 'POST',
