@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>დოკუმენტების პაკეტური ბეჭდვა — {{ patient_name }}</title>
+    <style>
+        @page { size: A4 portrait; margin: 14mm 15mm; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: #F1F5F9; color: #0F172A;
+            font-family: "Noto Sans Georgian", "Sylfaen", "DejaVu Sans", serif;
+            font-size: 10.5pt; line-height: 1.45;
+        }
+        .print-bar {
+            position: sticky; top: 0; z-index: 10; background: #0F172A; color: #fff;
+            padding: 10px 18px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .print-bar .btn {
+            border: 1px solid #475569; background: #1E293B; color: #fff;
+            border-radius: 6px; padding: 6px 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+        }
+        .print-bar .btn.primary { background: #0D9488; border-color: #0D9488; }
+        .doc-page {
+            width: 210mm; margin: 16px auto; background: #fff; padding: 14mm 16mm;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12);
+            page-break-after: always;
+        }
+        .doc-page:last-child { page-break-after: auto; }
+        .head {
+            border-bottom: 2px solid #0F172A; padding-bottom: 6px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: flex-end;
+        }
+        .kv { display: grid; grid-template-columns: 200px 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px dashed #CBD5E1; }
+        .k { font-weight: 700; color: #334155; }
+        .h { font-weight: 700; font-size: 11pt; margin: 10px 0 4px; color: #0F766E; }
+        .p { white-space: pre-wrap; margin: 4px 0 8px; }
+        table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 9.5pt; }
+        td, th { border: 1px solid #64748B; padding: 4px 6px; }
+        @media print {
+            body { background: #fff; }
+            .print-bar { display: none !important; }
+            .doc-page { width: auto; margin: 0; padding: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="print-bar">
+        <div><strong>დოკუმენტების პაკეტური ბეჭდვა ({{ pages|length }} დოკუმენტი)</strong>{% if patient_name %} · {{ patient_name }}{% endif %}</div>
+        <div style="display:flex;gap:8px;">
+            <a class="btn" href="{% url 'c1-emr' %}">← 1C კლინიკაში დაბრუნება</a>
+            <button type="button" class="btn primary" onclick="window.print()">🖨️ ყველას ამობეჭდვა / PDF</button>
+        </div>
+    </div>
+
+    {% for pg in pages %}
+    <div class="doc-page">
+        <div class="head">
+            <div>
+                <div style="font-weight:700;font-size:11.5pt;">{{ clinic_name }}</div>
+                <div style="font-size:9.5pt;color:#475569;">
+                    პაციენტი: <strong>{{ pg.patient_name|default:patient_name }}</strong>
+                    {% if pg.card_number or card_number %} · ბარათი № {{ pg.card_number|default:card_number }}{% endif %}
+                </div>
+            </div>
+            <div style="text-align:right;font-size:9pt;">
+                № {{ pg.number|default:"—" }}<br>{{ pg.date }}
+            </div>
+        </div>
+        <h2 style="text-align:center;font-size:12.5pt;margin:8px 0 12px;">{{ pg.title }}</h2>
+
+        {% for b in pg.blocks %}
+            {% if b.kind == 'heading' %}
+                <div class="h">{{ b.text }}</div>
+            {% elif b.kind == 'kv' %}
+                <div class="kv"><div class="k">{{ b.label }}:</div><div style="white-space:pre-wrap;">{{ b.value }}</div></div>
+            {% elif b.kind == 'paragraph' %}
+                <div class="p">{{ b.text }}</div>
+            {% endif %}
+        {% empty %}
+            {% if pg.sheet_html %}
+                <div>{{ pg.sheet_html|safe }}</div>
+            {% else %}
+                <div>დოკუმენტის ტექსტი ცარიელია.</div>
+            {% endif %}
+        {% endfor %}
+
+        {% if pg.author %}
+        <div style="margin-top:18px;border-top:1px solid #94A3B8;padding-top:8px;">
+            ექიმი / ავტორი: <strong>{{ pg.author }}</strong> · ხელმოწერა: ____________________
+        </div>
+        {% endif %}
+    </div>
+    {% empty %}
+    <div class="doc-page">არჩეული დოკუმენტები ვერ მოიძებნა.</div>
+    {% endfor %}
+</body>
+</html>

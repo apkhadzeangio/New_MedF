@@ -511,15 +511,213 @@
 
     if ($('c1e-reg-pat-btn')) $('c1e-reg-pat-btn').addEventListener('click', openRegistrationModal);
 
+    /* ---------- 5. Vitals Flowsheet, Post Quick Actions, Execution Control & Statistics ---------- */
+    function renderVitalsTab(host) {
+        var m = patMeta();
+        var qs = '?patient_key=' + encodeURIComponent(m.c1_patient_key) + '&person_id=' + encodeURIComponent(m.person_id) + '&card_key=' + encodeURIComponent(m.c1_card_key);
+        api('/api/1c/emr/vitals/' + qs, { method: 'GET' }).then(function (d) {
+            var rows = (d.items || []).map(function (v) {
+                return '<tr class="' + (v.fever ? 'c1e-abn' : '') + '">' +
+                    '<td>' + esc(v.measured_at) + ' <span class="c1e-muted">(' + esc(v.source) + ')</span></td>' +
+                    '<td><strong>' + esc(v.bp || '—') + '</strong></td>' +
+                    '<td>' + (v.hr != null ? esc(v.hr) : '—') + '</td>' +
+                    '<td>' + (v.spo2 != null ? esc(v.spo2) + '%' : '—') + '</td>' +
+                    '<td>' + (v.temp_c != null ? esc(v.temp_c) + ' °C' : '—') + '</td>' +
+                    '<td>' + (v.glucose_mmol != null ? esc(v.glucose_mmol) : '—') + '</td>' +
+                    '<td>' + (v.diuresis_ml != null ? esc(v.diuresis_ml) + ' მლ' : '—') + '</td>' +
+                    '<td>' + esc(v.note || '—') + '</td></tr>';
+            }).join('');
+            host.innerHTML =
+                '<div class="c1e-card">' +
+                '  <h3 class="c1e-title mb-2">🌡️ ფიზიკალური მონაცემები (A/P, PS, SpO₂, t°C, გლუკოზა, დიურეზი)</h3>' +
+                '  <div class="d-flex flex-wrap gap-2 align-items-center">' +
+                '    <input id="vit-sys" class="c1e-inp" style="width:95px" placeholder="Sys (120)">' +
+                '    <input id="vit-dia" class="c1e-inp" style="width:95px" placeholder="Dia (80)">' +
+                '    <input id="vit-hr" class="c1e-inp" style="width:90px" placeholder="PS (72)">' +
+                '    <input id="vit-spo2" class="c1e-inp" style="width:95px" placeholder="SpO₂ (98)">' +
+                '    <input id="vit-temp" class="c1e-inp" style="width:95px" placeholder="t°C (36.6)">' +
+                '    <input id="vit-gluc" class="c1e-inp" style="width:110px" placeholder="გლუკოზა">' +
+                '    <input id="vit-diur" class="c1e-inp" style="width:115px" placeholder="დიურეზი (მლ)">' +
+                '    <input id="vit-note" class="c1e-inp" style="flex:1;min-width:140px" placeholder="შენიშვნა">' +
+                '    <button type="button" class="c1e-btn primary sm" id="vit-add-btn">+ ჩაწერა</button>' +
+                '  </div>' +
+                '</div>' +
+                '<div class="c1e-table-card"><table class="c1e-table"><thead><tr><th>დრო</th><th>A/P (mmHg)</th><th>PS</th><th>SpO₂</th><th>t°C</th><th>გლუკოზა</th><th>დიურეზი</th><th>შენიშვნა</th></tr></thead><tbody>' +
+                (rows || '<tr><td colspan="8" class="c1e-empty">ფიზიკალური მონაცემები ჯერ არ არის შეყვანილი.</td></tr>') + '</tbody></table></div>';
+            $('vit-add-btn').addEventListener('click', function () {
+                api('/api/1c/emr/vitals/add/', {
+                    method: 'POST',
+                    body: JSON.stringify(Object.assign({}, m, {
+                        bp_sys: $('vit-sys').value, bp_dia: $('vit-dia').value, hr: $('vit-hr').value,
+                        spo2: $('vit-spo2').value, temp_c: $('vit-temp').value, glucose_mmol: $('vit-gluc').value,
+                        diuresis_ml: $('vit-diur').value, note: $('vit-note').value
+                    }))
+                }).then(function () { renderVitalsTab(host); });
+            });
+        });
+    }
+
+    function editPostComment(row) {
+        var ref = row.post_ref || row.card_key || row.patient_key || row.card_number || '';
+        if (!ref) return;
+        $('c1e-modal-title').textContent = 'პოსტის კომენტარი: ' + (row.patient_name || '');
+        $('c1e-modal-sub').textContent = 'ბარათი № ' + (row.card_number || '—');
+        $('c1e-modal-body').innerHTML =
+            '<div class="c1e-ed-field"><label>კომენტარი პოსტის ცხრილში</label><input id="pcmt-inp" value="' + esc(row.post_comment || '') + '" maxlength="255" placeholder="მაგ. ხვალ დილით კტ-ანგიოგრაფია უზმოდ..."></div>' +
+            '<div class="text-end"><button type="button" class="c1e-btn primary" id="pcmt-save">✓ შენახვა</button></div>';
+        $('c1e-doc-modal').hidden = false;
+        $('pcmt-inp').focus();
+        $('pcmt-save').addEventListener('click', function () {
+            api('/api/1c/emr/post-comment/', {
+                method: 'POST',
+                body: JSON.stringify({ patient_ref: ref, patient_name: row.patient_name || '', comment: $('pcmt-inp').value })
+            }).then(function () {
+                $('c1e-doc-modal').hidden = true;
+                if (window.C1EmrBridge) window.C1EmrBridge.loadPost();
+            });
+        });
+    }
+
+    function openPostAction(row, mode) {
+        $('c1e-modal-title').textContent = 'პოსტის მოქმედება: ' + (row.patient_name || '');
+        $('c1e-modal-sub').textContent = 'ბარათი № ' + (row.card_number || '—');
+        $('c1e-modal-body').innerHTML =
+            '<div class="c1e-ed-grid">' +
+            '  <div class="c1e-ed-field"><label>მოქმედება</label><select id="padt-type">' +
+            '    <option value="transfer"' + (mode === 'transfer' ? ' selected' : '') + '>პალატის / განყოფილების ცვლილება</option>' +
+            '    <option value="doctor_change"' + (mode === 'doctor_change' ? ' selected' : '') + '>მკურნალი ექიმის შეცვლა</option>' +
+            '    <option value="discharge"' + (mode === 'discharge' ? ' selected' : '') + '>სტაციონარიდან გაწერა</option>' +
+            '  </select></div>' +
+            '  <div class="c1e-ed-field"><label>განყოფილება</label><input id="padt-dept" value="' + esc(row.department_name || '') + '"></div>' +
+            '  <div class="c1e-ed-field"><label>პალატა</label><input id="padt-ward" value="' + esc(row.ward_name || '') + '"></div>' +
+            '  <div class="c1e-ed-field"><label>მკურნალი ექიმი</label><input id="padt-doc" value="' + esc(row.attending_doctor || '') + '"></div>' +
+            '  <div class="c1e-ed-field"><label>გამოსავალი (გაწერისას)</label><select id="padt-out"><option value="გაუმჯობესებით">გაუმჯობესებით</option><option value="უცვლელად">უცვლელად</option><option value="გადაყვანილია">გადაყვანილია</option></select></div>' +
+            '</div><div class="text-end"><button type="button" class="c1e-btn primary" id="padt-save">✓ შესრულება</button></div>';
+        $('c1e-doc-modal').hidden = false;
+        $('padt-save').addEventListener('click', function () {
+            api('/api/1c/emr/adt/record/', {
+                method: 'POST',
+                body: JSON.stringify({
+                    movement_type: $('padt-type').value,
+                    c1_patient_key: row.patient_key || '',
+                    c1_card_key: row.card_key || '',
+                    person_id: row.person_id || '',
+                    patient_name: row.patient_name || '',
+                    card_number: row.card_number || '',
+                    department_name: $('padt-dept').value.trim(),
+                    ward_name: $('padt-ward').value.trim(),
+                    attending_doctor_name: $('padt-doc').value.trim(),
+                    discharge_outcome: $('padt-out').value
+                })
+            }).then(function () {
+                $('c1e-doc-modal').hidden = true;
+                if (window.C1EmrBridge) window.C1EmrBridge.loadPost();
+            });
+        });
+    }
+
+    function openPostVitals(row) {
+        if (window.C1EmrBridge) window.C1EmrBridge.openPatient(row.patient_key, row.card_key || '', 'vitals');
+    }
+
+    function renderExecControlSec(flt) {
+        var host = $('c1e-sec-exec');
+        var f = flt || { status: 'pending', kind: '', cito: false, q: '' };
+        var qs = '?status=' + encodeURIComponent(f.status) + '&kind=' + encodeURIComponent(f.kind) + (f.cito ? '&cito=1' : '') + '&q=' + encodeURIComponent(f.q);
+        host.innerHTML = '<div class="c1e-card"><div class="c1e-empty">იტვირთება შესრულების კონტროლი...</div></div>';
+        api('/api/1c/emr/exec-control/' + qs, { method: 'GET' }).then(function (d) {
+            var rows = (d.items || []).map(function (it) {
+                var act = (it.is_local && it.status !== 'completed')
+                    ? '<button type="button" class="c1e-btn primary xs js-ex-done" data-u="' + esc(it.order_uuid) + '">✓ შესრულდა</button>'
+                    : '';
+                return '<tr><td><strong>' + esc(it.number) + '</strong><div class="c1e-muted">' + esc(it.ordered_at) + '</div></td>' +
+                    '<td><strong>' + esc(it.patient_name) + '</strong><div class="c1e-muted">' + esc(it.card_number || it.person_id || '') + '</div></td>' +
+                    '<td>' + esc(it.order_kind_label) + (it.cito ? ' <span class="c1e-badge warn">CITO</span>' : '') + '</td>' +
+                    '<td>' + (it.barcode ? '<code>' + esc(it.barcode) + '</code>' : '—') + '</td>' +
+                    '<td>' + esc(it.services_summary) + '</td>' +
+                    '<td><span class="c1e-badge ' + (it.status === 'completed' ? 'ok' : 'info') + '">' + esc(it.status_label) + '</span></td>' +
+                    '<td class="text-end">' + (it.print_url ? '<a class="c1e-btn xs me-1" href="' + esc(it.print_url) + '" target="_blank">🖨️</a>' : '') + act + '</td></tr>';
+            }).join('');
+            host.innerHTML =
+                '<div class="c1e-card d-flex flex-wrap justify-content-between align-items-center gap-2">' +
+                '  <h2 class="c1e-title m-0">✅ მომსახურებების შესრულების კონტროლი (' + (d.total || 0) + ')</h2>' +
+                '  <div class="d-flex flex-wrap gap-2 align-items-center">' +
+                '    <select id="ex-st" class="c1e-inp"><option value="pending"' + (f.status === 'pending' ? ' selected' : '') + '>შესასრულებელი</option><option value="completed"' + (f.status === 'completed' ? ' selected' : '') + '>შესრულებული</option><option value="all"' + (f.status === 'all' ? ' selected' : '') + '>ყველა</option></select>' +
+                '    <select id="ex-kd" class="c1e-inp"><option value="">ყველა ჯგუფი</option><option value="lab"' + (f.kind === 'lab' ? ' selected' : '') + '>ლაბორატორია (TerraLab)</option><option value="imaging"' + (f.kind === 'imaging' ? ' selected' : '') + '>ინსტრუმენტული</option><option value="consultation"' + (f.kind === 'consultation' ? ' selected' : '') + '>კონსულტაცია</option></select>' +
+                '    <label class="c1e-chk"><input type="checkbox" id="ex-cito"' + (f.cito ? ' checked' : '') + '> <span>მხოლოდ CITO</span></label>' +
+                '    <input id="ex-q" class="c1e-inp" value="' + esc(f.q) + '" placeholder="პაციენტი, შტრიხკოდი...">' +
+                '    <button type="button" class="c1e-btn primary sm" id="ex-go">ფილტრი</button>' +
+                '  </div>' +
+                '</div>' +
+                '<div class="c1e-table-card"><table class="c1e-table"><thead><tr><th>№ / დრო</th><th>პაციენტი</th><th>ჯგუფი</th><th>შტრიხკოდი</th><th>დანიშნული კვლევები</th><th>სტატუსი</th><th></th></tr></thead><tbody>' +
+                (rows || '<tr><td colspan="7" class="c1e-empty">ჩანაწერები არ მოიძებნა.</td></tr>') + '</tbody></table></div>';
+            function applyEx() {
+                renderExecControlSec({ status: $('ex-st').value, kind: $('ex-kd').value, cito: $('ex-cito').checked, q: $('ex-q').value });
+            }
+            $('ex-go').addEventListener('click', applyEx);
+            $('ex-st').addEventListener('change', applyEx);
+            $('ex-kd').addEventListener('change', applyEx);
+            $('ex-cito').addEventListener('change', applyEx);
+            host.querySelectorAll('.js-ex-done').forEach(function (b) {
+                b.addEventListener('click', function () {
+                    api('/api/1c/emr/orders/' + b.getAttribute('data-u') + '/status/', {
+                        method: 'POST', body: JSON.stringify({ status: 'completed' })
+                    }).then(applyEx);
+                });
+            });
+        });
+    }
+
+    function renderStatsSec(days) {
+        var host = $('c1e-sec-stats');
+        var dVal = days || 30;
+        host.innerHTML = '<div class="c1e-card"><div class="c1e-empty">იტვირთება კლინიკის სტატისტიკა...</div></div>';
+        api('/api/1c/emr/statistics/?days=' + encodeURIComponent(dVal), { method: 'GET' }).then(function (d) {
+            var k = d.kpis || {};
+            function tbl(arr) {
+                return arr && arr.length ? ('<table class="c1e-table"><tbody>' + arr.map(function (r) {
+                    return '<tr><td>' + esc(r.label) + '</td><td class="text-end"><strong>' + r.count + '</strong></td></tr>';
+                }).join('') + '</tbody></table>') : '<div class="c1e-muted">მონაცემი არ არის.</div>';
+            }
+            host.innerHTML =
+                '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
+                '  <h2 class="c1e-title m-0">📊 კლინიკის სტატისტიკა და ანალიტიკა (ბოლო ' + d.period_days + ' დღე)</h2>' +
+                '  <div class="d-flex gap-2">' +
+                '    <select id="st-days" class="c1e-inp"><option value="7"' + (dVal == 7 ? ' selected' : '') + '>7 დღე</option><option value="30"' + (dVal == 30 ? ' selected' : '') + '>30 დღე</option><option value="90"' + (dVal == 90 ? ' selected' : '') + '>90 დღე</option><option value="365"' + (dVal == 365 ? ' selected' : '') + '>1 წელი</option></select>' +
+                '    <a class="c1e-btn primary sm" href="/api/1c/emr/statistics/csv/?days=' + d.period_days + '">⬇ Excel / CSV ჩამოტვირთვა</a>' +
+                '  </div>' +
+                '</div>' +
+                '<div class="c1e-kpi-row">' +
+                '  <div class="c1e-kpi-box"><div class="c1e-muted">მიღება (ჰოსპიტალიზაცია)</div><div class="c1e-kpi-val">' + (k.admissions || 0) + '</div></div>' +
+                '  <div class="c1e-kpi-box"><div class="c1e-muted">გაწერა (სულ)</div><div class="c1e-kpi-val">' + (k.discharges || 0) + '</div></div>' +
+                '  <div class="c1e-kpi-box"><div class="c1e-muted">ოპერაციები / კათლაბი</div><div class="c1e-kpi-val">' + (k.operations_total || 0) + ' (' + (k.cathlab_operations || 0) + ')</div></div>' +
+                '  <div class="c1e-kpi-box"><div class="c1e-muted">დოკუმენტები / შეკვეთები</div><div class="c1e-kpi-val">' + (k.clinical_documents || 0) + ' / ' + (k.orders_total || 0) + '</div></div>' +
+                '</div>' +
+                '<div class="c1e-ward-grid">' +
+                '  <div class="c1e-card"><h3 class="c1e-title mb-2">დოკუმენტები ტიპების მიხედვით</h3>' + tbl(d.by_doc_type) + '</div>' +
+                '  <div class="c1e-card"><h3 class="c1e-title mb-2">წამყვანი ICD-10 დიაგნოზები</h3>' + tbl(d.top_icd10) + '</div>' +
+                '  <div class="c1e-card"><h3 class="c1e-title mb-2">წამყვანი NCSP ჩარევები</h3>' + tbl(d.top_ncsp) + '</div>' +
+                '  <div class="c1e-card"><h3 class="c1e-title mb-2">დაფინანსების წყაროები</h3>' + tbl(d.by_financing) + '</div>' +
+                '</div>';
+            $('st-days').addEventListener('change', function (e) { renderStatsSec(Number(e.target.value)); });
+        });
+    }
+
     window.C1EmrHis = {
         renderOrdersTab: renderOrdersTab,
         renderMarTab: renderMarTab,
+        renderVitalsTab: renderVitalsTab,
+        editPostComment: editPostComment,
+        openPostAction: openPostAction,
+        openPostVitals: openPostVitals,
         openAdtModal: openAdtModal,
         openRegistrationModal: openRegistrationModal,
         loadSection: function (sec) {
             if (sec === 'beds') renderBedsSec();
+            else if (sec === 'exec') renderExecControlSec();
             else if (sec === 'operations') renderOperationsSec('');
             else if (sec === 'outpatient') renderOutpatientSec('');
+            else if (sec === 'stats') renderStatsSec(30);
             else if (sec === 'ehrhub') renderEhrHubSec();
         }
     };

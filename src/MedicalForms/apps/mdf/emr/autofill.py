@@ -245,6 +245,31 @@ def _map_facts_to_doc(doc_type: str, f: dict[str, Any]) -> dict[str, str]:
             'vitals': f['vitals'],
             'labs_summary': f['studies'],
         }
+    if doc_type == 'admission_exam':
+        return {
+            'complaints': f['complaints'],
+            'anamnesis_vitae': f['past_history'],
+            'vitals': f['vitals'],
+            'preliminary_diagnosis': full_diag,
+        }
+    if doc_type == 'cathlab_report':
+        return {
+            'angiography_findings': f['studies'],
+            'devices_used': f['dev_text'],
+            'recommendations': f['niv_text'],
+        }
+    if doc_type == 'surgical_brigade':
+        return {
+            'operation_name': f['proc_text'].splitlines()[0] if f['proc_text'] else '',
+        }
+    if doc_type == 'anesthesia_record':
+        return {
+            'preanesthesia_status': ', '.join(x for x in (f['vitals'], f['comorbidities']) if x),
+        }
+    if doc_type == 'histopathology_referral':
+        return {
+            'clinical_diagnosis': full_diag,
+        }
     if doc_type == 'operative_report':
         return {
             'preop_diagnosis': f['diagnosis'],

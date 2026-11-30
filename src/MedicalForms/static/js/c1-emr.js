@@ -21,6 +21,7 @@
         treeQ: '',
         docKey: '',
         docData: null,
+        checkedDocs: new Set(),
         labsData: null,
         labPanel: 'all',
         dopData: null,
@@ -154,12 +155,12 @@
         document.querySelectorAll('.c1e-nav-tab').forEach(function (b) {
             b.classList.toggle('active', b.getAttribute('data-sec') === sec);
         });
-        ['post', 'beds', 'patient', 'operations', 'outpatient', 'ehrhub', 'templates', 'icd10'].forEach(function (s) {
+        ['post', 'beds', 'exec', 'patient', 'operations', 'outpatient', 'stats', 'ehrhub', 'templates', 'icd10'].forEach(function (s) {
             var el = $('c1e-sec-' + s);
             if (el) el.hidden = (s !== sec);
         });
         if (sec === 'templates' && !state.templates.length) loadTemplates();
-        if (window.C1EmrHis && ['beds', 'operations', 'outpatient', 'ehrhub'].indexOf(sec) >= 0) {
+        if (window.C1EmrHis && ['beds', 'exec', 'operations', 'outpatient', 'stats', 'ehrhub'].indexOf(sec) >= 0) {
             window.C1EmrHis.loadSection(sec);
         }
     }
@@ -189,9 +190,11 @@
     /* ---------- Inpatient Post & Global Search ---------- */
     function syncPostButtons() {
         var has = Boolean(state.selRow);
-        if ($('c1e-open-docs-btn')) $('c1e-open-docs-btn').disabled = !has;
-        if ($('c1e-open-labs-btn')) $('c1e-open-labs-btn').disabled = !has;
-        if ($('c1e-open-066-btn')) $('c1e-open-066-btn').disabled = !has;
+        ['c1e-open-docs-btn', 'c1e-open-labs-btn', 'c1e-open-066-btn',
+         'c1e-post-ward-btn', 'c1e-post-doc-btn', 'c1e-post-xfer-btn',
+         'c1e-post-vit-btn', 'c1e-post-dis-btn'].forEach(function (id) {
+            if ($(id)) $(id).disabled = !has;
+        });
     }
 
     document.querySelectorAll('#c1e-post-tabs .c1e-seg-btn').forEach(function (btn) {
@@ -233,6 +236,11 @@
     if ($('c1e-open-docs-btn')) $('c1e-open-docs-btn').addEventListener('click', function () { if (state.selRow) openPatient(state.selRow.patient_key, state.selRow.card_key || '', 'docs'); });
     if ($('c1e-open-labs-btn')) $('c1e-open-labs-btn').addEventListener('click', function () { if (state.selRow) openPatient(state.selRow.patient_key, state.selRow.card_key || '', 'labs'); });
     if ($('c1e-open-066-btn')) $('c1e-open-066-btn').addEventListener('click', function () { if (state.selRow) openPatient(state.selRow.patient_key, state.selRow.card_key || '', 'form066'); });
+    if ($('c1e-post-ward-btn')) $('c1e-post-ward-btn').addEventListener('click', function () { if (state.selRow && window.C1EmrHis) window.C1EmrHis.openPostAction(state.selRow, 'transfer'); });
+    if ($('c1e-post-doc-btn')) $('c1e-post-doc-btn').addEventListener('click', function () { if (state.selRow && window.C1EmrHis) window.C1EmrHis.openPostAction(state.selRow, 'doctor_change'); });
+    if ($('c1e-post-xfer-btn')) $('c1e-post-xfer-btn').addEventListener('click', function () { if (state.selRow && window.C1EmrHis) window.C1EmrHis.openPostAction(state.selRow, 'transfer'); });
+    if ($('c1e-post-dis-btn')) $('c1e-post-dis-btn').addEventListener('click', function () { if (state.selRow && window.C1EmrHis) window.C1EmrHis.openPostAction(state.selRow, 'discharge'); });
+    if ($('c1e-post-vit-btn')) $('c1e-post-vit-btn').addEventListener('click', function () { if (state.selRow && window.C1EmrHis) window.C1EmrHis.openPostVitals(state.selRow); });
 
     function loadPost() {
         var tb = $('c1e-post-tbody');
@@ -274,13 +282,14 @@
         });
         $('c1e-post-count').textContent = rows.length + ' პაციენტი';
         if (!rows.length) {
-            tb.innerHTML = '<tr><td colspan="8" class="c1e-empty">პაციენტები ვერ მოიძებნა.</td></tr>';
+            tb.innerHTML = '<tr><td colspan="9" class="c1e-empty">პაციენტები ვერ მოიძებნა.</td></tr>';
             return;
         }
         tb.innerHTML = rows.map(function (r, i) {
             var dept = state.postTab === 'transferred' && clean(r.prev_department_name)
                 ? (r.prev_department_name + ' → ' + (r.department_name || ''))
                 : (clean(r.department_name) || '—');
+            var cmt = clean(r.post_comment);
             return '<tr data-idx="' + i + '">' +
                 '<td><strong>' + esc(r.patient_name || '—') + '</strong></td>' +
                 '<td>' + esc(clean(r.card_number) || '—') + '</td>' +
@@ -289,6 +298,7 @@
                 '<td>' + esc(clean(r.ward_name) || '—') + '</td>' +
                 '<td>' + fmtDate(r.period || r.card_open_date) + '</td>' +
                 '<td>' + esc(dept) + '</td>' +
+                '<td class="js-post-cmt" data-idx="' + i + '" title="დააწკაპეთ კომენტარის შესაცვლელად">' + (cmt ? esc(cmt) : '<span class="c1e-muted">✎</span>') + '</td>' +
                 '<td class="text-end"><button type="button" class="c1e-btn primary xs js-open-emr" data-idx="' + i + '">ისტორია →</button></td>' +
                 '</tr>';
         }).join('');
@@ -308,6 +318,13 @@
                 e.stopPropagation();
                 var r = rows[Number(b.getAttribute('data-idx'))];
                 openPatient(r.patient_key, r.card_key || '', 'docs');
+            });
+        });
+        tb.querySelectorAll('.js-post-cmt').forEach(function (td) {
+            td.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var r = rows[Number(td.getAttribute('data-idx'))];
+                if (window.C1EmrHis) window.C1EmrHis.editPostComment(r);
             });
         });
     }
@@ -385,21 +402,32 @@
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'docs' ? ' active' : '') + '" data-sub="docs">დოკუმენტები (' + (d.medical_documents || []).length + ')</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'orders' ? ' active' : '') + '" data-sub="orders">შეკვეთები / TerraLab</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'mar' ? ' active' : '') + '" data-sub="mar">დანიშნულება (MAR)</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'vitals' ? ' active' : '') + '" data-sub="vitals">ფიზიკალური</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'labs' ? ' active' : '') + '" data-sub="labs">ანალიზები</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'dopplers' ? ' active' : '') + '" data-sub="dopplers">დოპლერები</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'form066' ? ' active' : '') + '" data-sub="form066">066/უ (' + (d.forms_066 || []).length + ')</button>' +
-            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'hosp' ? ' active' : '') + '" data-sub="hosp">ADT / მოძრაობა</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'hosp' ? ' active' : '') + '" data-sub="hosp">ADT</button>' +
             '  </div>' +
             '</div>' +
             '<div class="c1e-card-pills"><span class="c1e-muted">ისტორია / ბარათი:</span>' + (pills || '<span class="c1e-muted">—</span>') + '</div>' +
             '<div class="c1e-author-bar">' +
-            '  <span class="c1e-author-lbl">✍️ ახალი ჩანაწერი:</span>' +
+            '  <span class="c1e-author-lbl">✍️ + სამედიცინო დოკუმენტი:</span>' +
             '  <button type="button" class="c1e-btn primary xs" data-new-doc="daily_note">+ დღიური</button>' +
+            '  <button type="button" class="c1e-btn primary xs" data-new-doc="cathlab_report">+ კათლაბის ოქმი</button>' +
             '  <button type="button" class="c1e-btn primary xs" data-new-doc="operative_report">+ ოპერაციის ოქმი</button>' +
+            '  <button type="button" class="c1e-btn xs" data-new-doc="surgical_brigade">+ ბრიგადა</button>' +
             '  <button type="button" class="c1e-btn primary xs" data-new-doc="form_100">+ ფორმა IV-100/ა</button>' +
             '  <button type="button" class="c1e-btn primary xs" data-new-doc="epicrisis">+ ეპიკრიზი</button>' +
-            '  <button type="button" class="c1e-btn xs" data-new-doc="form_066">+ ფორმა 066/უ</button>' +
-            '  <button type="button" class="c1e-btn xs" data-new-doc="consultation">+ კონსულტაცია</button>' +
+            '  <select id="c1e-more-docs-sel" class="c1e-inp" style="padding:2px 8px;font-size:11.5px;width:auto">' +
+            '    <option value="">+ სხვა შაბლონები (1C)...</option>' +
+            '    <option value="admission_exam">მიმღები ექიმის ჩანაწერი</option>' +
+            '    <option value="anesthesia_record">გაუტკივარების ოქმი</option>' +
+            '    <option value="manipulation_report">მანიპულაციის ოქმი</option>' +
+            '    <option value="transfusion_protocol">სისხლის გადასხმის ოქმი</option>' +
+            '    <option value="histopathology_referral">ჰისტომორფოლოგიური მიმართვა</option>' +
+            '    <option value="consultation">სპეციალისტის კონსულტაცია</option>' +
+            '    <option value="form_066">ფორმა № 066/უ (სტატისტიკა)</option>' +
+            '  </select>' +
             '  <button type="button" class="c1e-btn xs" id="c1e-pat-adt-btn">⇄ გადაყვანა / გაწერა (ADT)</button>' +
             '</div>' +
             '<div class="c1e-jump-bar">' +
@@ -436,6 +464,14 @@
                 if (window.C1EmrHis) window.C1EmrHis.openAdtModal();
             });
         }
+        if ($('c1e-more-docs-sel')) {
+            $('c1e-more-docs-sel').addEventListener('change', function (e) {
+                if (e.target.value && window.C1EmrEditor) {
+                    window.C1EmrEditor.openNew(e.target.value);
+                    e.target.value = '';
+                }
+            });
+        }
     }
 
     function groupDocs(docs) {
@@ -459,8 +495,9 @@
             host.innerHTML =
                 '<div class="c1e-split">' +
                 '  <div class="c1e-side d-print-none">' +
-                '    <div class="p-2 border-bottom d-flex gap-2 align-items-center">' +
-                '      <input type="text" id="c1e-tree-q" class="c1e-inp" style="flex:1" value="' + esc(state.treeQ) + '" placeholder="ძებნა დოკუმენტებში (ფორმა 100, დღიური, ოქმი, ანალიზი)...">' +
+                '    <div class="p-2 border-bottom d-flex flex-wrap gap-1 align-items-center">' +
+                '      <input type="text" id="c1e-tree-q" class="c1e-inp" style="flex:1;min-width:170px" value="' + esc(state.treeQ) + '" placeholder="ძებნა დოკუმენტებში...">' +
+                '      <button type="button" class="c1e-btn xs" id="c1e-batch-print-btn" title="მონიშნული დოკუმენტების ერთიანი ბეჭდვა">🖨️ პაკეტური ბეჭდვა</button>' +
                 '      <button type="button" class="c1e-btn xs" id="c1e-exp-all">გაშლა</button>' +
                 '      <button type="button" class="c1e-btn xs" id="c1e-col-all">ჩაკეცვა</button>' +
                 '    </div>' +
@@ -476,6 +513,13 @@
                 groupDocs(d.medical_documents || []).forEach(function (g) { state.collapsed.add(g.folder); });
                 renderDocTree();
             });
+            $('c1e-batch-print-btn').addEventListener('click', function () {
+                var keys = Array.from(state.checkedDocs);
+                if (!keys.length && state.docKey) keys = [state.docKey];
+                if (!keys.length) return;
+                var pname = (d.patient && d.patient.name) || '';
+                window.open('/1c/batch-print/?keys=' + encodeURIComponent(keys.join(',')) + '&patient_name=' + encodeURIComponent(pname), '_blank');
+            });
             renderDocTree();
             if (state.docKey && state.docData) renderDocInto($('c1e-doc-pane'), state.docData, false);
             return;
@@ -483,6 +527,7 @@
 
         if (state.patSub === 'orders' && window.C1EmrHis) { window.C1EmrHis.renderOrdersTab(host); return; }
         if (state.patSub === 'mar' && window.C1EmrHis) { window.C1EmrHis.renderMarTab(host); return; }
+        if (state.patSub === 'vitals' && window.C1EmrHis) { window.C1EmrHis.renderVitalsTab(host); return; }
         if (state.patSub === 'labs') { renderLabsTab(host); return; }
         if (state.patSub === 'dopplers') { renderDopplersTab(host); return; }
         if (state.patSub === 'form066') { renderForm066Tab(host, d.forms_066 || []); return; }
@@ -508,8 +553,9 @@
                     var cardTag = (state.ckey === 'all' && it.card_number) ? ' <span class="c1e-muted">[№' + esc(it.card_number) + ']</span>' : '';
                     var locTag = it.is_local ? ' <span class="c1e-local-tag">ramaz.ge · ' + esc(it.sync_label || 'ლოკალური') + '</span>' : '';
                     var statusLbl = it.is_local ? (it.status_label || st.lbl) : st.lbl;
+                    var isChk = state.checkedDocs.has(it.ref_key) ? ' checked' : '';
                     html += '<tr class="js-doc-row' + (it.ref_key === state.docKey ? ' selected' : '') + '" data-dk="' + esc(it.ref_key) + '">' +
-                        '<td class="c1e-doc-indent">' + fmtDate(it.template_date || it.date) + '</td>' +
+                        '<td class="c1e-doc-indent"><input type="checkbox" class="js-doc-chk me-1" data-dk="' + esc(it.ref_key) + '"' + isChk + '>' + fmtDate(it.template_date || it.date) + '</td>' +
                         '<td><strong>' + esc(it.template_name) + '</strong>' + locTag + cardTag + (it.author ? '<div class="c1e-muted">' + esc(it.author) + '</div>' : '') + '</td>' +
                         '<td><span class="c1e-badge ' + (st.ok ? 'ok' : 'warn') + '">' + esc(statusLbl) + '</span></td>' +
                         '</tr>';
@@ -527,6 +573,13 @@
         tb.querySelectorAll('.js-doc-row').forEach(function (tr) {
             tr.addEventListener('click', function () { loadDoc(tr.getAttribute('data-dk'), false); });
             tr.addEventListener('dblclick', function () { loadDoc(tr.getAttribute('data-dk'), true); });
+        });
+        tb.querySelectorAll('.js-doc-chk').forEach(function (chk) {
+            chk.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var dk = chk.getAttribute('data-dk');
+                if (chk.checked) state.checkedDocs.add(dk); else state.checkedDocs.delete(dk);
+            });
         });
     }
 
