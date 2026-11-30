@@ -40,8 +40,8 @@ def _fetch_c1_operations(client: C1ReadOnlyClient | None, days: int = 60) -> lis
     op_keys = [_clean_str(r.get('Операция_Key')) for r in rows if _clean_str(r.get('Операция_Key'))]
     pat_keys = [_clean_str(r.get('Пациент_Key')) for r in rows if _clean_str(r.get('Пациент_Key'))]
     doc_keys = [_clean_str(r.get('Хирург_Key')) for r in rows if _clean_str(r.get('Хирург_Key'))]
-    op_map = client.fetch_names_by_keys('Catalog_Номенклатура', op_keys) if op_keys else {}
-    pat_map = client.fetch_names_by_keys('Catalog_Пациенты', pat_keys) if pat_keys else {}
+    op_map = client.fetch_names_by_keys('Catalog_ОперативныеВмешательства', op_keys) if op_keys else {}
+    pat_map = client.fetch_names_by_keys('Catalog_Картотека', pat_keys) if pat_keys else {}
     doc_map = client.fetch_names_by_keys('Catalog_Сотрудники', doc_keys) if doc_keys else {}
     return [
         {

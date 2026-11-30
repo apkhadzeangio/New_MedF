@@ -221,7 +221,7 @@ def get_execution_control_worklist(
             )
             pkeys = [_clean_str(r.get('Пациент_Key')) for r in c1_rows if _clean_str(r.get('Пациент_Key'))]
             nkeys = [_clean_str(r.get('Номенклатура_Key')) for r in c1_rows if _clean_str(r.get('Номенклатура_Key'))]
-            pmap = client.fetch_names_by_keys('Catalog_Пациенты', pkeys) if pkeys else {}
+            pmap = client.fetch_names_by_keys('Catalog_Картотека', pkeys) if pkeys else {}
             nmap = client.fetch_names_by_keys('Catalog_Номенклатура', nkeys) if nkeys else {}
             for r in c1_rows[:40]:
                 if cito_only and not r.get('ЦИТО'):
