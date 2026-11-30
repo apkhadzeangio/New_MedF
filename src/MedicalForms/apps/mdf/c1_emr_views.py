@@ -22,8 +22,10 @@ from .c1_emr import (
     emr_search_icd10,
     emr_search_patients,
 )
+from .emr.beds_service import search_combined_patients
 from .emr.c1_writer import c1_write_config
 from .emr.views import list_local_docs_for_patient
+from .models.emr_hospital import EmrAdmissionMovement
 
 _GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 
@@ -71,20 +73,54 @@ def emr_inpatients(request) -> JsonResponse:
     if ptab not in ('active', 'transferred', 'discharged'):
         ptab = 'active'
     try:
-        return JsonResponse(emr_get_inpatients(client, department_key=dept, post_tab=ptab))
+        res = emr_get_inpatients(client, department_key=dept, post_tab=ptab)
     except C1ODataError as exc:
-        return _odata_error_response(request, exc, state)
+        if ptab != 'active':
+            return _odata_error_response(request, exc, state)
+        res = {'items': []}
+
+    if ptab in ('active', 'discharged'):
+        is_act = ptab == 'active'
+        lqs = EmrAdmissionMovement.objects.filter(is_active_stay=is_act)
+        if not is_act:
+            lqs = EmrAdmissionMovement.objects.filter(movement_type='discharge')
+        if dept:
+            lqs = lqs.filter(c1_department_key=dept)
+        c1_items = res.get('items') or []
+        local_pkeys = set()
+        local_rows = []
+        for m in lqs.order_by('-event_at')[:100]:
+            if m.c1_patient_key:
+                local_pkeys.add(m.c1_patient_key)
+            local_rows.append({
+                'patient_key': m.c1_patient_key,
+                'card_key': m.c1_card_key,
+                'patient_name': m.patient_name,
+                'person_id': m.person_id,
+                'card_number': m.card_number,
+                'age': None,
+                'attending_doctor': m.attending_doctor_name,
+                'ward_name': m.ward_name,
+                'period': m.event_at.strftime('%Y-%m-%dT%H:%M:%S'),
+                'department_name': m.department_name or 'HIS სტაციონარი',
+                'is_local_adt': True,
+            })
+        merged_items = local_rows + [r for r in c1_items if r.get('patient_key') not in local_pkeys]
+        res['items'] = merged_items
+        res['count'] = len(merged_items)
+    return JsonResponse(res)
 
 
 @never_cache
+@login_required
 @require_GET
 def emr_patients_search(request) -> JsonResponse:
-    client, state, err = _client_or_error(request)
-    if err:
-        return err
     q = (request.GET.get('q') or '').strip()[:120]
+    client, state, err = _client_or_error(request)
+    if err and client is None:
+        return JsonResponse({'items': search_combined_patients(None, q)})
     try:
-        return JsonResponse({'items': emr_search_patients(client, q)})
+        return JsonResponse({'items': search_combined_patients(client, q)})
     except C1ODataError as exc:
         return _odata_error_response(request, exc, state)
 

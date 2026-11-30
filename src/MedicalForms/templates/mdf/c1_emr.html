@@ -63,9 +63,13 @@
                 <span class="c1e-ro-pill">{% if c1_write_enabled %}1C · ჰიბრიდული სინქრონიზაცია{% else %}1C · ჰიბრიდული (ლოკალური ჩაწერა){% endif %}</span>
                 <div class="c1e-nav-tabs" role="tablist">
                     <button type="button" class="c1e-nav-tab active" data-sec="post">განყოფილების პოსტი</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="beds">საწოლფონდი / მიმღები</button>
                     <button type="button" class="c1e-nav-tab" id="c1e-pat-nav" data-sec="patient" hidden>პაციენტის ისტორია</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="operations">ოპერაციების ჟურნალი</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="outpatient">ამბულატორია</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="ehrhub">EHR / 1C სინქრონიზაცია</button>
                     <button type="button" class="c1e-nav-tab" data-sec="templates">შაბლონები (ШМД)</button>
-                    <button type="button" class="c1e-nav-tab" data-sec="icd10">ICD-10 ცნობარი</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="icd10">ICD-10</button>
                 </div>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -103,6 +107,7 @@
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <span class="c1e-muted" id="c1e-post-count"></span>
+                        <button type="button" class="c1e-btn sm" id="c1e-reg-pat-btn">+ ახალი პაციენტი / მიღება</button>
                         <button type="button" class="c1e-btn primary sm" id="c1e-open-docs-btn" disabled>დოკუმენტები</button>
                         <button type="button" class="c1e-btn sm" id="c1e-open-labs-btn" disabled>ანალიზები</button>
                         <button type="button" class="c1e-btn sm" id="c1e-open-066-btn" disabled>ფორმა 066/უ</button>
@@ -136,6 +141,18 @@
             <div class="c1e-card d-print-none" id="c1e-pat-head"></div>
             <div id="c1e-pat-body" class="c1e-pat-body"></div>
         </section>
+
+        <!-- SECTION: WARD & BED MAP / RECEPTION ADT -->
+        <section id="c1e-sec-beds" class="c1e-sec" hidden></section>
+
+        <!-- SECTION: SURGICAL & ENDOVASCULAR OPERATIONS JOURNAL -->
+        <section id="c1e-sec-operations" class="c1e-sec" hidden></section>
+
+        <!-- SECTION: OUTPATIENT / POLYCLINIC QUEUE -->
+        <section id="c1e-sec-outpatient" class="c1e-sec" hidden></section>
+
+        <!-- SECTION: MoH EHR (066/u) AUDIT & 1C SYNC HUB -->
+        <section id="c1e-sec-ehrhub" class="c1e-sec" hidden></section>
 
         <!-- SECTION 3: TEMPLATES (ШМД) -->
         <section id="c1e-sec-templates" class="c1e-sec" hidden>
@@ -209,4 +226,5 @@
 {% block extra_scripts %}
 <script src="{% static_v 'js/c1-emr.js' %}" defer></script>
 <script src="{% static_v 'js/c1-emr-editor.js' %}" defer></script>
+<script src="{% static_v 'js/c1-emr-his.js' %}" defer></script>
 {% endblock %}

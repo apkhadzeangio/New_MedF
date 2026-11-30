@@ -145,6 +145,7 @@
             if (state.sec === 'post') loadPost();
             else if (state.sec === 'patient' && state.pkey) openPatient(state.pkey, state.ckey, state.patSub);
             else if (state.sec === 'templates') loadTemplates();
+            else if (window.C1EmrHis) window.C1EmrHis.loadSection(state.sec);
         });
     }
 
@@ -153,11 +154,14 @@
         document.querySelectorAll('.c1e-nav-tab').forEach(function (b) {
             b.classList.toggle('active', b.getAttribute('data-sec') === sec);
         });
-        ['post', 'patient', 'templates', 'icd10'].forEach(function (s) {
+        ['post', 'beds', 'patient', 'operations', 'outpatient', 'ehrhub', 'templates', 'icd10'].forEach(function (s) {
             var el = $('c1e-sec-' + s);
             if (el) el.hidden = (s !== sec);
         });
         if (sec === 'templates' && !state.templates.length) loadTemplates();
+        if (window.C1EmrHis && ['beds', 'operations', 'outpatient', 'ehrhub'].indexOf(sec) >= 0) {
+            window.C1EmrHis.loadSection(sec);
+        }
     }
 
     document.querySelectorAll('.c1e-nav-tab').forEach(function (b) {
@@ -331,10 +335,12 @@
         state.dopData = null;
         $('c1e-pat-nav').hidden = false;
         switchSec('patient');
-        $('c1e-pat-head').innerHTML = '<div class="c1e-muted">იტვირთება პაციენტის ისტორია 1C-დან...</div>';
+        $('c1e-pat-head').innerHTML = '<div class="c1e-muted">იტვირთება პაციენტის ისტორია...</div>';
         $('c1e-pat-body').innerHTML = '';
-        var qs = '?patient_key=' + encodeURIComponent(pkey) + (state.ckey ? '&card_key=' + encodeURIComponent(state.ckey) : '');
-        apiGet('/api/1c/emr/patient/' + qs)
+        var patUrl = (pkey && pkey.indexOf('local-pat:') === 0)
+            ? ('/api/1c/emr/local-patient/' + encodeURIComponent(pkey.slice(10)) + '/')
+            : ('/api/1c/emr/patient/?patient_key=' + encodeURIComponent(pkey) + (state.ckey ? '&card_key=' + encodeURIComponent(state.ckey) : ''));
+        apiGet(patUrl)
             .then(function (d) {
                 state.patData = d;
                 state.ckey = d.active_card_key || '';
@@ -377,10 +383,12 @@
             '  </div>' +
             '  <div class="c1e-seg" id="c1e-pat-tabs">' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'docs' ? ' active' : '') + '" data-sub="docs">დოკუმენტები (' + (d.medical_documents || []).length + ')</button>' +
-            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'labs' ? ' active' : '') + '" data-sub="labs">ანალიზების დინამიკა</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'orders' ? ' active' : '') + '" data-sub="orders">შეკვეთები / TerraLab</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'mar' ? ' active' : '') + '" data-sub="mar">დანიშნულება (MAR)</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'labs' ? ' active' : '') + '" data-sub="labs">ანალიზები</button>' +
             '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'dopplers' ? ' active' : '') + '" data-sub="dopplers">დოპლერები</button>' +
-            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'form066' ? ' active' : '') + '" data-sub="form066">ფორმა 066/უ (' + (d.forms_066 || []).length + ')</button>' +
-            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'hosp' ? ' active' : '') + '" data-sub="hosp">ჰოსპიტალიზაცია (' + ((d.hospitalizations || []).length + (d.discharges || []).length) + ')</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'form066' ? ' active' : '') + '" data-sub="form066">066/უ (' + (d.forms_066 || []).length + ')</button>' +
+            '    <button type="button" class="c1e-seg-btn' + (state.patSub === 'hosp' ? ' active' : '') + '" data-sub="hosp">ADT / მოძრაობა</button>' +
             '  </div>' +
             '</div>' +
             '<div class="c1e-card-pills"><span class="c1e-muted">ისტორია / ბარათი:</span>' + (pills || '<span class="c1e-muted">—</span>') + '</div>' +
@@ -392,6 +400,7 @@
             '  <button type="button" class="c1e-btn primary xs" data-new-doc="epicrisis">+ ეპიკრიზი</button>' +
             '  <button type="button" class="c1e-btn xs" data-new-doc="form_066">+ ფორმა 066/უ</button>' +
             '  <button type="button" class="c1e-btn xs" data-new-doc="consultation">+ კონსულტაცია</button>' +
+            '  <button type="button" class="c1e-btn xs" id="c1e-pat-adt-btn">⇄ გადაყვანა / გაწერა (ADT)</button>' +
             '</div>' +
             '<div class="c1e-jump-bar">' +
             '  <span class="c1e-muted">გადატანა საიტის ფორმაში:</span>' +
@@ -422,6 +431,11 @@
                 if (window.C1EmrEditor) window.C1EmrEditor.openNew(b.getAttribute('data-new-doc'));
             });
         });
+        if ($('c1e-pat-adt-btn')) {
+            $('c1e-pat-adt-btn').addEventListener('click', function () {
+                if (window.C1EmrHis) window.C1EmrHis.openAdtModal();
+            });
+        }
     }
 
     function groupDocs(docs) {
@@ -467,6 +481,8 @@
             return;
         }
 
+        if (state.patSub === 'orders' && window.C1EmrHis) { window.C1EmrHis.renderOrdersTab(host); return; }
+        if (state.patSub === 'mar' && window.C1EmrHis) { window.C1EmrHis.renderMarTab(host); return; }
         if (state.patSub === 'labs') { renderLabsTab(host); return; }
         if (state.patSub === 'dopplers') { renderDopplersTab(host); return; }
         if (state.patSub === 'form066') { renderForm066Tab(host, d.forms_066 || []); return; }
@@ -901,11 +917,15 @@
     window.C1EmrBridge = {
         getState: function () { return state; },
         getCsrf: getCsrf,
+        openPatient: openPatient,
+        loadPost: loadPost,
         refreshAfterSave: function (localUuid) {
             var targetKey = localUuid ? ('local:' + localUuid) : '';
             if (!state.pkey) return Promise.resolve();
-            var qs = '?patient_key=' + encodeURIComponent(state.pkey) + (state.ckey ? '&card_key=' + encodeURIComponent(state.ckey) : '');
-            return apiGet('/api/1c/emr/patient/' + qs).then(function (d) {
+            var patUrl = (state.pkey.indexOf('local-pat:') === 0)
+                ? ('/api/1c/emr/local-patient/' + encodeURIComponent(state.pkey.slice(10)) + '/')
+                : ('/api/1c/emr/patient/?patient_key=' + encodeURIComponent(state.pkey) + (state.ckey ? '&card_key=' + encodeURIComponent(state.ckey) : ''));
+            return apiGet(patUrl).then(function (d) {
                 state.patData = d;
                 state.patSub = 'docs';
                 renderPatientHeader();
