@@ -245,14 +245,39 @@
     }
 
     /* ---------- 3. Ward & Bed Map + Patient Registration / ADT ---------- */
+    function synthesizeWardsFromPost(st) {
+        var map = {};
+        (st.postItems || []).forEach(function (r) {
+            var wn = (r.ward_name || '').trim() || 'პალატა (დაუზუსტებელი)';
+            if (!map[wn]) {
+                map[wn] = { ward_name: wn, department_name: r.department_name || '', occupied: 0, capacity: 4, free: 4, patients: [] };
+            }
+            map[wn].patients.push({
+                patient_key: r.patient_key, card_key: r.card_key || '',
+                patient_name: r.patient_name, card_number: r.card_number || '',
+                attending_doctor: r.attending_doctor || ''
+            });
+            map[wn].occupied = map[wn].patients.length;
+            map[wn].capacity = Math.max(4, map[wn].occupied);
+            map[wn].free = Math.max(0, map[wn].capacity - map[wn].occupied);
+        });
+        return Object.keys(map).sort(function (a, b) { return a.localeCompare(b, 'ka', { numeric: true }); }).map(function (k) { return map[k]; });
+    }
+
     function renderBedsSec() {
         var host = $('c1e-sec-beds');
         var st = window.C1EmrBridge ? window.C1EmrBridge.getState() : {};
         host.innerHTML = '<div class="c1e-card"><div class="c1e-empty">იტვირთება საწოლფონდის რუკა...</div></div>';
         var qs = st.deptKey ? ('?department_key=' + encodeURIComponent(st.deptKey)) : '';
         api('/api/1c/emr/beds/' + qs, { method: 'GET' }).then(function (d) {
-            var s = d.summary || {};
-            var wardsHtml = (d.wards || []).map(function (w) {
+            var wards = (d.wards && d.wards.length) ? d.wards : synthesizeWardsFromPost(st);
+            var totalWards = wards.length;
+            var totalBeds = wards.reduce(function (a, w) { return a + (w.capacity || 0); }, 0);
+            var occBeds = wards.reduce(function (a, w) { return a + (w.occupied || 0); }, 0);
+            var freeBeds = Math.max(0, totalBeds - occBeds);
+            var occPct = totalBeds ? Math.round((occBeds * 100) / totalBeds) : 0;
+
+            var wardsHtml = wards.map(function (w) {
                 var occs = (w.patients || []).map(function (p) {
                     return '<div class="c1e-occ-item js-bed-pat" data-pk="' + esc(p.patient_key) + '" data-ck="' + esc(p.card_key) + '">' +
                         '<strong>' + esc(p.patient_name) + '</strong> ' + (p.card_number ? '<span class="c1e-muted">№' + esc(p.card_number) + '</span>' : '') +
@@ -270,21 +295,26 @@
             }).join('');
 
             host.innerHTML =
-                '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
-                '  <h2 class="c1e-title m-0">🏥 საწოლფონდის ვიზუალური რუკა და მიმღები (ADT)</h2>' +
-                '  <div class="d-flex gap-2">' +
-                '    <button type="button" class="c1e-btn primary sm" id="his-beds-reg">+ ახალი პაციენტის რეგისტრაცია / ჰოსპიტალიზაცია</button>' +
+                '<h2 class="c1e-form-title">რეგისტრატურა — საწოლფონდი და მიმღები განყოფილება (ADT)</h2>' +
+                '<div class="c1e-form-frame">' +
+                '  <div class="c1e-cmdbar mb-2">' +
+                '    <div class="c1e-cmd-group">' +
+                '      <button type="button" class="c1e-cmd-btn" id="his-beds-refresh">🔄 განახლება</button>' +
+                '      <span class="c1e-cmd-sep"></span>' +
+                '      <button type="button" class="c1e-cmd-btn is-default is-green-add" id="his-beds-reg"><span class="c1e-plus-ico">+</span> ახალი პაციენტის რეგისტრაცია / ჰოსპიტალიზაცია</button>' +
+                '    </div>' +
                 '  </div>' +
-                '</div>' +
-                '<div class="c1e-kpi-row">' +
-                '  <div class="c1e-kpi-box"><div class="c1e-muted">სულ პალატა</div><div class="c1e-kpi-val">' + (s.total_wards || 0) + '</div></div>' +
-                '  <div class="c1e-kpi-box"><div class="c1e-muted">სულ საწოლი</div><div class="c1e-kpi-val">' + (s.total_beds || 0) + '</div></div>' +
-                '  <div class="c1e-kpi-box"><div class="c1e-muted">დაკავებული</div><div class="c1e-kpi-val">' + (s.occupied_beds || 0) + '</div></div>' +
-                '  <div class="c1e-kpi-box"><div class="c1e-muted">თავისუფალი / დატვირთვა</div><div class="c1e-kpi-val">' + (s.free_beds || 0) + ' (' + (s.occupancy_pct || 0) + '%)</div></div>' +
-                '</div>' +
-                '<div class="c1e-ward-grid">' + (wardsHtml || '<div class="c1e-card">პალატების მონაცემები ცარიელია.</div>') + '</div>' +
-                (movHtml ? '<div class="c1e-card"><h3 class="c1e-title mb-2">ბოლო სტაციონარული მოძრაობები (ADT ჟურნალი)</h3><table class="c1e-table"><thead><tr><th>დრო</th><th>მოძრაობა</th><th>პაციენტი</th><th>განყოფილება / პალატა</th><th>ექიმი</th></tr></thead><tbody>' + movHtml + '</tbody></table></div>' : '');
+                '  <div class="c1e-kpi-row">' +
+                '    <div class="c1e-kpi-box"><div class="c1e-muted">სულ პალატა</div><div class="c1e-kpi-val">' + totalWards + '</div></div>' +
+                '    <div class="c1e-kpi-box"><div class="c1e-muted">სულ საწოლი</div><div class="c1e-kpi-val">' + totalBeds + '</div></div>' +
+                '    <div class="c1e-kpi-box"><div class="c1e-muted">დაკავებული</div><div class="c1e-kpi-val">' + occBeds + '</div></div>' +
+                '    <div class="c1e-kpi-box"><div class="c1e-muted">თავისუფალი / დატვირთვა</div><div class="c1e-kpi-val">' + freeBeds + ' (' + occPct + '%)</div></div>' +
+                '  </div>' +
+                '  <div class="c1e-ward-grid">' + (wardsHtml || '<div class="c1e-card">პალატების მონაცემები ცარიელია.</div>') + '</div>' +
+                (movHtml ? '<div class="c1e-card"><h3 class="c1e-title mb-2">ბოლო სტაციონარული მოძრაობები (ADT ჟურნალი)</h3><table class="c1e-table"><thead><tr><th>დრო</th><th>მოძრაობა</th><th>პაციენტი</th><th>განყოფილება / პალატა</th><th>ექიმი</th></tr></thead><tbody>' + movHtml + '</tbody></table></div>' : '') +
+                '</div>';
 
+            $('his-beds-refresh').addEventListener('click', renderBedsSec);
             $('his-beds-reg').addEventListener('click', openRegistrationModal);
             host.querySelectorAll('.js-bed-pat').forEach(function (el) {
                 el.addEventListener('click', function () {
@@ -464,9 +494,110 @@
         });
     }
 
+    var autoRefreshTimer = null;
+    function applyAutoRefreshTimer() {
+        if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+        var secVal = Number(localStorage.getItem('c1e_autorefresh_sec') || '0');
+        if (secVal >= 15) {
+            autoRefreshTimer = setInterval(function () {
+                var st = window.C1EmrBridge ? window.C1EmrBridge.getState() : null;
+                if (st && st.auth && st.sec === 'post' && document.visibilityState !== 'hidden') {
+                    window.C1EmrBridge.loadPost();
+                }
+            }, secVal * 1000);
+        }
+    }
+    applyAutoRefreshTimer();
+
+    function openPersonalSettingsModal() {
+        var curPrev = localStorage.getItem('c1e_preview') !== '0';
+        var curFs = localStorage.getItem('c1e_fs') === '1';
+        var curRef = localStorage.getItem('c1e_autorefresh_sec') || '0';
+        $('c1e-modal-title').textContent = 'პარამეტრები';
+        $('c1e-modal-sub').textContent = '1C:საწარმო — მომხმარებლის პერსონალური სამუშაო პარამეტრები';
+        $('c1e-modal-body').innerHTML =
+            '<div class="c1e-card">' +
+            '  <div class="fw-bold mb-2" style="color:#8C6D1F">გარე ხედი და სამუშაო მაგიდა:</div>' +
+            '  <label class="c1e-chk mb-2 d-flex"><input type="radio" name="p_viewmode" checked> <span>ფორმები ჩანართებში (ქვედა ღია ფანჯრების ზოლი — MDI)</span></label>' +
+            '  <label class="c1e-chk mb-2 d-flex"><input type="checkbox" id="pset-preview"' + (curPrev ? ' checked' : '') + '> <span>დოკუმენტის წინასწარი ხედის (Preview) ჩვენება ისტორიის მარჯვენა პანელში</span></label>' +
+            '  <label class="c1e-chk mb-3 d-flex"><input type="checkbox" id="pset-fs"' + (curFs ? ' checked' : '') + '> <span>სამუშაო პროგრამის სრულ ეკრანზე გაშლა ნაგულისხმევად</span></label>' +
+            '  <div class="c1e-ed-field" style="max-width:340px">' +
+            '    <label>სტაციონარული პოსტის ავტომატური განახლება:</label>' +
+            '    <select id="pset-ref">' +
+            '      <option value="0"' + (curRef === '0' ? ' selected' : '') + '>არ არის ნებადართული (მხოლოდ ხელით / F5)</option>' +
+            '      <option value="30"' + (curRef === '30' ? ' selected' : '') + '>ყოველ 30 წამში</option>' +
+            '      <option value="60"' + (curRef === '60' ? ' selected' : '') + '>ყოველ 60 წამში (1 წთ)</option>' +
+            '      <option value="180"' + (curRef === '180' ? ' selected' : '') + '>ყოველ 3 წუთში</option>' +
+            '    </select>' +
+            '  </div>' +
+            '</div>' +
+            '<div class="d-flex justify-content-end gap-2 mt-2">' +
+            '  <button type="button" class="c1e-btn primary" id="pset-ok" style="min-width:90px">OK</button>' +
+            '  <button type="button" class="c1e-btn" id="pset-cancel">გაუქმება</button>' +
+            '</div>';
+        $('c1e-doc-modal').hidden = false;
+        $('pset-cancel').addEventListener('click', function () { $('c1e-doc-modal').hidden = true; });
+        $('pset-ok').addEventListener('click', function () {
+            var pv = $('pset-preview').checked;
+            var fs = $('pset-fs').checked;
+            var rf = $('pset-ref').value;
+            try {
+                localStorage.setItem('c1e_preview', pv ? '1' : '0');
+                localStorage.setItem('c1e_fs', fs ? '1' : '0');
+                localStorage.setItem('c1e_autorefresh_sec', rf);
+            } catch (e) {}
+            var st = window.C1EmrBridge ? window.C1EmrBridge.getState() : null;
+            if (st) st.showPreview = pv;
+            document.body.classList.toggle('c1e-fullscreen', fs);
+            applyAutoRefreshTimer();
+            $('c1e-doc-modal').hidden = true;
+        });
+    }
+
+    function openDoctorWorkloadModal() {
+        var st = window.C1EmrBridge ? window.C1EmrBridge.getState() : {};
+        var counts = {};
+        (st.postItems || []).forEach(function (r) {
+            var doc = (r.attending_doctor || '').trim() || 'ექიმი არ არის მითითებული';
+            counts[doc] = (counts[doc] || 0) + 1;
+        });
+        var sorted = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+        var trs = sorted.map(function (doc) {
+            return '<tr><td><strong>' + esc(doc) + '</strong></td><td class="text-end"><strong>' + counts[doc] + '</strong> პაციენტი</td></tr>';
+        }).join('');
+        $('c1e-modal-title').textContent = 'თანამშრომლების დასაქმების ნახვა';
+        $('c1e-modal-sub').textContent = 'მიმდინარე განყოფილების პოსტზე განაწილებული პაციენტები მკურნალი ექიმების მიხედვით';
+        $('c1e-modal-body').innerHTML =
+            '<table class="c1e-table"><thead><tr><th>მკურნალი ექიმი</th><th class="text-end">პაციენტების რაოდენობა</th></tr></thead><tbody>' +
+            (trs || '<tr><td colspan="2" class="c1e-empty">პოსტის სია ცარიელია.</td></tr>') + '</tbody></table>';
+        $('c1e-doc-modal').hidden = false;
+    }
+
+    function openWorkplacePickerModal() {
+        var deptSel = $('c1e-dept-sel');
+        var optsHtml = deptSel ? deptSel.innerHTML : '<option value="">ყველა განყოფილება</option>';
+        var cur = localStorage.getItem('c1e_dept') || '';
+        $('c1e-modal-title').textContent = 'მიმდინარე სეანსის სამუშაო ადგილის არჩევა';
+        $('c1e-modal-sub').textContent = 'არჩეული განყოფილება ავტომატურად ჩაირთვება პოსტსა და საწოლფონდში';
+        $('c1e-modal-body').innerHTML =
+            '<div class="c1e-ed-field"><label>განყოფილება / სამუშაო პოსტი:</label><select id="wp-dept-sel">' + optsHtml + '</select></div>' +
+            '<div class="text-end mt-2"><button type="button" class="c1e-btn primary" id="wp-save">OK — არჩევა</button></div>';
+        $('c1e-doc-modal').hidden = false;
+        $('wp-dept-sel').value = cur;
+        $('wp-save').addEventListener('click', function () {
+            var val = $('wp-dept-sel').value;
+            try { localStorage.setItem('c1e_dept', val); } catch (e) {}
+            if (deptSel) { deptSel.value = val; }
+            var st = window.C1EmrBridge ? window.C1EmrBridge.getState() : null;
+            if (st) st.deptKey = val;
+            $('c1e-doc-modal').hidden = true;
+            if (window.C1EmrBridge) window.C1EmrBridge.loadPost();
+        });
+    }
+
     function renderEhrHubSec() {
         var host = $('c1e-sec-ehrhub');
-        host.innerHTML = '<div class="c1e-card"><div class="c1e-empty">იტვირთება EHR აუდიტი და 1C სინქრონიზაციის რიგი...</div></div>';
+        host.innerHTML = '<div class="c1e-card"><div class="c1e-empty">იტვირთება ორგანაიზერი და 1C სინქრონიზაციის პანელი...</div></div>';
         api('/api/1c/emr/ehr-hub/', { method: 'GET' }).then(function (d) {
             var c = d.counts || {};
             var w = d.write_config || {};
@@ -474,7 +605,7 @@
                 var st = a.ready_for_moh
                     ? '<span class="c1e-badge ok">მზადაა EHR-ისთვის</span>'
                     : '<span class="c1e-badge warn">' + esc((a.issues || []).join('; ') || a.status_label) + '</span>';
-                return '<tr><td><strong>' + esc(a.doc_type_label) + '</strong></td><td>' + esc(a.patient_name) + ' (' + esc(a.person_id || '—') + ')</td><td>' + st + '</td><td class="text-end"><a class="c1e-btn xs" href="' + esc(a.print_url) + '" target="_blank">A4 ნახვა</a></td></tr>';
+                return '<tr><td><strong>' + esc(a.doc_type_label) + '</strong></td><td>' + esc(a.patient_name) + ' (' + esc(a.person_id || '—') + ')</td><td>' + st + '</td><td class="text-end"><a class="c1e-btn xs" href="' + esc(a.print_url) + '" target="_blank">Печать ШМД</a></td></tr>';
             }).join('');
 
             var qRows = (d.queue_items || []).map(function (q) {
@@ -482,8 +613,19 @@
             }).join('');
 
             host.innerHTML =
+                '<div class="c1e-org-boxes">' +
+                '  <div class="c1e-org-box"><div class="c1e-org-box-head">Сервис (სერვისი)</div><div class="c1e-org-box-body">' +
+                '    <button type="button" class="c1e-btn sm" id="org-workplace-btn">მიმდინარე სეანსის სამუშაო ადგილის არჩევა</button>' +
+                '  </div></div>' +
+                '  <div class="c1e-org-box"><div class="c1e-org-box-head">მოქმედებები</div><div class="c1e-org-box-body">' +
+                '    <button type="button" class="c1e-btn sm" id="org-workload-btn">თანამშრომლების დასაქმების ნახვა</button>' +
+                '  </div></div>' +
+                '  <div class="c1e-org-box"><div class="c1e-org-box-head">პარამეტრები</div><div class="c1e-org-box-body">' +
+                '    <button type="button" class="c1e-btn primary sm" id="org-settings-btn">პერსონალური პარამეტრები...</button>' +
+                '  </div></div>' +
+                '</div>' +
                 '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
-                '  <h2 class="c1e-title m-0">☁️ ჯანდაცვის EHR (066/უ · IV-100/ა) აუდიტი და 1C სინქრონიზაციის ჰაბი</h2>' +
+                '  <h2 class="c1e-form-title m-0">განყოფილება „ორგანაიზერი“ — MoH EHR (066/უ · IV-100/ა) და 1C სინქრონიზაცია</h2>' +
                 '  <button type="button" class="c1e-btn primary sm" id="his-batch-sync">↻ რიგის სინქრონიზაცია (' + (c.total_pending || 0) + ')</button>' +
                 '</div>' +
                 '<div class="c1e-ro-banner mb-2">' +
@@ -503,6 +645,9 @@
                 '<table class="c1e-table"><thead><tr><th>ტიპი</th><th>დასახელება</th><th>თარიღი</th><th>სტატუსი</th></tr></thead><tbody>' +
                 (qRows || '<tr><td colspan="4" class="c1e-empty">რიგი ცარიელია.</td></tr>') + '</tbody></table></div>';
 
+            $('org-workplace-btn').addEventListener('click', openWorkplacePickerModal);
+            $('org-workload-btn').addEventListener('click', openDoctorWorkloadModal);
+            $('org-settings-btn').addEventListener('click', openPersonalSettingsModal);
             $('his-batch-sync').addEventListener('click', function () {
                 api('/api/1c/emr/ehr-hub/sync-batch/', { method: 'POST', body: '{}' }).then(renderEhrHubSec);
             });
