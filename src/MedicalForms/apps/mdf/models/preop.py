@@ -94,6 +94,7 @@ class PreopPatient(models.Model):
 
     questionnaire = models.JSONField('კითხვარები', default=dict, blank=True)
     studies = models.JSONField('ანალიზები და კვლევები', default=dict, blank=True)
+    c1_patient_key = models.CharField('1C პაციენტის გასაღები', max_length=36, blank=True, default='')
 
     cardiologist = models.CharField('კარდიოლოგი', max_length=100, blank=True, default='ლიკა ინჯია')
     cardio_decision = models.CharField(
@@ -283,3 +284,26 @@ class PreopRuleSignoff(models.Model):
 
     def __str__(self):
         return f'{self.item_kind}:{self.item_id} ({self.verdict})'
+
+
+class PreopLabImport(models.Model):
+    """Audit record for nurse-confirmed 1C lab imports on a preoperative patient."""
+
+    patient = models.ForeignKey(PreopPatient, on_delete=models.CASCADE, related_name='c1_lab_imports')
+    c1_patient_key = models.CharField('1C პაციენტის გასაღები', max_length=36, blank=True, default='')
+    fields_imported = models.JSONField('შევსებული ველები', default=dict, blank=True)
+    labs_date = models.DateField('ანალიზების თარიღი', null=True, blank=True)
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+',
+    )
+    imported_at = models.DateTimeField('იმპორტის დრო', default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = 'preop_lab_imports'
+        ordering = ('-imported_at', '-id')
+        verbose_name = '1C ანალიზების იმპორტი'
+        verbose_name_plural = '1C ანალიზების იმპორტები'
+
+    def __str__(self):
+        return f'1C labs -> preop#{self.patient_id} ({self.imported_at:%Y-%m-%d %H:%M})'

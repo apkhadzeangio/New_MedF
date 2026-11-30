@@ -2,6 +2,7 @@
 from django.urls import path
 
 from . import blood, board, c1_bridge, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from .preop.views import c1_labs as preop_c1_labs
 
 AUTH_URLS = [
     path('', views.LoginView.as_view(), name='login'),
@@ -132,6 +133,9 @@ PREOP_URLS = [
     path('preop/fill/<str:token>/', preop.PreopSelfFillView.as_view(), name='preop-self-fill'),
     path('preop/<int:pk>/move/', preop.PreopMoveView.as_view(), name='preop-move'),
     path('preop/<int:pk>/files/', preop.PreopFileUploadView.as_view(), name='preop-files'),
+    path('preop/<int:pk>/c1-labs/', preop_c1_labs.preop_c1_labs_preview, name='preop-c1-labs'),
+    path('preop/<int:pk>/c1-labs/attach/', preop_c1_labs.preop_c1_labs_attach, name='preop-c1-labs-attach'),
+    path('preop/<int:pk>/c1-labs/apply/', preop_c1_labs.preop_c1_labs_apply, name='preop-c1-labs-apply'),
     path('preop/file/<int:pk>/', preop.PreopFileView.as_view(), name='preop-file'),
     path('preop/file/<int:pk>/thumb/', preop.PreopFileView.as_view(), {'size': 'thumb'}, name='preop-file-thumb'),
     path('preop/file/<int:pk>/delete/', preop.PreopFileDeleteView.as_view(), name='preop-file-delete'),
