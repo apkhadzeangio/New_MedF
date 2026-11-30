@@ -9,6 +9,7 @@
 
     var LOCAL_BASE = 'http://127.0.0.1:8787';
     var TOKEN_KEY = 'c1_bridge_token';
+    var VIEW_KEY = 'c1_bridge_vk';
     var USER_KEY = 'c1_bridge_user';
 
     function getCsrfToken() {
@@ -25,6 +26,15 @@
         try {
             if (tok) window.localStorage.setItem(TOKEN_KEY, tok);
             else window.localStorage.removeItem(TOKEN_KEY);
+        } catch (e) {}
+    }
+    function getViewKey() {
+        try { return window.localStorage.getItem(VIEW_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setViewKey(vk) {
+        try {
+            if (vk) window.localStorage.setItem(VIEW_KEY, vk);
+            else window.localStorage.removeItem(VIEW_KEY);
         } catch (e) {}
     }
     function getSavedUser() {
@@ -354,7 +364,7 @@
             kind: 'server',
             loginNote: '1C-ის ანგარიში დაშიფრული სახით გამოიყენება მხოლოდ მიმდინარე სესიაში წასაკითხად.',
             ping: function () {
-                return timedFetch('/api/1c/ping/', { method: 'GET', credentials: 'same-origin' }, 8000);
+                return timedFetch('/api/1c/ping/?probe=1', { method: 'GET', credentials: 'same-origin' }, 6000);
             },
             login: function (username, password) {
                 return timedFetch('/api/1c/login/', {
@@ -424,9 +434,9 @@
         }
         return {
             kind: 'local',
-            loginNote: 'პაროლი იგზავნება მხოლოდ თქვენი კომპიუტერის ლოკალურ 1C კლიენტში (127.0.0.1) — ramaz.ge-ზე არ ინახება.',
+            loginNote: 'კავშირი კლინიკის ლოკალურ LAN ხიდთან (127.0.0.1:8787 → 10.10.1.180). პაროლი ramaz.ge-ზე არ ინახება.',
             ping: function () {
-                return localReq('/api/bridge/ping', { timeoutMs: 15000 });
+                return localReq('/api/bridge/ping', { timeoutMs: 3000 });
             },
             login: function (username, password) {
                 return localReq('/api/login', {
@@ -436,13 +446,17 @@
                     body: JSON.stringify({ username: username, password: password }),
                     timeoutMs: 15000
                 }).then(function (res) {
-                    if (res.ok && res.data && res.data.token) setToken(res.data.token);
+                    if (res.ok && res.data && res.data.token) {
+                        setToken(res.data.token);
+                        if (res.data.view_key) setViewKey(res.data.view_key);
+                    }
                     return res;
                 });
             },
             logout: function () {
                 var p = localReq('/api/logout', { method: 'POST', timeoutMs: 4000 });
                 setToken('');
+                setViewKey('');
                 return p;
             },
             search: function (q) {
@@ -452,6 +466,29 @@
                 var url = '/api/bridge/patient?patient_key=' + encodeURIComponent(patientKey || '');
                 if (cardKey) url += '&card_key=' + encodeURIComponent(cardKey);
                 return localReq(url, { timeoutMs: 20000 });
+            },
+            labs: function (params) {
+                var q = [];
+                if (params.patient_key) q.push('patient_key=' + encodeURIComponent(params.patient_key));
+                if (params.card_key) q.push('card_key=' + encodeURIComponent(params.card_key));
+                if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
+                if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                if (params.person_id) q.push('person_id=' + encodeURIComponent(params.person_id));
+                return localReq('/api/bridge/labs?' + q.join('&'), { timeoutMs: 30000 });
+            },
+            dopplers: function (params) {
+                var q = [];
+                if (params.patient_key) q.push('patient_key=' + encodeURIComponent(params.patient_key));
+                if (params.card_number) q.push('card_number=' + encodeURIComponent(params.card_number));
+                if (params.patient_name) q.push('patient_name=' + encodeURIComponent(params.patient_name));
+                if (params.person_id) q.push('person_id=' + encodeURIComponent(params.person_id));
+                return localReq('/api/bridge/dopplers?' + q.join('&'), { timeoutMs: 110000 });
+            },
+            fileUrl: function (versionKey) {
+                return LOCAL_BASE + '/api/bridge/file?version_key=' + encodeURIComponent(versionKey || '') + '&vk=' + encodeURIComponent(getViewKey());
+            },
+            docUrl: function (docKey, title) {
+                return LOCAL_BASE + '/api/bridge/doc?doc_key=' + encodeURIComponent(docKey || '') + (title ? '&title=' + encodeURIComponent(title) : '') + '&vk=' + encodeURIComponent(getViewKey());
             }
         };
     }
@@ -1385,28 +1422,71 @@
     /* ------------------------------------------------------------------ */
     /* Boot: try direct ramaz.ge /api/1c/ first, else local 127.0.0.1     */
     /* ------------------------------------------------------------------ */
+    function mountOfflineNotice(target, retryFn) {
+        var bar = el('div', 'c1b-bar d-print-none');
+        var row = el('div', 'c1b-row');
+        var badge = el('span', 'c1b-badge');
+        badge.appendChild(el('span', 'c1b-dot'));
+        badge.appendChild(el('span', '', '1C ბაზა'));
+        row.appendChild(badge);
+        row.appendChild(el('span', 'c1b-status err', '1C-თან პირდაპირი კავშირი ამჟამად გათიშულია — ჩართეთ კლინიკის LAN ხიდი (start_c1_lan_bridge.bat) ან გახსენით HIS პორტალი.'));
+        var actions = el('div', 'c1b-actions');
+        var retryBtn = el('button', 'c1b-btn subtle', '↻ ხელახლა ცდა');
+        retryBtn.type = 'button';
+        retryBtn.addEventListener('click', function () {
+            if (bar.parentNode) bar.parentNode.removeChild(bar);
+            retryFn();
+        });
+        var portalLink = el('a', 'c1b-btn primary', 'HIS პორტალი (/1c/)');
+        portalLink.href = '/1c/';
+        actions.appendChild(retryBtn);
+        actions.appendChild(portalLink);
+        row.appendChild(actions);
+        bar.appendChild(row);
+        target.mount(bar);
+    }
+
     function init() {
         var target = detectForm();
         if (!target) return;
 
-        var serverApi = createServerApi();
-        serverApi.ping()
-            .then(function (res) {
-                if (res && res.ok && res.data && res.data.enabled) {
-                    mountBridge(target, serverApi, res.data);
-                    return;
-                }
-                var localApi = createLocalApi();
-                return localApi.ping().then(function (lres) {
-                    if (lres && lres.ok && lres.data && lres.data.ok) {
-                        if (!lres.data.authenticated && getToken()) setToken('');
-                        mountBridge(target, localApi, lres.data);
+        function bootProbe() {
+            var serverApi = createServerApi();
+            serverApi.ping()
+                .then(function (res) {
+                    var sdata = (res && res.ok && res.data) ? res.data : null;
+                    if (sdata && sdata.enabled && sdata.reachable !== false) {
+                        mountBridge(target, serverApi, sdata);
+                        return;
                     }
+                    var localApi = createLocalApi();
+                    return localApi.ping().then(function (lres) {
+                        if (lres && lres.ok && lres.data && lres.data.ok) {
+                            if (!lres.data.authenticated && getToken()) { setToken(''); setViewKey(''); }
+                            if (lres.data.view_key) setViewKey(lres.data.view_key);
+                            mountBridge(target, localApi, lres.data);
+                            return;
+                        }
+                        if (sdata && (sdata.enabled || sdata.portal_enabled)) {
+                            mountOfflineNotice(target, bootProbe);
+                        }
+                    }, function () {
+                        if (sdata && (sdata.enabled || sdata.portal_enabled)) {
+                            mountOfflineNotice(target, bootProbe);
+                        }
+                    });
+                })
+                .catch(function () {
+                    var localApi = createLocalApi();
+                    localApi.ping().then(function (lres) {
+                        if (lres && lres.ok && lres.data && lres.data.ok) {
+                            if (!lres.data.authenticated && getToken()) { setToken(''); setViewKey(''); }
+                            mountBridge(target, localApi, lres.data);
+                        }
+                    }).catch(function () {});
                 });
-            })
-            .catch(function () {
-                // Neither server-side 1C nor local 1C client is active — stay invisible.
-            });
+        }
+        bootProbe();
     }
 
     if (document.readyState === 'loading') {

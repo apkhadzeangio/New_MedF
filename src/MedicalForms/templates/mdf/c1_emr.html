@@ -12,6 +12,7 @@
      data-configured="{% if c1_configured %}1{% else %}0{% endif %}"
      data-authenticated="{% if c1_authenticated %}1{% else %}0{% endif %}"
      data-username="{{ c1_username }}"
+     data-doctor="{{ doctor_username }}"
      data-mode="{{ c1_mode }}"
      data-url-niv="{% url 'niv-cover' %}"
      data-url-preop="{% url 'preop-nurse-register' %}"
@@ -19,15 +20,6 @@
      data-url-case="{% url 'case-new' %}"
      data-url-blood="{% url 'blood-order' %}"
      data-url-consent="{% url 'consent-new' %}">
-
-    {% if not c1_configured %}
-    <div class="c1e-center-box">
-        <div class="c1e-login-card">
-            <h2>1C სერვერი არ არის კონფიგურირებული</h2>
-            <p class="text-muted mb-0">სერვერის პარამეტრებში (<code>C1_ODATA_URL</code>) მიუთითეთ კლინიკის 1C OData მისამართი.</p>
-        </div>
-    </div>
-    {% else %}
 
     <!-- Inline 1C Sign-In Card (shown only when doctor has not signed into 1C yet) -->
     <div class="c1e-center-box" id="c1e-login-view" {% if c1_authenticated %}hidden{% endif %}>
@@ -43,6 +35,7 @@
                 <strong>ეტაპი II — სტაციონარის პოსტი და კლინიკური დოკუმენტების შექმნა</strong>
                 <div>დღიურები, ოპერაციის ოქმები, ფორმა IV-100/ა და ეპიკრიზები ინახება საიტის ბაზაში{% if not c1_write_enabled %} (პროდუქციულ 1C-ში ჩაწერა გამორთულია დაცულობისთვის){% endif %}.</div>
             </div>
+            <div id="c1e-conn-status" class="c1e-ro-banner" hidden></div>
             <form id="c1e-login-form" class="d-flex flex-column gap-2">
                 <label class="c1e-fld">1C მომხმარებელი
                     <input type="text" id="c1e-user-inp" placeholder="მაგ. l.sharazia" autocomplete="username" required>
@@ -52,6 +45,7 @@
                 </label>
                 <div id="c1e-login-err" class="c1e-err" hidden></div>
                 <button type="submit" class="c1e-btn primary full" id="c1e-login-btn">შესვლა 1C-ში</button>
+                <button type="button" class="c1e-btn full" id="c1e-local-mode-btn">🏥 გაგრძელება ლოკალურ HIS რეჟიმში (1C კავშირის გარეშე)</button>
             </form>
         </div>
     </div>
@@ -60,7 +54,7 @@
     <div class="c1e-app" id="c1e-app-view" {% if not c1_authenticated %}hidden{% endif %}>
         <div class="c1e-subbar d-print-none">
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="c1e-ro-pill">{% if c1_write_enabled %}1C · ჰიბრიდული სინქრონიზაცია{% else %}1C · ჰიბრიდული (ლოკალური ჩაწერა){% endif %}</span>
+                <span class="c1e-ro-pill" id="c1e-conn-pill">{% if c1_write_enabled %}1C · ჰიბრიდული სინქრონიზაცია{% else %}1C · ჰიბრიდული (ლოკალური ჩაწერა){% endif %}</span>
                 <div class="c1e-nav-tabs" role="tablist">
                     <button type="button" class="c1e-nav-tab active" data-sec="post">განყოფილების პოსტი</button>
                     <button type="button" class="c1e-nav-tab" data-sec="beds">საწოლფონდი / მიმღები</button>
@@ -76,6 +70,7 @@
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="c1e-user-pill" id="c1e-user-pill">{{ c1_username }}</span>
+                <button type="button" class="c1e-btn sm" id="c1e-reconnect-btn" hidden>🔌 1C დაკავშირება</button>
                 <button type="button" class="c1e-btn sm" id="c1e-refresh-btn">↻ განახლება</button>
                 {% if c1_mode != 'service' %}
                 <button type="button" class="c1e-btn sm" id="c1e-logout-btn">1C გასვლა</button>
@@ -233,7 +228,6 @@
             <div id="c1e-ed-foot" class="c1e-modal-foot d-print-none"></div>
         </div>
     </div>
-    {% endif %}
 </div>
 {% endblock %}
 

@@ -22,6 +22,19 @@
 
     var cachedPreview = null;
     var activePatientKey = '';
+    var bridgeLatest = null;
+    var lastBridgeCtx = null;
+    var LOCAL_BASE = 'http://127.0.0.1:8787';
+    var TOKEN_KEY = 'c1_bridge_token';
+    var VIEW_KEY = 'c1_bridge_vk';
+
+    function getLanToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+    function setLanToken(t, vk) {
+        try {
+            if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY);
+            if (vk) localStorage.setItem(VIEW_KEY, vk);
+        } catch (e) {}
+    }
 
     function esc(s) {
         return String(s == null ? '' : s)
@@ -83,9 +96,55 @@
         if (modal) modal.hidden = true;
     }
 
+    function parseQueryMap(qs) {
+        var out = {};
+        String(qs || '').replace(/^\?/, '').split('&').forEach(function (kv) {
+            if (!kv) return;
+            var p = kv.split('=');
+            out[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || '');
+        });
+        return out;
+    }
+
+    function tryLocalBridgePreview(ctx, extraQuery, silent) {
+        if (!ctx) return Promise.resolve(null);
+        lastBridgeCtx = ctx;
+        var qm = parseQueryMap(extraQuery);
+        var hdrs = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+        var tok = getLanToken();
+        if (tok) hdrs['X-Session-Token'] = tok;
+        return fetch(LOCAL_BASE + '/api/bridge/preop-labs', {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            headers: hdrs,
+            body: JSON.stringify({
+                person_id: ctx.person_id || '',
+                saved_c1_key: ctx.saved_c1_key || '',
+                patient_name: ctx.patient_name || '',
+                required_fields: ctx.required_fields || [],
+                current_studies: ctx.current_studies || {},
+                already_imported: Boolean(ctx.already_imported),
+                q: qm.q || '',
+                force_pick: qm.pick === '1'
+            })
+        }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (d) {
+                if (r.status === 401) {
+                    if (tok) setLanToken('', '');
+                    return silent ? null : { ok: false, unauthenticated: true, use_lan_login: true, message: 'შედით კლინიკის 1C LAN ხიდში (10.10.1.180)' };
+                }
+                if (!r.ok || !d || !d.ok) return null;
+                bridgeLatest = d.latest || null;
+                return d;
+            });
+        }).catch(function () { return null; });
+    }
+
     function fetchPreview(extraQuery) {
         if (!previewUrl || !bodyEl) return;
         footEl.hidden = true;
+        bridgeLatest = null;
         bodyEl.innerHTML = '<div class="c1-preop-msg">მიმდინარეობს 1C-დან ანალიზების წამოღება...</div>';
         fetch(previewUrl + (extraQuery || ''), {
             method: 'GET',
@@ -94,6 +153,13 @@
         })
             .then(function (r) { return r.json().catch(function () { return {}; }); })
             .then(function (data) {
+                if (data && (data.disabled || data.unavailable) && data.bridge_context) {
+                    return tryLocalBridgePreview(data.bridge_context, extraQuery, false).then(function (ld) {
+                        var finalData = ld || data;
+                        if (!extraQuery && finalData && finalData.ok) cachedPreview = finalData;
+                        renderPreviewData(finalData);
+                    });
+                }
                 if (!extraQuery) cachedPreview = data;
                 renderPreviewData(data);
             })
@@ -102,7 +168,7 @@
             });
     }
 
-    function renderLoginPrompt(msg) {
+    function renderLoginPrompt(msg, useLanLogin) {
         footEl.hidden = true;
         bodyEl.innerHTML =
             '<div class="c1-preop-msg mb-2">' + esc(msg || 'შედით 1C-ში ანალიზების სანახავად') + '</div>' +
@@ -118,13 +184,48 @@
                 e.preventDefault();
                 var u = (document.getElementById('c1-preop-u').value || '').trim();
                 var p = document.getElementById('c1-preop-p').value || '';
+                if (useLanLogin) {
+                    fetch(LOCAL_BASE + '/api/login', {
+                        method: 'POST', mode: 'cors', credentials: 'omit',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username: u, password: p })
+                    })
+                        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                        .then(function (res) {
+                            if (!res.ok) {
+                                var eb = document.getElementById('c1-preop-login-err');
+                                eb.textContent = (res.d && res.d.error) || 'ავტორიზაცია ვერ მოხერხდა';
+                                eb.hidden = false;
+                                return;
+                            }
+                            setLanToken(res.d.token || '', res.d.view_key || '');
+                            cachedPreview = null;
+                            fetchPreview('');
+                        })
+                        .catch(function () {
+                            var eb = document.getElementById('c1-preop-login-err');
+                            eb.textContent = '1C ახლა მიუწვდომელია — სცადეთ მოგვიანებით';
+                            eb.hidden = false;
+                        });
+                    return;
+                }
                 fetch('/api/1c/login/', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
                     body: JSON.stringify({ username: u, password: p })
                 })
-                    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+                    .then(function (res) {
+                        if (!res.ok && (res.status === 502 || res.status === 503)) {
+                            return fetch(LOCAL_BASE + '/api/login', {
+                                method: 'POST', mode: 'cors', credentials: 'omit',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ username: u, password: p })
+                            }).then(function (lr) { return lr.json().then(function (ld) { return { ok: lr.ok, lan: true, d: ld }; }); });
+                        }
+                        return res;
+                    })
                     .then(function (res) {
                         if (!res.ok) {
                             var eb = document.getElementById('c1-preop-login-err');
@@ -132,6 +233,7 @@
                             eb.hidden = false;
                             return;
                         }
+                        if (res.lan && res.d) setLanToken(res.d.token || '', res.d.view_key || '');
                         cachedPreview = null;
                         fetchPreview('');
                     })
@@ -296,7 +398,7 @@
             return;
         }
         if (data.unauthenticated) {
-            renderLoginPrompt(data.message);
+            renderLoginPrompt(data.message, Boolean(data.use_lan_login));
             return;
         }
         if (data.unavailable || !data.ok) {
@@ -319,11 +421,13 @@
             );
             if (!fields.length) return;
             applyBtn.disabled = true;
+            var postBody = { fields: fields, patient_key: activePatientKey };
+            if (bridgeLatest) postBody.bridge_latest = bridgeLatest;
             fetch(applyUrl, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
-                body: JSON.stringify({ fields: fields, patient_key: activePatientKey })
+                body: JSON.stringify(postBody)
             })
                 .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
                 .then(function (res) {
@@ -374,6 +478,12 @@
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             })
                 .then(function (r) { return r.json().catch(function () { return null; }); })
+                .then(function (data) {
+                    if (data && (data.disabled || data.unavailable) && data.bridge_context && getLanToken()) {
+                        return tryLocalBridgePreview(data.bridge_context, '', true);
+                    }
+                    return data;
+                })
                 .then(function (data) {
                     if (!data || !data.ok || !data.matched || !data.found_count) return;
                     cachedPreview = data;

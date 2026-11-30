@@ -2,11 +2,20 @@
     'use strict';
 
     var root = document.getElementById('c1e-root');
-    if (!root || root.getAttribute('data-configured') !== '1') return;
+    if (!root) return;
+
+    var LOCAL_BASE = 'http://127.0.0.1:8787';
+    var TOKEN_KEY = 'c1_bridge_token';
+    var VIEW_KEY = 'c1_bridge_vk';
+    var USER_KEY = 'c1_bridge_user';
 
     var state = {
+        connMode: 'server', // server | lan | offline
+        serverConfigured: root.getAttribute('data-configured') === '1',
         auth: root.getAttribute('data-authenticated') === '1',
         username: root.getAttribute('data-username') || '',
+        doctorName: root.getAttribute('data-doctor') || '',
+        unreachableReason: '',
         sec: 'post',
         postTab: 'active',
         deptKey: localStorage.getItem('c1e_dept') || '',
@@ -72,30 +81,186 @@
         return m ? decodeURIComponent(m[1]) : '';
     }
 
-    function apiGet(url) {
+    function getLanToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+    function setLanToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+    function getLanVk() { try { return localStorage.getItem(VIEW_KEY) || ''; } catch (e) { return ''; } }
+    function setLanVk(v) { try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch (e) {} }
+    function getSavedUser() { try { return localStorage.getItem(USER_KEY) || ''; } catch (e) { return ''; } }
+    function setSavedUser(u) { try { if (u) localStorage.setItem(USER_KEY, u); } catch (e) {} }
+
+    function fileHref(versionKey) {
+        if (state.connMode === 'lan') {
+            return LOCAL_BASE + '/api/bridge/file?version_key=' + encodeURIComponent(versionKey || '') + '&vk=' + encodeURIComponent(getLanVk());
+        }
+        return '/api/1c/file/?version_key=' + encodeURIComponent(versionKey || '');
+    }
+
+    function docHref(docKey, title) {
+        var qs = 'doc_key=' + encodeURIComponent(docKey || '') + (title ? '&title=' + encodeURIComponent(title) : '');
+        if (state.connMode === 'lan') {
+            return LOCAL_BASE + '/api/bridge/doc?' + qs + '&vk=' + encodeURIComponent(getLanVk());
+        }
+        return '/api/1c/doc/?' + qs;
+    }
+
+    function siteGet(url, ignore401) {
         return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
             .then(function (r) {
                 return r.json().catch(function () { return {}; }).then(function (d) {
-                    if (r.status === 401) { showLogin(); throw new Error(d.error || 'სესია დასრულდა'); }
+                    if (r.status === 401 && !ignore401) { showLogin(); throw new Error(d.error || 'სესია დასრულდა'); }
                     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
                     return d;
                 });
             });
     }
 
+    function lanGet(path) {
+        var hdrs = { 'Accept': 'application/json' };
+        var tok = getLanToken();
+        if (tok) hdrs['X-Session-Token'] = tok;
+        return fetch(LOCAL_BASE + path, { method: 'GET', mode: 'cors', credentials: 'omit', headers: hdrs })
+            .then(function (r) {
+                return r.json().catch(function () { return {}; }).then(function (d) {
+                    if (r.status === 401) { setLanToken(''); setLanVk(''); showLogin(); throw new Error(d.error || '1C სესია დასრულდა'); }
+                    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+                    return d;
+                });
+            });
+    }
+
+    function addParam(url, kv) {
+        return url + (url.indexOf('?') >= 0 ? '&' : '?') + kv;
+    }
+
+    function apiGet(url) {
+        if (state.connMode === 'offline') {
+            if (url.indexOf('/api/1c/emr/lookups/') === 0 ||
+                url.indexOf('/api/1c/emr/inpatients/') === 0 ||
+                url.indexOf('/api/1c/emr/patients/') === 0 ||
+                url.indexOf('/api/1c/emr/templates/') === 0 ||
+                url.indexOf('/api/1c/emr/icd10/') === 0) {
+                return siteGet(addParam(url, 'local=1'), true);
+            }
+            if (url.indexOf('/api/1c/labs/') === 0 || url.indexOf('/api/1c/dopplers/') === 0) {
+                return Promise.resolve({ panels: [], studies: [], diagnostic: '1C ოფლაინ რეჟიმშია — ჩართეთ კლინიკის LAN ხიდი ან დაუკავშირდით 1C-ს.' });
+            }
+            return siteGet(url, true);
+        }
+
+        if (state.connMode === 'lan') {
+            var qIdx = url.indexOf('?');
+            var qs = qIdx >= 0 ? url.slice(qIdx) : '';
+            if (url.indexOf('/api/1c/emr/lookups/') === 0) return lanGet('/api/emr/lookups/' + qs);
+            if (url.indexOf('/api/1c/emr/inpatients/') === 0) {
+                return Promise.all([
+                    lanGet('/api/emr/inpatients/' + qs),
+                    siteGet(addParam(url, 'local=1'), true).catch(function () { return { items: [] }; })
+                ]).then(function (pair) {
+                    var c1Items = (pair[0] && pair[0].items) || [];
+                    var locItems = ((pair[1] && pair[1].items) || []).filter(function (x) { return x.is_local_adt; });
+                    var seen = {};
+                    locItems.forEach(function (x) { if (x.patient_key) seen[x.patient_key] = true; });
+                    var merged = locItems.concat(c1Items.filter(function (x) { return !seen[x.patient_key]; }));
+                    return { items: merged, count: merged.length };
+                });
+            }
+            if (url.indexOf('/api/1c/emr/patients/') === 0) {
+                return Promise.all([
+                    lanGet('/api/emr/patients/' + qs),
+                    siteGet(addParam(url, 'local=1'), true).catch(function () { return { items: [] }; })
+                ]).then(function (pair) {
+                    var loc = (pair[1] && pair[1].items) || [];
+                    var rem = (pair[0] && pair[0].items) || [];
+                    var seen = {};
+                    loc.forEach(function (x) { if (x.patient_key) seen[x.patient_key] = true; });
+                    return { items: loc.concat(rem.filter(function (x) { return !seen[x.patient_key]; })) };
+                });
+            }
+            if (url.indexOf('/api/1c/emr/patient/') === 0) {
+                return lanGet('/api/emr/patient/' + qs).then(function (d) {
+                    var pid = (d && d.patient && d.patient.person_id) || '';
+                    var pkey = (d && d.patient && d.patient.ref_key) || state.pkey || '';
+                    var ckey = (d && d.active_card_key) || '';
+                    var lurl = '/api/1c/emr/local-docs/?patient_key=' + encodeURIComponent(pkey) + '&person_id=' + encodeURIComponent(pid) + '&card_key=' + encodeURIComponent(ckey);
+                    return siteGet(lurl, true).then(function (ld) {
+                        var locDocs = (ld && ld.local_documents) || [];
+                        var c1Docs = (d && d.medical_documents) || [];
+                        var synced = {};
+                        locDocs.forEach(function (x) { if (x.c1_meddoc_key) synced[x.c1_meddoc_key] = true; });
+                        var merged = locDocs.concat(c1Docs.filter(function (x) { return !synced[x.ref_key]; }));
+                        merged.sort(function (a, b) { return String(b.template_date || b.date || '').localeCompare(String(a.template_date || a.date || '')); });
+                        d.medical_documents = merged;
+                        d.local_documents = locDocs;
+                        return d;
+                    }).catch(function () { return d; });
+                });
+            }
+            if (url.indexOf('/api/1c/emr/meddoc/') === 0) return lanGet('/api/emr/meddoc/' + qs);
+            if (url.indexOf('/api/1c/emr/form066/') === 0) return lanGet('/api/emr/form066/' + qs);
+            if (url.indexOf('/api/1c/emr/templates/') === 0) return lanGet('/api/emr/templates/' + qs);
+            if (url.indexOf('/api/1c/emr/template/') === 0) return lanGet('/api/emr/template/' + qs);
+            if (url.indexOf('/api/1c/emr/icd10/') === 0) return lanGet('/api/emr/icd10/' + qs);
+            if (url.indexOf('/api/1c/labs/') === 0) return lanGet('/api/bridge/labs' + qs);
+            if (url.indexOf('/api/1c/dopplers/') === 0) return lanGet('/api/bridge/dopplers' + qs);
+            return siteGet(url, true);
+        }
+
+        return siteGet(url, false);
+    }
+
+    function updateConnUi() {
+        var pill = $('c1e-conn-pill');
+        var recBtn = $('c1e-reconnect-btn');
+        var outBtn = $('c1e-logout-btn');
+        var stBox = $('c1e-conn-status');
+        if (pill) {
+            if (state.connMode === 'lan') pill.textContent = '1C · კლინიკის LAN ხიდი (10.10.1.180)';
+            else if (state.connMode === 'offline') pill.textContent = 'HIS · ლოკალური რეჟიმი (1C ოფლაინ)';
+            else pill.textContent = '1C · ჰიბრიდული (ლოკალური ჩაწერა)';
+        }
+        if (recBtn) recBtn.hidden = (state.connMode !== 'offline');
+        if (outBtn) outBtn.textContent = state.connMode === 'offline' ? '1C შესვლა' : '1C გასვლა';
+        if (stBox) {
+            if (state.connMode === 'lan') {
+                stBox.innerHTML = '<strong>✓ ნაპოვნია კლინიკის ლოკალური 1C ხიდი (127.0.0.1:8787 → 10.10.1.180)</strong><div>შეიყვანეთ თქვენი 1C მომხმარებელი და პაროლი — პაროლი იგზავნება მხოლოდ კლინიკის შიდა ქსელში.</div>';
+                stBox.hidden = false;
+            } else if (state.connMode === 'offline' || !state.serverConfigured) {
+                stBox.innerHTML = '<strong>⚠ 1C სერვერთან გარე კავშირი ამჟამად მიუწვდომელია</strong><div>კლინიკის კომპიუტერზე გაუშვით <code>start_c1_lan_bridge.bat</code> (10.10.1.180-თან დასაკავშირებლად) ან დააჭირეთ ქვემოთ „გაგრძელება ლოკალურ HIS რეჟიმში“.</div>';
+                stBox.hidden = false;
+            } else {
+                stBox.hidden = true;
+            }
+        }
+    }
+
     function showLogin() {
         state.auth = false;
+        updateConnUi();
+        if ($('c1e-user-inp') && !$('c1e-user-inp').value && getSavedUser()) {
+            $('c1e-user-inp').value = getSavedUser();
+        }
         if ($('c1e-app-view')) $('c1e-app-view').hidden = true;
         if ($('c1e-login-view')) $('c1e-login-view').hidden = false;
     }
 
     function enterApp(uname) {
         state.auth = true;
-        state.username = uname || state.username;
+        state.username = uname || state.username || state.doctorName || 'HIS';
+        updateConnUi();
         if ($('c1e-user-pill')) $('c1e-user-pill').textContent = state.username;
         if ($('c1e-login-view')) $('c1e-login-view').hidden = true;
         if ($('c1e-app-view')) $('c1e-app-view').hidden = false;
         loadLookups().then(loadPost);
+    }
+
+    function tryLanLogin(u, p) {
+        return fetch(LOCAL_BASE + '/api/login', {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, password: p })
+        }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); });
     }
 
     var loginForm = $('c1e-login-form');
@@ -104,27 +269,71 @@
             e.preventDefault();
             var errEl = $('c1e-login-err');
             var btn = $('c1e-login-btn');
+            var uname = ($('c1e-user-inp').value || '').trim();
+            var pwd = $('c1e-pass-inp').value || '';
             errEl.hidden = true;
             btn.disabled = true;
+
+            if (state.connMode === 'lan') {
+                tryLanLogin(uname, pwd).then(function (res) {
+                    btn.disabled = false;
+                    if (!res.ok) {
+                        errEl.textContent = (res.d && res.d.error) || '1C ავტორიზაციის შეცდომა';
+                        errEl.hidden = false;
+                        return;
+                    }
+                    setLanToken(res.d.token || '');
+                    setLanVk(res.d.view_key || '');
+                    setSavedUser(uname);
+                    $('c1e-pass-inp').value = '';
+                    enterApp(uname);
+                }).catch(function () {
+                    btn.disabled = false;
+                    errEl.textContent = 'ლოკალურ LAN ხიდთან (127.0.0.1:8787) კავშირი ვერ დამყარდა';
+                    errEl.hidden = false;
+                });
+                return;
+            }
+
             fetch('/api/1c/login/', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
-                body: JSON.stringify({
-                    username: ($('c1e-user-inp').value || '').trim(),
-                    password: $('c1e-pass-inp').value || ''
-                })
+                body: JSON.stringify({ username: uname, password: pwd })
             })
-                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
                 .then(function (res) {
-                    btn.disabled = false;
-                    if (!res.ok) {
-                        errEl.textContent = (res.d && res.d.error) || 'ავტორიზაციის შეცდომა';
-                        errEl.hidden = false;
+                    if (res.ok) {
+                        btn.disabled = false;
+                        state.connMode = 'server';
+                        setSavedUser(uname);
+                        $('c1e-pass-inp').value = '';
+                        enterApp(res.d.username || uname);
                         return;
                     }
-                    $('c1e-pass-inp').value = '';
-                    enterApp(res.d.username);
+                    if (res.status === 502 || res.status === 503) {
+                        return tryLanLogin(uname, pwd).then(function (lres) {
+                            btn.disabled = false;
+                            if (lres.ok) {
+                                state.connMode = 'lan';
+                                setLanToken(lres.d.token || '');
+                                setLanVk(lres.d.view_key || '');
+                                setSavedUser(uname);
+                                $('c1e-pass-inp').value = '';
+                                enterApp(uname);
+                                return;
+                            }
+                            errEl.textContent = (lres.d && lres.d.error) || (res.d && res.d.error) || 'ავტორიზაციის შეცდომა';
+                            errEl.hidden = false;
+                        }).catch(function () {
+                            btn.disabled = false;
+                            errEl.textContent = ((res.d && res.d.error) || '1C სერვერთან კავშირი ვერ დამყარდა') + ' — შეგიძლიათ გააგრძელოთ ლოკალურ HIS რეჟიმში.';
+                            errEl.hidden = false;
+                        });
+                    }
+                    btn.disabled = false;
+                    errEl.textContent = (res.d && res.d.error) || 'ავტორიზაციის შეცდომა';
+                    errEl.hidden = false;
                 })
                 .catch(function () {
                     btn.disabled = false;
@@ -134,8 +343,35 @@
         });
     }
 
+    if ($('c1e-local-mode-btn')) {
+        $('c1e-local-mode-btn').addEventListener('click', function () {
+            state.connMode = 'offline';
+            enterApp(state.doctorName || state.username || 'ლოკალური HIS');
+        });
+    }
+
+    if ($('c1e-reconnect-btn')) {
+        $('c1e-reconnect-btn').addEventListener('click', function () {
+            bootConnection(true);
+        });
+    }
+
     if ($('c1e-logout-btn')) {
         $('c1e-logout-btn').addEventListener('click', function () {
+            if (state.connMode === 'offline') {
+                bootConnection(true);
+                return;
+            }
+            if (state.connMode === 'lan') {
+                var tok = getLanToken();
+                setLanToken('');
+                setLanVk('');
+                fetch(LOCAL_BASE + '/api/logout', {
+                    method: 'POST', mode: 'cors', credentials: 'omit',
+                    headers: tok ? { 'X-Session-Token': tok } : {}
+                }).finally(showLogin);
+                return;
+            }
             fetch('/api/1c/logout/', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': getCsrf() } })
                 .finally(showLogin);
         });
@@ -666,7 +902,7 @@
         var files = d.attachments || [];
         var fileHtml = files.length ? (
             '<div class="mb-2 d-flex flex-wrap gap-2">' + files.map(function (a) {
-                return '<a class="c1e-btn sm" href="/api/1c/file/?version_key=' + encodeURIComponent(a.version_key) + '" target="_blank" rel="noopener">📎 ' + esc(a.name) + (a.ext ? '.' + esc(a.ext) : '') + '</a>';
+                return '<a class="c1e-btn sm" href="' + esc(fileHref(a.version_key)) + '" target="_blank" rel="noopener">📎 ' + esc(a.name) + (a.ext ? '.' + esc(a.ext) : '') + '</a>';
             }).join('') + '</div>'
         ) : '';
 
@@ -815,8 +1051,8 @@
                     return;
                 }
                 var links = studies.map(function (s) {
-                    var href = s.version_key ? ('/api/1c/file/?version_key=' + encodeURIComponent(s.version_key)) : ('/api/1c/doc/?doc_key=' + encodeURIComponent(s.doc_key) + '&title=' + encodeURIComponent(s.template || 'დოპლერი'));
-                    return '<a class="c1e-btn sm" href="' + href + '" target="_blank" rel="noopener">📄 ' + esc(s.date_short || '') + ' · ' + esc(s.template || 'დოპლერი') + '</a>';
+                    var href = s.version_key ? fileHref(s.version_key) : docHref(s.doc_key, s.template || 'დოპლერი');
+                    return '<a class="c1e-btn sm" href="' + esc(href) + '" target="_blank" rel="noopener">📄 ' + esc(s.date_short || '') + ' · ' + esc(s.template || 'დოპლერი') + '</a>';
                 }).join('');
                 var matrices = panels.map(function (p) {
                     var cols = p.columns || [];
@@ -969,7 +1205,9 @@
 
     window.C1EmrBridge = {
         getState: function () { return state; },
+        getConnMode: function () { return state.connMode; },
         getCsrf: getCsrf,
+        apiGet: apiGet,
         openPatient: openPatient,
         loadPost: loadPost,
         refreshAfterSave: function (localUuid) {
@@ -991,5 +1229,52 @@
         }
     };
 
-    if (state.auth) enterApp(state.username);
+    function bootConnection(forcePrompt) {
+        fetch('/api/1c/ping/?probe=1', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json().catch(function () { return {}; }); })
+            .then(function (sd) {
+                if (sd && sd.enabled && sd.reachable !== false) {
+                    state.connMode = 'server';
+                    if (sd.authenticated && !forcePrompt) enterApp(sd.username || state.username);
+                    else showLogin();
+                    return;
+                }
+                var hdrs = { 'Accept': 'application/json' };
+                var tok = getLanToken();
+                if (tok) hdrs['X-Session-Token'] = tok;
+                return fetch(LOCAL_BASE + '/api/bridge/ping', { method: 'GET', mode: 'cors', credentials: 'omit', headers: hdrs })
+                    .then(function (lr) { return lr.json().then(function (ld) { return { ok: lr.ok, ld: ld }; }); })
+                    .then(function (lres) {
+                        if (lres.ok && lres.ld && lres.ld.ok) {
+                            state.connMode = 'lan';
+                            if (lres.ld.view_key) setLanVk(lres.ld.view_key);
+                            if (lres.ld.authenticated && !forcePrompt) {
+                                enterApp(lres.ld.username || getSavedUser() || state.doctorName);
+                            } else {
+                                if (!lres.ld.authenticated && tok) { setLanToken(''); setLanVk(''); }
+                                showLogin();
+                            }
+                            return;
+                        }
+                        throw new Error('lan_unavailable');
+                    })
+                    .catch(function () {
+                        state.connMode = 'offline';
+                        state.unreachableReason = (sd && sd.unreachable_reason) || '';
+                        if (forcePrompt) {
+                            showLogin();
+                        } else if (window.location.search.indexOf('local=1') >= 0 || state.auth || !state.serverConfigured) {
+                            enterApp(state.doctorName || state.username || 'ლოკალური HIS');
+                        } else {
+                            showLogin();
+                        }
+                    });
+            })
+            .catch(function () {
+                state.connMode = 'offline';
+                enterApp(state.doctorName || state.username || 'ლოკალური HIS');
+            });
+    }
+
+    bootConnection(false);
 })();

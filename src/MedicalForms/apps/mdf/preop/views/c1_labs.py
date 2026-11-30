@@ -59,8 +59,27 @@ def _make_preop_client(request) -> tuple[C1ReadOnlyClient | None, str]:
     return client, mode
 
 
-def _unavailable_json() -> JsonResponse:
-    return JsonResponse({'ok': False, 'unavailable': True, 'message': CALM_UNAVAILABLE_MSG})
+def _bridge_context(patient: PreopPatient) -> dict[str, Any]:
+    ev = evaluate(patient)
+    s_cur = ev['s']
+    saved_key = patient.c1_patient_key
+    if saved_key and s_cur.get('c1_bound_person_id') and ev.get('person_id') and s_cur.get('c1_bound_person_id') != ev.get('person_id'):
+        saved_key = ''
+    return {
+        'person_id': ev.get('person_id') or '',
+        'saved_c1_key': saved_key,
+        'patient_name': patient.patient_name,
+        'required_fields': list(ev['s1_required_fields']),
+        'current_studies': {k: s_cur.get(k) for k in ev['s1_required_fields']},
+        'already_imported': bool(s_cur.get('c1_lab_sources')),
+    }
+
+
+def _unavailable_json(patient: PreopPatient | None = None) -> JsonResponse:
+    out: dict[str, Any] = {'ok': False, 'unavailable': True, 'message': CALM_UNAVAILABLE_MSG}
+    if patient is not None:
+        out['bridge_context'] = _bridge_context(patient)
+    return JsonResponse(out)
 
 
 @never_cache
@@ -72,8 +91,12 @@ def preop_c1_labs_preview(request, pk: int) -> JsonResponse:
     client, state = _make_preop_client(request)
     if client is None:
         if state == 'disabled':
-            return JsonResponse({'ok': False, 'disabled': True})
-        return JsonResponse({'ok': False, 'unauthenticated': True, 'message': 'შედით 1C-ში ანალიზების წამოსაღებად'})
+            return JsonResponse({'ok': False, 'disabled': True, 'bridge_context': _bridge_context(patient)})
+        return JsonResponse({
+            'ok': False, 'unauthenticated': True,
+            'message': 'შედით 1C-ში ანალიზების წამოსაღებად',
+            'bridge_context': _bridge_context(patient),
+        })
 
     q_search = (request.GET.get('q') or '').strip()[:120]
     force_pick = request.GET.get('pick') == '1'
@@ -115,8 +138,11 @@ def preop_c1_labs_preview(request, pk: int) -> JsonResponse:
     except C1ODataError as exc:
         if exc.status == 401 and state == 'session':
             request.session.pop(SESSION_KEY, None)
-            return JsonResponse({'ok': False, 'unauthenticated': True, 'message': exc.message})
-        return _unavailable_json()
+            return JsonResponse({
+                'ok': False, 'unauthenticated': True, 'message': exc.message,
+                'bridge_context': _bridge_context(patient),
+            })
+        return _unavailable_json(patient)
 
 
 @never_cache
@@ -230,15 +256,27 @@ def _commit_ticked_labs(
         }, None
 
 
+def _sanitize_bridge_latest(raw: Any) -> dict[str, dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return {}
+    clean: dict[str, dict[str, Any]] = {}
+    for k, v in raw.items():
+        if str(k) in MAPPING_BY_FIELD and isinstance(v, dict):
+            clean[str(k)] = {
+                'c1_name': str(v.get('c1_name') or v.get('indicator_name') or '')[:160],
+                'raw_value': str(v.get('raw_value') or '')[:64],
+                'raw_unit': str(v.get('raw_unit') or '')[:64],
+                'period': str(v.get('period') or v.get('result_date') or '')[:32],
+            }
+    return clean
+
+
 @never_cache
 @login_required
 @require_POST
 def preop_c1_labs_apply(request, pk: int) -> JsonResponse:
     """Write ONLY nurse-ticked 1C lab values into `PreopPatient.studies` and record full audit provenance."""
     patient = get_object_or_404(PreopPatient, pk=pk)
-    client, state = _make_preop_client(request)
-    if client is None:
-        return JsonResponse({'ok': False, 'error': CALM_UNAVAILABLE_MSG}, status=503 if state == 'disabled' else 401)
     try:
         body = json.loads((request.body or b'{}').decode('utf-8'))
     except (ValueError, UnicodeDecodeError):
@@ -249,6 +287,14 @@ def preop_c1_labs_apply(request, pk: int) -> JsonResponse:
     if not ticked:
         return JsonResponse({'ok': False, 'error': 'მონიშნეთ მინიმუმ ერთი ანალიზი შესავსებად'}, status=400)
     posted_pkey = str(body.get('patient_key') or '').strip()
+    bridge_latest = _sanitize_bridge_latest(body.get('bridge_latest'))
+
+    client, state = _make_preop_client(request)
+    if client is None:
+        if bridge_latest and _GUID_RE.match(posted_pkey):
+            payload, err = _commit_ticked_labs(patient.pk, request.user, posted_pkey, bridge_latest, ticked)
+            return err if err is not None else JsonResponse(payload)
+        return JsonResponse({'ok': False, 'error': CALM_UNAVAILABLE_MSG}, status=503 if state == 'disabled' else 401)
 
     try:
         ev_preview = evaluate(patient)
@@ -267,7 +313,10 @@ def preop_c1_labs_apply(request, pk: int) -> JsonResponse:
     except C1ODataError as exc:
         if exc.status == 401 and state == 'session':
             request.session.pop(SESSION_KEY, None)
-        return _unavailable_json()
+        if bridge_latest and _GUID_RE.match(posted_pkey):
+            payload, err = _commit_ticked_labs(patient.pk, request.user, posted_pkey, bridge_latest, ticked)
+            return err if err is not None else JsonResponse(payload)
+        return _unavailable_json(patient)
 
     payload, err = _commit_ticked_labs(patient.pk, request.user, resolved_pkey, latest, ticked)
     return err if err is not None else JsonResponse(payload)

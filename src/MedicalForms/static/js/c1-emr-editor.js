@@ -43,6 +43,9 @@
     }
 
     function apiJson(url, opts) {
+        if ((!opts || !opts.method || opts.method === 'GET') && url.indexOf('/api/1c/emr/icd10/') === 0 && window.C1EmrBridge && window.C1EmrBridge.apiGet) {
+            return window.C1EmrBridge.apiGet(url);
+        }
         var csrf = window.C1EmrBridge ? window.C1EmrBridge.getCsrf() : '';
         var cfg = Object.assign({
             credentials: 'same-origin',

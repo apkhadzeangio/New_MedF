@@ -53,7 +53,7 @@ def web_app_expiry(host):
 
 def site_reminders(request):
     """Context processor: ``reminders`` and ``c1_enabled`` for the page header."""
-    c1_on = bool(str(getattr(settings, 'C1_ODATA_URL', '') or '').strip())
+    c1_on = bool(str(getattr(settings, 'C1_ODATA_URL', '') or '').strip()) or bool(getattr(settings, 'C1_PORTAL_ENABLED', False))
     if not getattr(request, 'user', None) or not request.user.is_authenticated:
         return {'c1_enabled': c1_on}
     today = timezone.localdate()

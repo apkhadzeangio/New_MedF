@@ -77,21 +77,33 @@ def _require_staff(request) -> JsonResponse | None:
 @never_cache
 @require_GET
 def ping(request):
-    """Check whether direct server-side 1C integration is enabled and authenticated."""
+    """Check whether direct server-side 1C integration is enabled, reachable, and authenticated."""
     unauth = _require_staff(request)
     if unauth:
         return unauth
     url = _odata_url()
+    want_probe = request.GET.get('probe') == '1'
     if not url:
-        return JsonResponse({'ok': True, 'enabled': False, 'authenticated': False, 'mode': 'off'})
+        out = {'ok': True, 'enabled': False, 'authenticated': False, 'mode': 'off'}
+        if want_probe:
+            out['reachable'] = False
+            out['portal_enabled'] = bool(getattr(settings, 'C1_PORTAL_ENABLED', False))
+        return JsonResponse(out)
     user, _, mode = _resolve_creds(request)
-    return JsonResponse({
+    payload = {
         'ok': True,
         'enabled': True,
         'authenticated': bool(user),
         'mode': mode,
         'username': user,
-    })
+    }
+    if want_probe:
+        from .emr.c1_health import probe_c1_odata
+        probe = probe_c1_odata(url)
+        payload['reachable'] = bool(probe.get('reachable'))
+        if not payload['reachable']:
+            payload['unreachable_reason'] = str(probe.get('reason') or '')
+    return JsonResponse(payload)
 
 
 @never_cache

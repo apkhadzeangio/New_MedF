@@ -158,6 +158,7 @@ API_URLS = [
     path('api/1c/emr/lookups/', c1_emr_views.emr_lookups, name='c1-emr-lookups'),
     path('api/1c/emr/inpatients/', c1_emr_views.emr_inpatients, name='c1-emr-inpatients'),
     path('api/1c/emr/patients/', c1_emr_views.emr_patients_search, name='c1-emr-patients'),
+    path('api/1c/emr/local-docs/', c1_emr_views.emr_local_docs, name='c1-emr-local-docs'),
     path('api/1c/emr/patient/', c1_emr_views.emr_patient_overview, name='c1-emr-patient'),
     path('api/1c/emr/meddoc/', c1_emr_views.emr_meddoc_detail, name='c1-emr-meddoc'),
     path('api/1c/emr/form066/', c1_emr_views.emr_form066_detail, name='c1-emr-form066'),

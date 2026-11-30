@@ -9,6 +9,7 @@ from .base import *  # NOQA
 from .base import env, env_bool, env_list
 
 DEBUG = env_bool('DJANGO_DEBUG', False)
+C1_PORTAL_ENABLED = env_bool('C1_PORTAL_ENABLED', True)
 
 ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', ['medf.pythonanywhere.com'])
 CSRF_TRUSTED_ORIGINS = [f'{scheme}://{host}' for host in ALLOWED_HOSTS for scheme in ('https', 'http')]

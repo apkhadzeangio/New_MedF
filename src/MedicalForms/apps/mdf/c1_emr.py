@@ -67,8 +67,9 @@ def emr_get_lookups(client: C1ReadOnlyClient) -> dict[str, Any]:
                     if rk:
                         mp[rk] = str(row.get('Description') or '')
                         items.append(row)
-            except C1ODataError:
-                pass
+            except C1ODataError as exc:
+                if name == 'departments' and exc.status in (0, 401):
+                    raise
             lookups[name] = mp
             lookups[f'{name}_items'] = items
         lookups['template_folders'] = _build_template_folders(lookups.get('templates_items', []))
