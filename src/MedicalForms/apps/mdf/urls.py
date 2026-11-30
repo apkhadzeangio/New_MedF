@@ -2,7 +2,7 @@
 from django.urls import path
 
 from . import blood, board, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
-from .emr import his_views, views as emr_views
+from .emr import his_views, parity_views, views as emr_views
 from .preop.views import c1_labs as preop_c1_labs
 
 AUTH_URLS = [
@@ -193,6 +193,13 @@ API_URLS = [
     path('api/1c/emr/outpatient/save/', his_views.his_outpatient_save, name='emr-outpatient-save'),
     path('api/1c/emr/ehr-hub/', his_views.his_ehr_hub, name='emr-ehr-hub'),
     path('api/1c/emr/ehr-hub/sync-batch/', his_views.his_ehr_sync_batch, name='emr-ehr-sync-batch'),
+    path('api/1c/emr/post-comment/', parity_views.his_post_comment_save, name='emr-post-comment'),
+    path('api/1c/emr/vitals/', parity_views.his_vitals_list, name='emr-vitals'),
+    path('api/1c/emr/vitals/add/', parity_views.his_vitals_add, name='emr-vitals-add'),
+    path('api/1c/emr/exec-control/', parity_views.his_execution_control, name='emr-exec-control'),
+    path('api/1c/emr/statistics/', parity_views.his_statistics_view, name='emr-statistics'),
+    path('api/1c/emr/statistics/csv/', parity_views.his_statistics_csv, name='emr-statistics-csv'),
+    path('1c/batch-print/', parity_views.his_batch_print_view, name='emr-batch-print'),
     path('cases/<int:pk>/doppler/import-1c/', c1_bridge.case_doppler_import, name='case-doppler-import-1c'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]

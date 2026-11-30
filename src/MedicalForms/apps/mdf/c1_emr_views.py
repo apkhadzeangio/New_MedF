@@ -24,6 +24,7 @@ from .c1_emr import (
 )
 from .emr.beds_service import search_combined_patients
 from .emr.c1_writer import c1_write_config
+from .emr.parity_service import attach_post_comments
 from .emr.views import list_local_docs_for_patient
 from .models.emr_hospital import EmrAdmissionMovement
 
@@ -108,6 +109,7 @@ def emr_inpatients(request) -> JsonResponse:
         merged_items = local_rows + [r for r in c1_items if r.get('patient_key') not in local_pkeys]
         res['items'] = merged_items
         res['count'] = len(merged_items)
+    res['items'] = attach_post_comments(res.get('items') or [])
     return JsonResponse(res)
 
 
