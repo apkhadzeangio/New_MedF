@@ -13,7 +13,14 @@ class EmrDocument(models.Model):
 
     class DocType(models.TextChoices):
         DAILY_NOTE = 'daily_note', 'დღიური ჩანაწერი'
+        ADMISSION_EXAM = 'admission_exam', 'მიმღები ექიმის ჩანაწერი'
         OPERATIVE_REPORT = 'operative_report', 'ოპერაციის / ჩარევის ოქმი'
+        CATHLAB_REPORT = 'cathlab_report', 'ოპერაციის ოქმი — კათლაბი'
+        SURGICAL_BRIGADE = 'surgical_brigade', 'საოპერაციო ბრიგადა'
+        ANESTHESIA_RECORD = 'anesthesia_record', 'გაუტკივარების ოქმი'
+        MANIPULATION_REPORT = 'manipulation_report', 'მანიპულაციის ოქმი'
+        TRANSFUSION_PROTOCOL = 'transfusion_protocol', 'სისხლის გადასხმის ოქმი'
+        HISTOPATHOLOGY_REFERRAL = 'histopathology_referral', 'ჰისტომორფოლოგიური მიმართვა'
         FORM_100 = 'form_100', 'ფორმა № IV-100/ა'
         EPICRISIS = 'epicrisis', 'ეპიკრიზი'
         FORM_066 = 'form_066', 'ფორმა № 066/უ'

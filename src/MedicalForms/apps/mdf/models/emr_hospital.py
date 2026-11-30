@@ -124,3 +124,52 @@ class EmrOutpatientVisit(models.Model):
         ordering = ('scheduled_at', 'id')
         verbose_name = 'ამბულატორიული ვიზიტი'
         verbose_name_plural = 'ამბულატორიული ვიზიტები'
+
+
+class EmrVitalSign(models.Model):
+    """Patient vitals & temperature sheet row (`ფიზიკალური მონაცემები` / `ПоказателиЗдоровья`)."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    measured_at = models.DateTimeField('გაზომვის დრო', default=timezone.now, db_index=True)
+
+    person_id = models.CharField('პირადი ნომერი', max_length=20, blank=True, default='', db_index=True)
+    patient_name = models.CharField('პაციენტი', max_length=160)
+    card_number = models.CharField('ისტორიის №', max_length=64, blank=True, default='')
+    department_name = models.CharField('განყოფილება', max_length=160, blank=True, default='')
+    c1_patient_key = models.CharField('1C პაციენტის გასაღები', max_length=36, blank=True, default='', db_index=True)
+    c1_card_key = models.CharField('1C ბარათის გასაღები', max_length=36, blank=True, default='', db_index=True)
+
+    bp_sys = models.PositiveSmallIntegerField('სისტოლური წნევა (mmHg)', null=True, blank=True)
+    bp_dia = models.PositiveSmallIntegerField('დიასტოლური წნევა (mmHg)', null=True, blank=True)
+    hr = models.PositiveSmallIntegerField('პულსი (/წთ)', null=True, blank=True)
+    spo2 = models.PositiveSmallIntegerField('SpO₂ (%)', null=True, blank=True)
+    temp_c = models.FloatField('ტემპერატურა (°C)', null=True, blank=True)
+    resp_rate = models.PositiveSmallIntegerField('სუნთქვის სიხშირე (/წთ)', null=True, blank=True)
+    glucose_mmol = models.FloatField('გლუკოზა (mmol/L)', null=True, blank=True)
+    diuresis_ml = models.IntegerField('დიურეზი (მლ)', null=True, blank=True)
+    weight_kg = models.FloatField('წონა (კგ)', null=True, blank=True)
+    note = models.CharField('შენიშვნა', max_length=200, blank=True, default='')
+
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'emr_vital_signs'
+        ordering = ('-measured_at', '-id')
+        verbose_name = 'ფიზიკალური მონაცემი (ვიტალი)'
+        verbose_name_plural = 'ფიზიკალური მონაცემები (ვიტალები)'
+
+
+class EmrPostComment(models.Model):
+    """Inline ward post row comment (`კომენტარი` column on `სტაციონარული განყოფილების პოსტი`)."""
+
+    patient_ref = models.CharField('პაციენტის/ბარათის კოდი', max_length=80, unique=True, db_index=True)
+    patient_name = models.CharField('პაციენტი', max_length=160, blank=True, default='')
+    comment = models.CharField('კომენტარი', max_length=255, blank=True, default='')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'emr_post_comments'
+        verbose_name = 'პოსტის კომენტარი'
+        verbose_name_plural = 'პოსტის კომენტარები'
