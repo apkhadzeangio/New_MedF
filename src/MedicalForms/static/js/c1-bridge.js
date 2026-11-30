@@ -1372,6 +1372,14 @@
         });
 
         syncMode();
+        try {
+            var rawPick = window.sessionStorage.getItem('c1_autofill_pick');
+            if (rawPick && isAuth) {
+                window.sessionStorage.removeItem('c1_autofill_pick');
+                var pickObj = JSON.parse(rawPick);
+                if (pickObj && pickObj.patient_key) selectPatient(pickObj);
+            }
+        } catch (e) {}
     }
 
     /* ------------------------------------------------------------------ */

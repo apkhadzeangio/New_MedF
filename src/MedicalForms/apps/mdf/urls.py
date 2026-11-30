@@ -1,7 +1,7 @@
 """Domain-grouped URL routing for the MedicalForms (`mdf`) application."""
 from django.urls import path
 
-from . import blood, board, c1_bridge, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from . import blood, board, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
 from .preop.views import c1_labs as preop_c1_labs
 
 AUTH_URLS = [
@@ -153,6 +153,16 @@ API_URLS = [
     path('api/1c/dopplers/', c1_bridge.dopplers, name='c1-dopplers'),
     path('api/1c/file/', c1_bridge.file_view, name='c1-file'),
     path('api/1c/doc/', c1_bridge.doc_view, name='c1-doc'),
+    path('1c/', c1_emr_views.emr_portal, name='c1-emr'),
+    path('api/1c/emr/lookups/', c1_emr_views.emr_lookups, name='c1-emr-lookups'),
+    path('api/1c/emr/inpatients/', c1_emr_views.emr_inpatients, name='c1-emr-inpatients'),
+    path('api/1c/emr/patients/', c1_emr_views.emr_patients_search, name='c1-emr-patients'),
+    path('api/1c/emr/patient/', c1_emr_views.emr_patient_overview, name='c1-emr-patient'),
+    path('api/1c/emr/meddoc/', c1_emr_views.emr_meddoc_detail, name='c1-emr-meddoc'),
+    path('api/1c/emr/form066/', c1_emr_views.emr_form066_detail, name='c1-emr-form066'),
+    path('api/1c/emr/templates/', c1_emr_views.emr_templates_list, name='c1-emr-templates'),
+    path('api/1c/emr/template/', c1_emr_views.emr_template_detail, name='c1-emr-template'),
+    path('api/1c/emr/icd10/', c1_emr_views.emr_icd10_search, name='c1-emr-icd10'),
     path('cases/<int:pk>/doppler/import-1c/', c1_bridge.case_doppler_import, name='case-doppler-import-1c'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]

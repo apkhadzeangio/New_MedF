@@ -22,6 +22,14 @@ from .utils import parse_plt_k, parse_wbc_k
 C1_PREOP_TIMEOUT = 6
 C1_PREOP_CACHE_TTL = 300
 
+
+class PreopC1Client(C1ReadOnlyClient):
+    """Read-only 1C client strictly capping every OData HTTP call to <= 6 seconds."""
+
+    def get_json(self, resource: str, params: dict[str, str] | None = None, timeout: int | None = None) -> dict[str, Any]:
+        eff = min(int(timeout or C1_PREOP_TIMEOUT), C1_PREOP_TIMEOUT)
+        return super().get_json(resource, params=params, timeout=eff)
+
 CALM_UNAVAILABLE_MSG = '1C ახლა მიუწვდომელია — სცადეთ მოგვიანებით'
 UNKNOWN_UNIT_MSG = 'ერთეული გაურკვეველია — შეავსეთ ხელით'
 STALE_LABEL = 'ვადაგასულია'

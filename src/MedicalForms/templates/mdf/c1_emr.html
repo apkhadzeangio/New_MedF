@@ -1,0 +1,193 @@
+{% extends 'base.html' %}
+{% load static_version %}
+
+{% block title %}1C კლინიკა — სტაციონარის პოსტი და ელექტრონული ისტორიები{% endblock %}
+
+{% block extra_styles %}
+<link rel="stylesheet" href="{% static_v 'css/c1-emr.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="c1e-shell" id="c1e-root"
+     data-configured="{% if c1_configured %}1{% else %}0{% endif %}"
+     data-authenticated="{% if c1_authenticated %}1{% else %}0{% endif %}"
+     data-username="{{ c1_username }}"
+     data-mode="{{ c1_mode }}"
+     data-url-niv="{% url 'niv-cover' %}"
+     data-url-preop="{% url 'preop-nurse-register' %}"
+     data-url-board="{% url 'board-patient-new' %}"
+     data-url-case="{% url 'case-new' %}"
+     data-url-blood="{% url 'blood-order' %}"
+     data-url-consent="{% url 'consent-new' %}">
+
+    {% if not c1_configured %}
+    <div class="c1e-center-box">
+        <div class="c1e-login-card">
+            <h2>1C სერვერი არ არის კონფიგურირებული</h2>
+            <p class="text-muted mb-0">სერვერის პარამეტრებში (<code>C1_ODATA_URL</code>) მიუთითეთ კლინიკის 1C OData მისამართი.</p>
+        </div>
+    </div>
+    {% else %}
+
+    <!-- Inline 1C Sign-In Card (shown only when doctor has not signed into 1C yet) -->
+    <div class="c1e-center-box" id="c1e-login-view" {% if c1_authenticated %}hidden{% endif %}>
+        <div class="c1e-login-card">
+            <div class="c1e-brand-head">
+                <div class="c1e-brand-icon">1C</div>
+                <div>
+                    <h2 class="m-0">1C კლინიკური პორტალი</h2>
+                    <div class="c1e-sub">სტაციონარის პოსტი · სამედიცინო ისტორიები · ფორმა 100 / 066 · კვლევები</div>
+                </div>
+            </div>
+            <div class="c1e-ro-banner">
+                <strong>ეტაპი 1 — მხოლოდ წაკითხვის (READ-ONLY) რეჟიმი</strong>
+                <div>1C ბაზაში არაფერი იცვლება. ერთხელ შესვლისას სესია ავტომატურად მუშაობს მთელ საიტზე.</div>
+            </div>
+            <form id="c1e-login-form" class="d-flex flex-column gap-2">
+                <label class="c1e-fld">1C მომხმარებელი
+                    <input type="text" id="c1e-user-inp" placeholder="მაგ. l.sharazia" autocomplete="username" required>
+                </label>
+                <label class="c1e-fld">1C პაროლი
+                    <input type="password" id="c1e-pass-inp" placeholder="••••••••" autocomplete="current-password">
+                </label>
+                <div id="c1e-login-err" class="c1e-err" hidden></div>
+                <button type="submit" class="c1e-btn primary full" id="c1e-login-btn">შესვლა 1C-ში</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main 1C Clinical Workspace -->
+    <div class="c1e-app" id="c1e-app-view" {% if not c1_authenticated %}hidden{% endif %}>
+        <div class="c1e-subbar d-print-none">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="c1e-ro-pill">1C · READ-ONLY</span>
+                <div class="c1e-nav-tabs" role="tablist">
+                    <button type="button" class="c1e-nav-tab active" data-sec="post">განყოფილების პოსტი</button>
+                    <button type="button" class="c1e-nav-tab" id="c1e-pat-nav" data-sec="patient" hidden>პაციენტის ისტორია</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="templates">შაბლონები (ШМД)</button>
+                    <button type="button" class="c1e-nav-tab" data-sec="icd10">ICD-10 ცნობარი</button>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="c1e-user-pill" id="c1e-user-pill">{{ c1_username }}</span>
+                <button type="button" class="c1e-btn sm" id="c1e-refresh-btn">↻ განახლება</button>
+                {% if c1_mode != 'service' %}
+                <button type="button" class="c1e-btn sm" id="c1e-logout-btn">1C გასვლა</button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- SECTION 1: INPATIENT POST & GLOBAL SEARCH -->
+        <section id="c1e-sec-post" class="c1e-sec">
+            <div class="c1e-card c1e-toolbar-card d-print-none">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="c1e-title m-0">სტაციონარული განყოფილების პოსტი</h2>
+                    <div class="c1e-seg" id="c1e-post-tabs">
+                        <button type="button" class="c1e-seg-btn active" data-ptab="active">განყოფილების პაციენტები</button>
+                        <button type="button" class="c1e-seg-btn" data-ptab="transferred">გადაყვანილი</button>
+                        <button type="button" class="c1e-seg-btn" data-ptab="discharged">გაწერილი</button>
+                        <button type="button" class="c1e-seg-btn" data-ptab="search">ძებნა მთელ 1C ბაზაში</button>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2" id="c1e-post-filters">
+                        <select id="c1e-dept-sel" class="c1e-inp" style="min-width:220px">
+                            <option value="">ყველა განყოფილება</option>
+                        </select>
+                        <input type="text" id="c1e-post-flt" class="c1e-inp" style="min-width:250px" placeholder="ფილტრი: გვარი, ბარათის №, პალატა, ექიმი...">
+                        <label class="c1e-chk"><input type="checkbox" id="c1e-only-mine"> <span>მხოლოდ ჩემი პაციენტები</span></label>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2" id="c1e-search-bar" hidden>
+                        <input type="text" id="c1e-global-q" class="c1e-inp" style="min-width:310px" placeholder="პირადი № (11 ციფრი), ბარათის № ან გვარი და სახელი...">
+                        <button type="button" class="c1e-btn primary sm" id="c1e-global-btn">ძებნა 1C-ში</button>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="c1e-muted" id="c1e-post-count"></span>
+                        <button type="button" class="c1e-btn primary sm" id="c1e-open-docs-btn" disabled>დოკუმენტები</button>
+                        <button type="button" class="c1e-btn sm" id="c1e-open-labs-btn" disabled>ანალიზები</button>
+                        <button type="button" class="c1e-btn sm" id="c1e-open-066-btn" disabled>ფორმა 066/უ</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="c1e-table-card">
+                <table class="c1e-table" id="c1e-post-table">
+                    <thead>
+                        <tr>
+                            <th>გვარი, სახელი</th>
+                            <th>ბარათის №</th>
+                            <th>ასაკი</th>
+                            <th>მკურნალი ექიმი</th>
+                            <th>პალატა</th>
+                            <th>ჰოსპიტალიზაცია</th>
+                            <th>განყოფილება</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="c1e-post-tbody">
+                        <tr><td colspan="8" class="c1e-empty">იტვირთება 1C-დან...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- SECTION 2: PATIENT ELECTRONIC MEDICAL RECORD -->
+        <section id="c1e-sec-patient" class="c1e-sec" hidden>
+            <div class="c1e-card d-print-none" id="c1e-pat-head"></div>
+            <div id="c1e-pat-body" class="c1e-pat-body"></div>
+        </section>
+
+        <!-- SECTION 3: TEMPLATES (ШМД) -->
+        <section id="c1e-sec-templates" class="c1e-sec" hidden>
+            <div class="c1e-split">
+                <aside class="c1e-side d-print-none">
+                    <div class="p-2 border-bottom d-flex flex-column gap-2">
+                        <input type="text" id="c1e-tpl-q" class="c1e-inp" placeholder="შაბლონის ძებნა (ფორმა 100, დღიური, ოქმი)...">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <label class="c1e-chk"><input type="checkbox" id="c1e-tpl-f100"> <span>მხოლოდ ფორმა 100</span></label>
+                            <span class="c1e-muted" id="c1e-tpl-count"></span>
+                        </div>
+                    </div>
+                    <div id="c1e-tpl-list" class="c1e-side-list"></div>
+                </aside>
+                <div class="c1e-main-pane" id="c1e-tpl-detail">
+                    <div class="c1e-empty">აირჩიეთ შაბლონი მარცხნიდან პარამეტრებისა და მზა ფრაზების სანახავად.</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4: ICD-10 DIRECTORY -->
+        <section id="c1e-sec-icd10" class="c1e-sec" hidden>
+            <div class="c1e-card mb-3">
+                <h2 class="c1e-title mb-2">ICD-10 (МКБ-10) დიაგნოზების ცნობარი</h2>
+                <div class="d-flex gap-2">
+                    <input type="text" id="c1e-icd-q" class="c1e-inp" style="flex:1" placeholder="მაგ. I70, I71, I65, ათეროსკლეროზი, ანევრიზმა...">
+                    <button type="button" class="c1e-btn primary" id="c1e-icd-btn">ძებნა</button>
+                </div>
+            </div>
+            <div class="c1e-table-card" id="c1e-icd-res">
+                <div class="c1e-empty">შეიყვანეთ ICD-10 კოდი ან დასახელება.</div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Fullscreen Document Reader Modal -->
+    <div id="c1e-doc-modal" class="c1e-modal-backdrop" hidden>
+        <div class="c1e-modal-dialog">
+            <div class="c1e-modal-head d-print-none">
+                <div>
+                    <h3 id="c1e-modal-title" class="m-0">დოკუმენტი</h3>
+                    <div id="c1e-modal-sub" class="c1e-muted"></div>
+                </div>
+                <button type="button" class="c1e-btn sm" id="c1e-modal-close">დახურვა ✕</button>
+            </div>
+            <div id="c1e-modal-body" class="c1e-modal-body"></div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static_v 'js/c1-emr.js' %}" defer></script>
+{% endblock %}

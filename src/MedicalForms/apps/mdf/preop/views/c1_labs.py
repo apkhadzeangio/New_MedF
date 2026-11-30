@@ -30,6 +30,7 @@ from ..c1_import import (
     C1_PREOP_TIMEOUT,
     CALM_UNAVAILABLE_MSG,
     MAPPING_BY_FIELD,
+    PreopC1Client,
     _GUID_RE,
     build_import_rows,
     enrich_candidates,
@@ -49,7 +50,7 @@ def _make_preop_client(request) -> tuple[C1ReadOnlyClient | None, str]:
     user, pwd, mode = _resolve_creds(request)
     if not user:
         return None, 'unauthenticated'
-    client = C1ReadOnlyClient(
+    client = PreopC1Client(
         url, user, pwd,
         timeout=C1_PREOP_TIMEOUT,
         cache_getter=cache.get,
