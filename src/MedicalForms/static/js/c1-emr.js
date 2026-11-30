@@ -384,6 +384,15 @@
             '  </div>' +
             '</div>' +
             '<div class="c1e-card-pills"><span class="c1e-muted">ისტორია / ბარათი:</span>' + (pills || '<span class="c1e-muted">—</span>') + '</div>' +
+            '<div class="c1e-author-bar">' +
+            '  <span class="c1e-author-lbl">✍️ ახალი ჩანაწერი:</span>' +
+            '  <button type="button" class="c1e-btn primary xs" data-new-doc="daily_note">+ დღიური</button>' +
+            '  <button type="button" class="c1e-btn primary xs" data-new-doc="operative_report">+ ოპერაციის ოქმი</button>' +
+            '  <button type="button" class="c1e-btn primary xs" data-new-doc="form_100">+ ფორმა IV-100/ა</button>' +
+            '  <button type="button" class="c1e-btn primary xs" data-new-doc="epicrisis">+ ეპიკრიზი</button>' +
+            '  <button type="button" class="c1e-btn xs" data-new-doc="form_066">+ ფორმა 066/უ</button>' +
+            '  <button type="button" class="c1e-btn xs" data-new-doc="consultation">+ კონსულტაცია</button>' +
+            '</div>' +
             '<div class="c1e-jump-bar">' +
             '  <span class="c1e-muted">გადატანა საიტის ფორმაში:</span>' +
             '  <button type="button" class="c1e-btn xs" data-jump="data-url-niv">+ დანიშნულება</button>' +
@@ -407,6 +416,11 @@
         });
         $('c1e-pat-head').querySelectorAll('[data-jump]').forEach(function (b) {
             b.addEventListener('click', function () { jumpToSiteForm(b.getAttribute('data-jump')); });
+        });
+        $('c1e-pat-head').querySelectorAll('[data-new-doc]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                if (window.C1EmrEditor) window.C1EmrEditor.openNew(b.getAttribute('data-new-doc'));
+            });
         });
     }
 
@@ -476,10 +490,12 @@
                 g.items.forEach(function (it) {
                     var st = docStatus(it.doc_status, it.posted);
                     var cardTag = (state.ckey === 'all' && it.card_number) ? ' <span class="c1e-muted">[№' + esc(it.card_number) + ']</span>' : '';
+                    var locTag = it.is_local ? ' <span class="c1e-local-tag">ramaz.ge · ' + esc(it.sync_label || 'ლოკალური') + '</span>' : '';
+                    var statusLbl = it.is_local ? (it.status_label || st.lbl) : st.lbl;
                     html += '<tr class="js-doc-row' + (it.ref_key === state.docKey ? ' selected' : '') + '" data-dk="' + esc(it.ref_key) + '">' +
                         '<td class="c1e-doc-indent">' + fmtDate(it.template_date || it.date) + '</td>' +
-                        '<td><strong>' + esc(it.template_name) + '</strong>' + cardTag + (it.author ? '<div class="c1e-muted">' + esc(it.author) + '</div>' : '') + '</td>' +
-                        '<td><span class="c1e-badge ' + (st.ok ? 'ok' : 'warn') + '">' + esc(st.lbl) + '</span></td>' +
+                        '<td><strong>' + esc(it.template_name) + '</strong>' + locTag + cardTag + (it.author ? '<div class="c1e-muted">' + esc(it.author) + '</div>' : '') + '</td>' +
+                        '<td><span class="c1e-badge ' + (st.ok ? 'ok' : 'warn') + '">' + esc(statusLbl) + '</span></td>' +
                         '</tr>';
                 });
             }
@@ -506,6 +522,24 @@
             $('c1e-modal-title').textContent = 'სამედიცინო დოკუმენტი';
             $('c1e-modal-sub').textContent = 'იტვირთება...';
             $('c1e-doc-modal').hidden = false;
+        }
+        if (dkey && dkey.indexOf('local:') === 0) {
+            var luuid = dkey.slice(6);
+            if (target) target.innerHTML = '<div class="c1e-empty">იტვირთება დოკუმენტი...</div>';
+            apiGet('/api/1c/emr/doc/' + encodeURIComponent(luuid) + '/')
+                .then(function (res) {
+                    var doc = res.document;
+                    state.docData = doc;
+                    if (asModal) {
+                        $('c1e-modal-title').textContent = doc.template_name || 'დოკუმენტი';
+                        $('c1e-modal-sub').textContent = doc.number + ' (v' + doc.revision_number + ') · ' + fmtDate(doc.date, true);
+                    }
+                    if (target) renderLocalDocInto(target, doc, asModal);
+                })
+                .catch(function (err) {
+                    if (target) target.innerHTML = '<div class="c1e-err">' + esc(err.message) + '</div>';
+                });
+            return;
         }
         if (target) target.innerHTML = '<div class="c1e-empty">იტვირთება დოკუმენტი 1C-დან...</div>';
         apiGet('/api/1c/emr/meddoc/?doc_key=' + encodeURIComponent(dkey))
@@ -608,6 +642,59 @@
         if ($('c1e-full-btn')) $('c1e-full-btn').addEventListener('click', function () { loadDoc(d.ref_key, true); });
         if ($('c1e-copy-' + uid)) $('c1e-copy-' + uid).addEventListener('click', function () { navigator.clipboard.writeText(plain); });
         if ($('c1e-print-' + uid)) $('c1e-print-' + uid).addEventListener('click', function () { window.print(); });
+    }
+
+    function renderLocalDocInto(container, d, isModal) {
+        var isSigned = d.status === 'signed';
+        var uid = isModal ? 'lm' : 'lp';
+        var revsHtml = (d.revisions || []).map(function (r) {
+            return '<tr><td>v' + esc(r.revision_number) + '</td><td>' + esc(r.action) + '</td><td>' + esc(r.changed_by || '—') + '</td><td>' + esc(r.changed_at) + '</td><td>' + esc(r.reason || '') + '</td></tr>';
+        }).join('');
+        var syncHtml = (d.sync_logs || []).map(function (s) {
+            return '<tr><td>' + esc(s.created_at) + '</td><td>' + esc(s.mode) + '</td><td>' + esc(s.detail) + '</td></tr>';
+        }).join('');
+
+        container.innerHTML =
+            '<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2 pb-2 border-bottom">' +
+            '  <div><h3 class="m-0" style="font-size:15.5px">' + esc(d.template_name) + ' <span class="c1e-local-tag">ramaz.ge · v' + esc(d.revision_number) + '</span></h3>' +
+            '  <div class="c1e-muted">' + esc(d.number) + ' · ' + fmtDate(d.date, true) + (d.author ? ' · ექიმი: ' + esc(d.author) : '') +
+               (d.signed_at ? ' · დადასტურდა: ' + esc(d.signed_at) : '') + '</div></div>' +
+            '  <div class="d-flex gap-1 align-items-center">' +
+            '    <span class="c1e-badge info">' + esc(d.sync_label || '') + '</span>' +
+            '    <span class="c1e-badge ' + (isSigned ? 'ok' : 'warn') + '">' + esc(d.status_label) + '</span>' +
+            '  </div>' +
+            '</div>' +
+            '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pb-2 border-bottom d-print-none">' +
+            '  <div class="d-flex flex-wrap gap-2">' +
+                 (!isSigned
+                     ? '<button type="button" class="c1e-btn primary xs" id="c1e-ledit-' + uid + '">✏️ რედაქტირება</button>' +
+                       '<button type="button" class="c1e-btn xs" id="c1e-lsign-' + uid + '">✓ დადასტურება / ხელმოწერა</button>'
+                     : '<button type="button" class="c1e-btn xs" id="c1e-lreopen-' + uid + '">🔄 ახალი რევიზია (ჩასწორება)</button>' +
+                       '<button type="button" class="c1e-btn xs" id="c1e-lsync-' + uid + '">☁️ 1C სინქრონიზაცია</button>') +
+            '  </div>' +
+            '  <div class="d-flex flex-wrap gap-2">' +
+                 (!isModal ? '<button type="button" class="c1e-btn xs" id="c1e-lfull-' + uid + '">სრულ ეკრანზე</button>' : '') +
+            '    <button type="button" class="c1e-btn xs" id="c1e-lcopy-' + uid + '">კოპირება</button>' +
+            '    <a class="c1e-btn primary xs" href="' + esc(d.print_url) + '" target="_blank" rel="noopener">🖨️ A4 ბეჭდვა / PDF</a>' +
+            '  </div>' +
+            '</div>' +
+            '<div id="c1e-lmsg-' + uid + '" class="mb-2" hidden></div>' +
+            renderCleanBlocks(d.clean_blocks || []) +
+            (revsHtml ? '<details class="mt-3 small d-print-none"><summary class="fw-bold" style="cursor:pointer">ვერსიებისა და აუდიტის ისტორია (' + d.revisions.length + ')</summary><table class="c1e-dyn-table mt-2"><thead><tr><th>ვერსია</th><th>ქმედება</th><th>ავტორი</th><th>დრო</th><th>შენიშვნა</th></tr></thead><tbody>' + revsHtml + '</tbody></table>' +
+            (syncHtml ? '<table class="c1e-dyn-table mt-2"><thead><tr><th>1C სინქრონიზაციის დრო</th><th>რეჟიმი</th><th>შედეგი</th></tr></thead><tbody>' + syncHtml + '</tbody></table>' : '') + '</details>' : '');
+
+        if ($('c1e-lfull-' + uid)) $('c1e-lfull-' + uid).addEventListener('click', function () { loadDoc(d.ref_key, true); });
+        if ($('c1e-lcopy-' + uid)) $('c1e-lcopy-' + uid).addEventListener('click', function () { navigator.clipboard.writeText(d.plain_text || ''); });
+        if ($('c1e-ledit-' + uid)) $('c1e-ledit-' + uid).addEventListener('click', function () { if (window.C1EmrEditor) window.C1EmrEditor.openExisting(d); });
+        if ($('c1e-lsign-' + uid)) $('c1e-lsign-' + uid).addEventListener('click', function () {
+            if (window.C1EmrEditor) window.C1EmrEditor.signDoc(d.local_uuid, $('c1e-lmsg-' + uid), isModal);
+        });
+        if ($('c1e-lreopen-' + uid)) $('c1e-lreopen-' + uid).addEventListener('click', function () {
+            if (window.C1EmrEditor) window.C1EmrEditor.reopenDoc(d.local_uuid);
+        });
+        if ($('c1e-lsync-' + uid)) $('c1e-lsync-' + uid).addEventListener('click', function () {
+            if (window.C1EmrEditor) window.C1EmrEditor.syncDoc(d.local_uuid, $('c1e-lmsg-' + uid), isModal);
+        });
     }
 
     /* ---------- Labs & Dopplers Dynamics Tabs ---------- */
@@ -810,6 +897,26 @@
 
     if ($('c1e-modal-close')) $('c1e-modal-close').addEventListener('click', function () { $('c1e-doc-modal').hidden = true; });
     if ($('c1e-doc-modal')) $('c1e-doc-modal').addEventListener('click', function (e) { if (e.target === $('c1e-doc-modal')) $('c1e-doc-modal').hidden = true; });
+
+    window.C1EmrBridge = {
+        getState: function () { return state; },
+        getCsrf: getCsrf,
+        refreshAfterSave: function (localUuid) {
+            var targetKey = localUuid ? ('local:' + localUuid) : '';
+            if (!state.pkey) return Promise.resolve();
+            var qs = '?patient_key=' + encodeURIComponent(state.pkey) + (state.ckey ? '&card_key=' + encodeURIComponent(state.ckey) : '');
+            return apiGet('/api/1c/emr/patient/' + qs).then(function (d) {
+                state.patData = d;
+                state.patSub = 'docs';
+                renderPatientHeader();
+                renderPatientBody();
+                if (targetKey) loadDoc(targetKey, false);
+            });
+        },
+        openLocalDoc: function (localUuid, asModal) {
+            loadDoc('local:' + localUuid, Boolean(asModal));
+        }
+    };
 
     if (state.auth) enterApp(state.username);
 })();

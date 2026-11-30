@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..c1_client import C1ODataError, C1ReadOnlyClient, _clean_str
+from ..c1_client import C1ODataError, C1ReadOnlyClient
 from ..c1_emr import emr_get_form066_detail, emr_get_patient_overview
 from ..c1_labs import fetch_patient_labs_dynamics
 from ..models import BoardPatient, Case, ConsentForm, NivForm, PreopPatient
+from . import clean_c1_str as _clean_str
 from .schemas import CLINIC_OFFICIAL_NAME, DOCUMENT_SCHEMAS
 
 

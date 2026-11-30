@@ -5,7 +5,8 @@ from typing import Any
 
 from django.core.cache import cache
 
-from ..c1_client import C1ReadOnlyClient, _clean_str
+from ..c1_client import C1ReadOnlyClient
+from . import clean_c1_str as _clean_str
 
 _CACHE_TTL = 1800  # 30 minutes for reference catalogs
 
