@@ -183,5 +183,38 @@
         <p class="text-muted m-0">კარდიოლოგის მიერ შეფასებული პაციენტები ჯერ არ არის ჩაწერილი.</p>
         {% endif %}
     </section>
+    {% if c1_lab_imports %}
+    <section class="x-card">
+        <h2>1C-დან ანალიზების იმპორტის ჟურნალი</h2>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="text-muted small">
+                        <th>თარიღი / დრო</th>
+                        <th>პაციენტი</th>
+                        <th>შემოტანილი ველები (წყარო: 1C)</th>
+                        <th>ანალიზის თარიღი</th>
+                        <th>შემოიტანა</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for imp in c1_lab_imports %}
+                    <tr>
+                        <td class="small">{{ imp.imported_at|date:"d.m.Y H:i" }}</td>
+                        <td><a href="{% url 'preop-patient' imp.patient_id %}?tab=s1" class="fw-semibold">{{ imp.patient.patient_name }}</a></td>
+                        <td class="small">
+                            {% for fk, fv in imp.fields_imported.items %}
+                            <span class="po-badge st-in_progress me-1">{{ fk }}: {{ fv.value }} {{ fv.unit }} ({{ fv.result_date }})</span>
+                            {% endfor %}
+                        </td>
+                        <td class="small">{% if imp.labs_date %}{{ imp.labs_date|date:"d.m.Y" }}{% else %}—{% endif %}</td>
+                        <td class="small">{% if imp.imported_by %}{{ imp.imported_by.profile.display_name|default:imp.imported_by.username }}{% else %}—{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
 </div>
 {% endblock %}

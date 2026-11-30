@@ -54,7 +54,7 @@
             <section class="x-card">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <h2 class="m-0">საფეხური 1: {% if ev.is_pta %}ენდოვასკულური (PTA / სტენტირება){% else %}დღის სტაციონარის / ვენური{% endif %} საბაზისო ანალიზები</h2>
-                    <div class="d-flex flex-wrap gap-1">
+                    <div class="d-flex flex-wrap gap-1">{% if c1_enabled and not is_inactive_card %}<button type="button" class="x-btn sm primary js-open-preop-c1-labs">ანალიზები 1C-დან</button>{% endif %}
                         {% if ev.egfr is not None %}
                         <span class="po-badge {% if ev.egfr < 60 %}st-alert{% else %}st-in_progress{% endif %}">eGFR: {{ ev.egfr }} მლ/წთ</span>
                         {% endif %}
@@ -126,7 +126,7 @@
             <section class="x-card">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <h2 class="m-0">საფეხური 1: თავდაპირველი ლაბორატორიული ანალიზები და ბიომარკერები</h2>
-                    <div class="d-flex flex-wrap gap-1">
+                    <div class="d-flex flex-wrap gap-1">{% if c1_enabled and not is_inactive_card %}<button type="button" class="x-btn sm primary js-open-preop-c1-labs">ანალიზები 1C-დან</button>{% endif %}
                         <span class="po-badge {% if ev.egfr is not None and ev.egfr < 45 %}st-alert{% else %}st-in_progress{% endif %}">
                             ავტომატური eGFR (CKD-EPI): {% if ev.egfr is not None %}{{ ev.egfr }} მლ/წთ{% else %}—{% endif %}
                         </span>

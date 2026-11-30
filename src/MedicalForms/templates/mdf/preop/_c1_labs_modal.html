@@ -1,0 +1,28 @@
+<div id="preop-c1-labs-root"
+     data-preview-url="{% url 'preop-c1-labs' p.pk %}"
+     data-attach-url="{% url 'preop-c1-labs-attach' p.pk %}"
+     data-apply-url="{% url 'preop-c1-labs-apply' p.pk %}"
+     data-person-id="{{ ev.person_id }}"
+     data-has-c1-key="{% if p.c1_patient_key %}1{% else %}0{% endif %}"
+     data-inactive="{% if is_inactive_card %}1{% else %}0{% endif %}"
+     hidden></div>
+{% if s.c1_lab_sources %}{{ s.c1_lab_sources|json_script:"po-c1-lab-sources" }}{% endif %}
+<div class="c1-preop-backdrop" id="c1-preop-modal" hidden role="dialog" aria-modal="true" aria-labelledby="c1-preop-modal-title">
+    <div class="c1-preop-dialog">
+        <div class="c1-preop-head">
+            <div>
+                <h3 id="c1-preop-modal-title" class="m-0">ანალიზები 1C-დან — {{ p.patient_name }}</h3>
+                <div class="small text-muted" id="c1-preop-modal-sub">მხოლოდ კითხვის რეჟიმი 1C-დან · ჩაიწერება მხოლოდ თქვენს მიერ მონიშნული ველები</div>
+            </div>
+            <button type="button" class="c1-preop-close" id="c1-preop-close" aria-label="დახურვა">✕</button>
+        </div>
+        <div class="c1-preop-body" id="c1-preop-body"></div>
+        <div class="c1-preop-foot" id="c1-preop-foot" hidden>
+            <span class="small text-muted" id="c1-preop-foot-note"></span>
+            <div class="d-flex gap-2">
+                <button type="button" class="x-btn sm" id="c1-preop-cancel">გაუქმება</button>
+                <button type="button" class="x-btn sm primary" id="c1-preop-apply">შევსება</button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -4,7 +4,7 @@ from django.utils import timezone
 from django.views import generic
 
 from ...board import person_name
-from ...models import BoardPatient, PreopPatient
+from ...models import BoardPatient, PreopLabImport, PreopPatient
 from ..constants import CHIP_CATALOGS, DEFAULT_CARDIOLOGISTS, TARGET_PREP_DAYS
 from ..utils import _date, chip_summary
 
@@ -164,5 +164,6 @@ class PreopAuditView(LoginRequiredMixin, generic.TemplateView):
             'vqi_complication_total': m['vqi_complication_total'],
             'vqi_uneventful_30d_pct': vqi_uneventful_30d_pct,
             'vqi_rows': m['vqi_rows'][:150],
+            'c1_lab_imports': list(PreopLabImport.objects.select_related('patient', 'imported_by', 'imported_by__profile')[:50]),
         })
         return ctx

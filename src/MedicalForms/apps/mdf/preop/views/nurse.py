@@ -19,7 +19,7 @@ from ..nurse_ui import (
     self_fill_status_info,
     set_preop_ui_mode,
 )
-from ..utils import _date, _int, merged_studies
+from ..utils import _clean_person_id, _date, _int, merged_studies
 from .parsers import is_doctor_user, resolve_doctor_user
 
 
@@ -58,6 +58,7 @@ class PreopNurseRegisterView(LoginRequiredMixin, generic.View):
     def post(self, request):
         name = clean_text(request.POST.get('patient_name'), 150).replace('\n', ' ')
         phone = clean_text(request.POST.get('phone'), 50).replace('\n', ' ')
+        person_id = _clean_person_id(request.POST.get('person_id'))
         op_subtype = request.POST.get('op_subtype') or PreopPatient.OpSubtype.CEA_SYMP
         if op_subtype not in PreopPatient.OpSubtype.values:
             op_subtype = PreopPatient.OpSubtype.CEA_SYMP
@@ -79,7 +80,8 @@ class PreopNurseRegisterView(LoginRequiredMixin, generic.View):
             surgeon = request.user
 
         form_data = {
-            'patient_name': name, 'phone': phone, 'op_subtype': op_subtype,
+            'patient_name': name, 'phone': phone, 'person_id': request.POST.get('person_id') or '',
+            'op_subtype': op_subtype,
             'side': side, 'sex': sex, 'age': request.POST.get('age') or '',
             'planned_surgery_date': raw_op_date,
             'surgeon': surgeon_raw,
@@ -106,6 +108,8 @@ class PreopNurseRegisterView(LoginRequiredMixin, generic.View):
             )
 
         studies = {}
+        if person_id:
+            studies['person_id'] = person_id
         if op_date:
             studies['planned_surgery_date'] = op_date.isoformat()
         patient = PreopPatient.objects.create(

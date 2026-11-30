@@ -40,6 +40,10 @@
                     <input type="text" id="reg-name" name="patient_name" value="{{ form_data.patient_name }}" required placeholder="მაგ. ბერიძე ნინო" autocomplete="off">
                 </div>
                 <div class="nw-field">
+                    <label for="reg-pid">პირადი ნომერი (11 ციფრი)</label>
+                    <input type="text" id="reg-pid" name="person_id" maxlength="11" inputmode="numeric" value="{{ form_data.person_id }}" placeholder="010XXXXXXXX" autocomplete="off">
+                </div>
+                <div class="nw-field">
                     <label for="reg-phone">ტელეფონის ნომერი</label>
                     <input type="tel" id="reg-phone" name="phone" inputmode="tel" value="{{ form_data.phone }}" placeholder="5XX XX XX XX" autocomplete="off">
                 </div>

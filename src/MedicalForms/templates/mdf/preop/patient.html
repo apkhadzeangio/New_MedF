@@ -296,7 +296,7 @@
     </div>
     {% endif %}
 
-    <!-- 5 Step Workspace Tabs -->
+    <!-- 5 Step Workspace Tabs -->{% if c1_enabled and not is_inactive_card %}<div id="preop-c1-labs-banner" class="c1-preop-banner d-print-none" hidden></div>{% endif %}
     <nav class="po-tabs" aria-label="მომზადების ეტაპები">
         <button type="button" class="po-tab {% if tab == 'q' %}on{% endif %}" data-tab="q">
             1. კითხვარები {% if q.filled %}✓{% endif %}
@@ -379,9 +379,9 @@
 {% include "mdf/preop/_rule_modal.html" %}
 </div>
 {{ ev.s1_required_fields|json_script:"po-s1-req-data" }}
-{{ page_rules_map|json_script:"po-rules-data" }}
+{{ page_rules_map|json_script:"po-rules-data" }}{% if c1_enabled %}{% include "mdf/preop/_c1_labs_modal.html" %}{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static_v 'js/preop-patient.js' %}"></script>
+<script src="{% static_v 'js/preop-patient.js' %}"></script>{% if c1_enabled %}<script src="{% static_v 'js/preop-c1-labs.js' %}" defer></script>{% endif %}
 {% endblock %}

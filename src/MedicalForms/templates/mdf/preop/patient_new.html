@@ -38,7 +38,7 @@
         </div>
     </section>
 
-    <!-- 1-Glance Readiness Verdict & Plain-Georgian Risk Strip -->
+    <!-- 1-Glance Readiness Verdict & Plain-Georgian Risk Strip -->{% if c1_enabled and not is_inactive_card %}<div id="preop-c1-labs-banner" class="c1-preop-banner d-print-none" hidden></div>{% endif %}
     <section class="nw-card nw-verdict-card tone-{{ nw_verdict.code }}" id="nw-verdict-banner">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <span class="nw-verdict nw-verdict-{{ nw_verdict.code }}">{{ nw_verdict.badge }}</span>
@@ -282,7 +282,10 @@
 
     <!-- 1-Screen Admission Vitals & Core Labs (Comma-Decimal Safe + Instant Guardrails) -->
     <section class="nw-card" id="nw-vitals-card">
-        <h2 class="nw-card-title">მიღების ვიტალები და ძირითადი ანალიზები</h2>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="nw-card-title m-0">მიღების ვიტალები და ძირითადი ანალიზები</h2>{% if c1_enabled and not is_inactive_card %}
+            <button type="button" class="nw-btn soft js-open-preop-c1-labs" id="btn-nw-c1-labs">ანალიზები 1C-დან</button>{% endif %}
+        </div>
         <form method="post" class="d-flex flex-column gap-3" id="nw-vitals-form" data-nw-draft="vitals">
             {% csrf_token %}
             <input type="hidden" name="section" value="stage1">
@@ -633,9 +636,9 @@
     </details>
 {% include "mdf/preop/_rule_modal.html" %}
 </div>
-{{ page_rules_map|json_script:"po-rules-data" }}
+{{ page_rules_map|json_script:"po-rules-data" }}{% if c1_enabled %}{% include "mdf/preop/_c1_labs_modal.html" %}{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static_v 'js/preop-nurse.js' %}"></script>
+<script src="{% static_v 'js/preop-nurse.js' %}"></script>{% if c1_enabled %}<script src="{% static_v 'js/preop-c1-labs.js' %}" defer></script>{% endif %}
 {% endblock %}

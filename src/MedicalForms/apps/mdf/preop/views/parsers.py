@@ -113,6 +113,8 @@ def _norm_wbc_post(raw):
 
 
 def _parse_s1_numbers_and_dates(post, s, today):
+    c1_src = s.get('c1_lab_sources')
+    prev_c1 = {k: s.get(k) for k in c1_src} if isinstance(c1_src, dict) and c1_src else {}
     if 'wbc' in post:
         _set_num_field(s, 'wbc', post.get('wbc'), norm_fn=_norm_wbc_post)
     if 'plt' in post:
@@ -166,6 +168,12 @@ def _parse_s1_numbers_and_dates(post, s, today):
             s.pop('_invalid_inputs', None)
     if 'creat_unit' in post and post.get('creat_unit') in ('', 'umol', 'mgdl'):
         s['creat_unit'] = post.get('creat_unit')
+    if prev_c1:
+        kept = {k: v for k, v in c1_src.items() if s.get(k) == prev_c1.get(k)}
+        if kept:
+            s['c1_lab_sources'] = kept
+        else:
+            s.pop('c1_lab_sources', None)
 
 
 def med_hold_agreement_block_reason(ev, s):
