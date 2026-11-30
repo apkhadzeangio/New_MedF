@@ -68,17 +68,27 @@ def _load_service_env(unit_name: str, unit_file: str) -> dict[str, str]:
                     if '=' in tok:
                         k, v = tok.split('=', 1)
                         env[k] = v
+            elif line.startswith('ExecStart='):
+                parts = shlex.split(line.split('=', 1)[1])
+                for i, p in enumerate(parts):
+                    if p == '--pythonpath' and i + 1 < len(parts):
+                        cur = env.get('PYTHONPATH', '')
+                        env['PYTHONPATH'] = f'{parts[i + 1]}:{cur}' if cur else parts[i + 1]
+                    elif p.startswith('--pythonpath='):
+                        pp = p.split('=', 1)[1]
+                        cur = env.get('PYTHONPATH', '')
+                        env['PYTHONPATH'] = f'{pp}:{cur}' if cur else pp
 
-    # 3. Guarantee custom settings module (e.g. medf_live_settings.py) is importable
-    smod = env.get('DJANGO_SETTINGS_MODULE', '')
-    if smod and '.' not in smod:
+    # 3. Guarantee custom settings module (e.g. medf_live_settings.py or package) is importable
+    smod = env.get('DJANGO_SETTINGS_MODULE', '').split('.')[0]
+    if smod and smod != 'MedicalForms':
         target_py = f'{smod}.py'
-        for root_dir in ('/opt/medf-migration', '/etc', '/srv'):
+        for root_dir in ('/opt/medf-migration', '/etc', '/srv', '/var', '/root'):
             if not os.path.isdir(root_dir):
                 continue
             found = False
-            for dirpath, _, filenames in os.walk(root_dir):
-                if target_py in filenames:
+            for dirpath, dirnames, filenames in os.walk(root_dir):
+                if target_py in filenames or smod in dirnames:
                     cur = env.get('PYTHONPATH', '')
                     if dirpath not in cur.split(':'):
                         env['PYTHONPATH'] = f'{dirpath}:{cur}' if cur else dirpath
@@ -124,6 +134,16 @@ def main() -> int:
     def _demote() -> None:
         os.setgid(pw.pw_gid)
         os.setuid(pw.pw_uid)
+
+    try:
+        sroot = subprocess.check_output(
+            [py_bin, '-c', 'import django; django.setup(); from django.conf import settings; print(settings.STATIC_ROOT or "")'],
+            cwd=site, env=env, text=True,
+        ).strip()
+        if sroot and os.path.isdir(sroot):
+            subprocess.run(['chown', '-R', app_user, sroot], check=False)
+    except Exception:
+        pass
 
     subprocess.check_call([py_bin, 'manage.py', 'migrate', '--noinput'], cwd=site, env=env, preexec_fn=_demote)
     subprocess.check_call([py_bin, 'manage.py', 'collectstatic', '--noinput', '-v0'], cwd=site, env=env, preexec_fn=_demote)
