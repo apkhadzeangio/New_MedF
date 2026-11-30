@@ -243,3 +243,9 @@ CACHES = {
 C1_ODATA_URL = env('C1_ODATA_URL', '')
 C1_ODATA_USER = env('C1_ODATA_USER', '')
 C1_ODATA_PASSWORD = env('C1_ODATA_PASSWORD', '')
+
+# Stage II hybrid 1C write-back gate (OFF by default; enable only after verifying
+# against IT's dedicated 1C test database).
+C1_WRITE_ENABLED = env_bool('C1_WRITE_ENABLED', False)
+C1_WRITE_MODE = env('C1_WRITE_MODE', 'off')  # 'off' | 'http_service' | 'odata'
+C1_HTTP_SERVICE_URL = env('C1_HTTP_SERVICE_URL', '')
