@@ -184,13 +184,17 @@
         }).join('');
 
         $('c1e-ed-body').innerHTML =
-            '<div class="c1e-ed-toolbar">' +
-            '  <div class="d-flex flex-wrap gap-2 align-items-center">' +
-            '    <button type="button" class="c1e-btn primary sm" id="c1e-ed-autofill">⚡ ავტო-შევსება (1C + საიტი)</button>' +
+            '<div class="c1e-cmdbar mb-2" style="border-bottom:1px solid #CDC5AA">' +
+            '  <div class="c1e-cmd-group">' +
+            '    <button type="button" class="c1e-cmd-btn is-default" id="c1e-ed-top-sign">✓ გატარება და დახურვა (Готов)</button>' +
+            '    <button type="button" class="c1e-cmd-btn" id="c1e-ed-top-save" title="შენახვა (Ctrl+S)">💾 ჩაწერა</button>' +
+            '    <button type="button" class="c1e-cmd-btn" id="c1e-ed-top-print">🖨️ Печать ШМД (A4)</button>' +
+            '    <span class="c1e-cmd-sep"></span>' +
+            '    <button type="button" class="c1e-cmd-btn" id="c1e-ed-autofill">⚡ ავტო-შევსება (1C + საიტი)</button>' +
                  presetSel +
-            '    <button type="button" class="c1e-btn sm" id="c1e-ed-phrase-btn">+ მზა ფრაზა (1C)</button>' +
+            '    <button type="button" class="c1e-cmd-btn" id="c1e-ed-phrase-btn">+ მზა ფრაზა (ШМД)</button>' +
             '  </div>' +
-            '  <div class="c1e-muted">ცარიელი ველები შეივსება 1C-ისა და საიტის მონაცემებით</div>' +
+            '  <div class="c1e-muted">Ctrl+S — სწრაფი ჩაწერა</div>' +
             '</div>' +
             '<div id="c1e-ed-phrase-box" class="c1e-code-box" hidden>' +
             '  <div class="d-flex gap-2 align-items-center"><input type="text" id="c1e-phrase-q" class="c1e-inp" style="flex:1" placeholder="მოძებნეთ 1C მზა ფრაზა... (ჩაისმება აქტიურ ტექსტურ ველში)"><button type="button" class="c1e-btn xs" id="c1e-phrase-close">✕</button></div>' +
@@ -225,11 +229,11 @@
             fieldsHtml;
 
         $('c1e-ed-foot').innerHTML =
-            '<div class="c1e-muted">' + (ed.uuid ? ('დოკუმენტის ID: ' + esc(ed.uuid.slice(0, 8))) : 'ახალი დოკუმენტი (ჯერ არ არის შენახული)') + '</div>' +
+            '<div class="c1e-muted">' + (ed.uuid ? ('სტატუსი: ჩაწერილია · ID: ' + esc(ed.uuid.slice(0, 8))) : 'სტატუსი: ახალი სამედიცინო დოკუმენტი (არ არის მზად)') + '</div>' +
             '<div class="d-flex flex-wrap gap-2">' +
-            '  <button type="button" class="c1e-btn" id="c1e-ed-save">💾 შენახვა (შავი ვერსია)</button>' +
-            '  <button type="button" class="c1e-btn" id="c1e-ed-save-print">🖨️ შენახვა და A4 ბეჭდვა</button>' +
-            '  <button type="button" class="c1e-btn primary" id="c1e-ed-sign">✓ დადასტურება და ხელმოწერა</button>' +
+            '  <button type="button" class="c1e-btn primary" id="c1e-ed-sign">✓ გატარება და დახურვა (მზად არის)</button>' +
+            '  <button type="button" class="c1e-btn" id="c1e-ed-save">💾 ჩაწერა (შავი ვერსია)</button>' +
+            '  <button type="button" class="c1e-btn" id="c1e-ed-save-print">🖨️ Печать ШМД (A4)</button>' +
             '</div>';
 
         renderChips('c1e-ed-icd-chips', ed.icd10, 'icd');
@@ -263,7 +267,20 @@
         };
     }
 
+    var activeMetaForShortcut = null;
+    document.addEventListener('keydown', function (e) {
+        if (!modal || modal.hidden || !activeMetaForShortcut) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            doSave(activeMetaForShortcut, false, false);
+        }
+    });
+
     function bindEditorEvents(meta, presets) {
+        activeMetaForShortcut = meta;
+        if ($('c1e-ed-top-save')) $('c1e-ed-top-save').addEventListener('click', function () { doSave(meta, false, false); });
+        if ($('c1e-ed-top-sign')) $('c1e-ed-top-sign').addEventListener('click', function () { doSave(meta, true, false); });
+        if ($('c1e-ed-top-print')) $('c1e-ed-top-print').addEventListener('click', function () { doSave(meta, false, true); });
         $('c1e-ed-body').querySelectorAll('textarea').forEach(function (ta) {
             ta.addEventListener('focus', function () { ed.lastFocusedTextarea = ta; });
         });

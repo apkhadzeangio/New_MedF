@@ -839,6 +839,36 @@ body.c1e-fullscreen .c1e-table-card {
 .c1e-occ-item { padding: 4px 6px; background: #FFFFFF; border: 1px solid #DCD5BE; margin-bottom: 4px; font-size: 12px; cursor: pointer; }
 .c1e-occ-item:hover { background: var(--c1-sel-bg); border-color: var(--c1-sel-border); }
 
+/* 1C Organizer Service Boxes (Screenshot 6 exact style!) */
+.c1e-org-boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.c1e-org-box {
+    border: 1px solid var(--c1-border);
+    background: linear-gradient(180deg, #FBF7E8 0%, #EFE9D3 100%);
+    border-radius: 3px;
+    min-width: 240px;
+    overflow: hidden;
+}
+.c1e-org-box-head {
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #5C5542;
+    padding: 3px 10px;
+    border-bottom: 1px solid #DDD6BE;
+    background: rgba(255, 255, 255, 0.45);
+}
+.c1e-org-box-body {
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
 @media print {
     .c1e-winbar, .c1e-ribbon, .c1e-func-bar, .c1e-taskbar, #c1e-sec-post, .c1e-side, .d-print-none { display: none !important; }
     .c1e-shell, .c1e-main-pane, .c1e-modal-body { background: #fff !important; max-height: none !important; overflow: visible !important; border: none !important; padding: 0 !important; }
