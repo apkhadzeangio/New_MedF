@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>შეკვეთა № ORD-{{ order.id }} — {{ order.patient_name }}</title>
+    <style>
+        @page { size: A4 portrait; margin: 12mm 14mm; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: #F1F5F9; color: #0F172A;
+            font-family: "Noto Sans Georgian", "Sylfaen", "DejaVu Sans", sans-serif;
+            font-size: 10.5pt; line-height: 1.45;
+        }
+        .print-bar {
+            background: #0F172A; color: #fff; padding: 10px 18px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .print-bar .btn {
+            border: 1px solid #475569; background: #1E293B; color: #fff;
+            border-radius: 6px; padding: 6px 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+        }
+        .print-bar .btn.primary { background: #0D9488; border-color: #0D9488; }
+        .sheet {
+            width: 210mm; margin: 16px auto; background: #fff; padding: 12mm 14mm;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.12);
+        }
+        .head {
+            border-bottom: 2px solid #0F172A; padding-bottom: 8px; margin-bottom: 12px;
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        }
+        .barcode-card {
+            border: 2px solid #0F172A; border-radius: 6px; padding: 6px 12px; text-align: center; min-width: 190px;
+        }
+        .barcode-bars {
+            font-family: monospace; letter-spacing: 3px; font-weight: 900; font-size: 15pt;
+            background: repeating-linear-gradient(90deg, #000 0 2px, #fff 2px 5px, #000 5px 8px, #fff 8px 10px);
+            height: 26px; margin-bottom: 4px;
+        }
+        .cito-pill {
+            display: inline-block; background: #DC2626; color: #fff; font-weight: 800;
+            padding: 2px 10px; border-radius: 4px; font-size: 10pt; margin-left: 8px;
+        }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        th, td { border: 1px solid #334155; padding: 6px 8px; text-align: left; }
+        th { background: #F8FAFC; font-weight: 700; }
+        .tube-strip {
+            margin-top: 16px; padding-top: 12px; border-top: 2px dashed #64748B;
+            display: flex; flex-wrap: wrap; gap: 10px;
+        }
+        .tube-lbl {
+            border: 1px solid #0F172A; border-radius: 5px; padding: 6px 10px; width: 180px; font-size: 8.5pt;
+        }
+        @media print {
+            body { background: #fff; }
+            .print-bar { display: none !important; }
+            .sheet { width: auto; margin: 0; padding: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="print-bar">
+        <div><strong>{{ order.get_order_kind_display }} № ORD-{{ order.id }}</strong> · {{ order.patient_name }}</div>
+        <div style="display:flex;gap:8px;">
+            <a class="btn" href="{% url 'c1-emr' %}">← 1C კლინიკაში დაბრუნება</a>
+            <button type="button" class="btn primary" onclick="window.print()">🖨️ ამობეჭდვა</button>
+        </div>
+    </div>
+
+    <div class="sheet">
+        <div class="head">
+            <div>
+                <div style="font-size:12pt;font-weight:700;">{{ clinic_name }}</div>
+                <div style="font-size:11pt;font-weight:700;margin-top:4px;">
+                    კვლევის / კონსულტაციის მიმართვა № ORD-{{ order.id }}
+                    {% if order.cito %}<span class="cito-pill">CITO! სასწრაფო</span>{% endif %}
+                </div>
+                <div style="font-size:9pt;color:#475569;">თარიღი: {{ order.ordered_at|date:"d.m.Y H:i" }}{% if order.department_name %} · {{ order.department_name }}{% endif %}</div>
+            </div>
+            {% if order.barcode %}
+            <div class="barcode-card">
+                <div class="barcode-bars"></div>
+                <div style="font-family:monospace;font-weight:800;font-size:11pt;">{{ order.barcode }}</div>
+                <div style="font-size:8pt;color:#475569;">TerraLab LIS სინჯის კოდი</div>
+            </div>
+            {% endif %}
+        </div>
+
+        <table>
+            <tr>
+                <th style="width:22%">პაციენტი</th>
+                <td><strong>{{ order.patient_name }}</strong></td>
+                <th style="width:20%">პირადი №</th>
+                <td><strong>{{ order.person_id|default:"—" }}</strong></td>
+            </tr>
+            <tr>
+                <th>დაბადების თარიღი</th>
+                <td>{{ order.birth_date|default:"—" }}</td>
+                <th>ისტორიის №</th>
+                <td>{{ order.card_number|default:"—" }}</td>
+            </tr>
+            {% if order.diagnosis_code or order.diagnosis_text %}
+            <tr>
+                <th>დიაგნოზი</th>
+                <td colspan="3">{{ order.diagnosis_code }} {{ order.diagnosis_text }}</td>
+            </tr>
+            {% endif %}
+        </table>
+
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:42px">#</th>
+                    <th style="width:100px">კოდი</th>
+                    <th>დანიშნული კვლევა / მომსახურება</th>
+                    <th style="width:140px">ბიომასალა</th>
+                    <th style="width:70px">რეჟიმი</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for it in order.items %}
+                <tr>
+                    <td>{{ forloop.counter }}</td>
+                    <td>{{ it.code|default:"—" }}</td>
+                    <td><strong>{{ it.name }}</strong></td>
+                    <td>{{ it.specimen|default:"—" }}</td>
+                    <td>{% if it.cito or order.cito %}<strong>CITO</strong>{% else %}გეგმ.{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {% if order.clinical_note %}
+        <div style="margin-bottom:12px;"><strong>შენიშვნა:</strong> {{ order.clinical_note }}</div>
+        {% endif %}
+
+        <div style="margin-top:18px;display:flex;justify-content:space-between;">
+            <div>დამნიშნავი ექიმი: <strong>{{ doctor_name|default:"____________________" }}</strong></div>
+            <div>მასალის აღების დრო / ექთანი: ________________________</div>
+        </div>
+
+        {% if order.barcode and specimens %}
+        <div class="tube-strip">
+            {% for sp in specimens %}
+            <div class="tube-lbl">
+                <strong>{{ order.barcode }}</strong> {% if order.cito %}[CITO]{% endif %}<br>
+                {{ order.patient_name|truncatechars:24 }}<br>
+                მასალა: <strong>{{ sp }}</strong> · {{ order.ordered_at|date:"d.m H:i" }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>

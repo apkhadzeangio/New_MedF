@@ -6,7 +6,7 @@ from typing import Any
 from django.core.cache import cache
 
 from ..c1_client import C1ReadOnlyClient
-from . import clean_c1_str as _clean_str
+from . import c1_fetch_all, clean_c1_str as _clean_str
 
 _CACHE_TTL = 1800  # 30 minutes for reference catalogs
 
@@ -16,7 +16,8 @@ def _load_ncsp_catalog(client: C1ReadOnlyClient) -> list[dict[str, str]]:
     cached = cache.get(ck)
     if cached is not None:
         return cached
-    rows = client.get_all(
+    rows = c1_fetch_all(
+        client,
         'Catalog_исNSCP',
         {
             '$select': 'Ref_Key,Code,Description,IsFolder,DeletionMark',
@@ -68,7 +69,8 @@ def _load_ready_phrases(client: C1ReadOnlyClient) -> list[dict[str, str]]:
     cached = cache.get(ck)
     if cached is not None:
         return cached
-    rows = client.get_all(
+    rows = c1_fetch_all(
+        client,
         'Catalog_ГотовыеФразы',
         {
             '$select': 'Ref_Key,Code,Description,ПривязкаКПолю,Принадлежность_Key,Тело,IsFolder,DeletionMark',

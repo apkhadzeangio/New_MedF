@@ -2,7 +2,7 @@
 from django.urls import path
 
 from . import blood, board, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
-from .emr import views as emr_views
+from .emr import his_views, views as emr_views
 from .preop.views import c1_labs as preop_c1_labs
 
 AUTH_URLS = [
@@ -175,6 +175,24 @@ API_URLS = [
     path('api/1c/emr/doc/<uuid:doc_uuid>/reopen/', emr_views.emr_doc_reopen, name='emr-doc-reopen'),
     path('api/1c/emr/doc/<uuid:doc_uuid>/sync/', emr_views.emr_doc_sync, name='emr-doc-sync'),
     path('1c/doc/<uuid:doc_uuid>/print/', emr_views.emr_doc_print, name='emr-doc-print'),
+    path('api/1c/emr/services/', his_views.his_services_search, name='emr-services'),
+    path('api/1c/emr/orders/', his_views.his_patient_orders, name='emr-orders'),
+    path('api/1c/emr/orders/create/', his_views.his_order_create, name='emr-order-create'),
+    path('api/1c/emr/orders/<uuid:order_uuid>/status/', his_views.his_order_status, name='emr-order-status'),
+    path('1c/order/<uuid:order_uuid>/print/', his_views.his_order_print, name='emr-order-print'),
+    path('api/1c/emr/mar/', his_views.his_patient_mar, name='emr-mar'),
+    path('api/1c/emr/mar/add/', his_views.his_mar_add, name='emr-mar-add'),
+    path('api/1c/emr/mar/<uuid:med_uuid>/administer/', his_views.his_mar_administer, name='emr-mar-administer'),
+    path('api/1c/emr/mar/<uuid:med_uuid>/stop/', his_views.his_mar_stop, name='emr-mar-stop'),
+    path('api/1c/emr/beds/', his_views.his_beds_map, name='emr-beds'),
+    path('api/1c/emr/registry/save/', his_views.his_patient_register, name='emr-patient-register'),
+    path('api/1c/emr/local-patient/<uuid:reg_uuid>/', his_views.his_local_patient_overview, name='emr-local-patient'),
+    path('api/1c/emr/adt/record/', his_views.his_adt_record, name='emr-adt-record'),
+    path('api/1c/emr/operations/', his_views.his_operations_journal, name='emr-operations'),
+    path('api/1c/emr/outpatient/', his_views.his_outpatient_list, name='emr-outpatient'),
+    path('api/1c/emr/outpatient/save/', his_views.his_outpatient_save, name='emr-outpatient-save'),
+    path('api/1c/emr/ehr-hub/', his_views.his_ehr_hub, name='emr-ehr-hub'),
+    path('api/1c/emr/ehr-hub/sync-batch/', his_views.his_ehr_sync_batch, name='emr-ehr-sync-batch'),
     path('cases/<int:pk>/doppler/import-1c/', c1_bridge.case_doppler_import, name='case-doppler-import-1c'),
     path('backup/download/', views.BackupDownloadView.as_view(), name='backup-download'),
 ]

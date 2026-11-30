@@ -35,6 +35,8 @@ def private_storage():
 from .board import BoardEntry, BoardPatient, BoardSeen, DutyNote, DutyReport, SiteState  # noqa: E402
 from .cases import Case, CasePhoto, CaseProcedure, DopplerStudy, FollowUpVisit, _delete_private_files  # noqa: E402
 from .emr import EmrDocument, EmrDocumentRevision, EmrSyncLog  # noqa: E402
+from .emr_hospital import EmrAdmissionMovement, EmrOutpatientVisit, EmrPatientRegistry  # noqa: E402
+from .emr_orders import EmrInpatientMedOrder, EmrServiceOrder  # noqa: E402
 from .operations import ConsentForm, Quote, RosterDay, RosterLog, RosterPerson  # noqa: E402
 from .preop import PreopFile, PreopLabImport, PreopPatient, PreopRuleSignoff  # noqa: E402
 from .prescriptions import (  # noqa: E402
@@ -59,8 +61,13 @@ __all__ = [
     'DopplerStudy',
     'DutyNote',
     'DutyReport',
+    'EmrAdmissionMovement',
     'EmrDocument',
     'EmrDocumentRevision',
+    'EmrInpatientMedOrder',
+    'EmrOutpatientVisit',
+    'EmrPatientRegistry',
+    'EmrServiceOrder',
     'EmrSyncLog',
     'FollowUpVisit',
     'Medicine',

@@ -183,6 +183,16 @@
     padding: 3px 11px; font-size: 12px; font-weight: 600;
 }
 
+/* Stage III/IV HIS Ward Cards & KPI Pills */
+.c1e-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.c1e-kpi-box { background: #fff; border: 1px solid #DFE6EE; border-radius: 10px; padding: 10px 14px; }
+.c1e-kpi-val { font-size: 22px; font-weight: 800; color: #0F766E; }
+.c1e-ward-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.c1e-ward-card { background: #fff; border: 1px solid #DFE6EE; border-radius: 10px; padding: 11px 13px; }
+.c1e-ward-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #F1F5F9; padding-bottom: 6px; margin-bottom: 8px; }
+.c1e-occ-item { padding: 5px 7px; border-radius: 6px; background: #F8FAFC; border: 1px solid #E2E8F0; margin-bottom: 5px; font-size: 12.5px; cursor: pointer; }
+.c1e-occ-item:hover { border-color: #0D9488; background: #F0FDFA; }
+
 @media print {
     .c1e-subbar, #c1e-sec-post, .c1e-side, .d-print-none { display: none !important; }
     .c1e-shell, .c1e-main-pane, .c1e-modal-body { max-height: none !important; overflow: visible !important; border: none !important; padding: 0 !important; }

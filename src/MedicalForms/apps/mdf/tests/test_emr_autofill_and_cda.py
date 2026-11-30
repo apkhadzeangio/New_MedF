@@ -143,14 +143,14 @@ class EmrAutofillAndCdaRoundTripTests(TestCase):
     def test_ncsp_and_ready_phrases_catalog_search(self) -> None:
         fake_client = MagicMock()
         fake_client.base_url = 'http://mock-1c-catalog'
-        fake_client.get_all.side_effect = [
-            [
+        fake_client.get_json.side_effect = [
+            {'value': [
                 {'Ref_Key': '10000000-0000-0000-0000-000000000001', 'Code': 'PAF20', 'Description': 'ბარძაყის არტერიის ანგიოპლასტიკა'},
                 {'Ref_Key': '10000000-0000-0000-0000-000000000002', 'Code': 'JKA10', 'Description': 'ქოლეცისტექტომია'},
-            ],
-            [
+            ]},
+            {'value': [
                 {'Ref_Key': '20000000-0000-0000-0000-000000000001', 'Description': 'პულსაცია აღდგენილია', 'Тело': 'დისტალურ არტერიებზე პულსაცია მკაფიოა.'},
-            ],
+            ]},
         ]
         ncsp_res = search_ncsp(fake_client, 'PAF')
         self.assertEqual(len(ncsp_res), 1)
