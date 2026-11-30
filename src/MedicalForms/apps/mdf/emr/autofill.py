@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.utils import timezone
+
 from ..c1_client import C1ODataError, C1ReadOnlyClient
 from ..c1_emr import emr_get_form066_detail, emr_get_patient_overview
-from ..c1_labs import fetch_patient_labs_dynamics
-from ..models import BoardPatient, Case, ConsentForm, NivForm, PreopPatient
+from ..c1_labs import fetch_patient_lab_dynamics
+from ..models import BoardPatient, Case, NivForm, PreopPatient
 from . import clean_c1_str as _clean_str
 from .schemas import CLINIC_OFFICIAL_NAME, DOCUMENT_SCHEMAS
 
@@ -45,7 +47,7 @@ def _collect_c1_context(
 
     try:
         eff_card = card_key if (card_key and card_key != 'all') else ''
-        labs = fetch_patient_labs_dynamics(client, patient_key, card_key=eff_card)
+        labs = fetch_patient_lab_dynamics(client, patient_key=patient_key, card_key=eff_card)
         summary_lines = _summarize_latest_labs(labs)
         if summary_lines:
             ctx['labs_text'] = '\n'.join(summary_lines)
@@ -80,16 +82,18 @@ def _summarize_latest_labs(labs_payload: dict[str, Any]) -> list[str]:
 
 def _collect_local_context(patient_key: str, person_id: str, patient_name: str) -> dict[str, Any]:
     local: dict[str, Any] = {'sources': []}
+    norm_name = ' '.join((patient_name or '').split())
     preop = None
     if patient_key:
         preop = PreopPatient.objects.filter(c1_patient_key=patient_key).order_by('-id').first()
     if preop is None and person_id and len(person_id) == 11 and person_id.isdigit():
-        preop = PreopPatient.objects.filter(person_id=person_id).order_by('-id').first()
+        preop = PreopPatient.objects.filter(questionnaire__person_id=person_id).order_by('-id').first()
+    if preop is None and norm_name:
+        preop = PreopPatient.objects.filter(patient_name__iexact=norm_name).order_by('-id').first()
     if preop is not None:
         local['preop'] = preop
         local['sources'].append('Pre-op ბარათი')
 
-    norm_name = ' '.join((patient_name or '').split())
     if norm_name:
         bp = BoardPatient.objects.filter(name__iexact=norm_name).order_by('-id').first()
         if bp is not None:
@@ -103,13 +107,9 @@ def _collect_local_context(patient_key: str, person_id: str, patient_name: str) 
             local['procedures'] = list(case.procedures.order_by('-performed_on', '-id')[:3])
             local['sources'].append('კონფერენცია / კათლაბი')
 
-        consent = ConsentForm.objects.filter(patient_name__iexact=norm_name).order_by('-id').first()
-        if consent is not None:
-            local['consent'] = consent
-
     niv_qs = NivForm.objects.none()
     if person_id and len(person_id) == 11:
-        niv_qs = NivForm.objects.filter(personal_number=person_id).order_by('-id')
+        niv_qs = NivForm.objects.filter(person_id=person_id).order_by('-id')
     elif norm_name:
         niv_qs = NivForm.objects.filter(patient_name__iexact=norm_name).order_by('-id')
     niv = niv_qs.first()
@@ -123,17 +123,11 @@ def _extract_niv_lines(niv: NivForm | None) -> str:
     if niv is None:
         return ''
     rows: list[str] = []
-    meds = niv.medicines if isinstance(getattr(niv, 'medicines', None), list) else []
-    for idx, m in enumerate(meds, start=1):
-        if not isinstance(m, dict):
-            continue
-        nm = str(m.get('name') or m.get('medicine') or '').strip()
-        sig = str(m.get('dosage') or m.get('note') or m.get('instructions') or '').strip()
+    for idx in range(1, 17):
+        nm = str(getattr(niv, f'm{idx}', '') or '').strip()
+        sig = str(getattr(niv, f'n{idx}', '') or '').strip()
         if nm:
-            rows.append(f'{idx}. {nm}' + (f' — {sig}' if sig else ''))
-    extra = str(getattr(niv, 'note', '') or '').strip()
-    if extra:
-        rows.append(extra)
+            rows.append(f'{len(rows) + 1}. {nm}' + (f' — {sig}' if sig else ''))
     return '\n'.join(rows)
 
 
@@ -172,8 +166,8 @@ def _merge_common_facts(c1_ctx: dict[str, Any], loc_ctx: dict[str, Any]) -> dict
 
     adm_date = _fmt_iso_date(f066.get('ДатаПоступления') or (hosps[0].get('date') if hosps else ''))
     dis_date = _fmt_iso_date(f066.get('ДатаВыписки') or (discharges[0].get('date') if discharges else ''))
-    if not adm_date and board and getattr(board, 'admitted_on', None):
-        adm_date = board.admitted_on.strftime('%d.%m.%Y')
+    if not adm_date and board and getattr(board, 'admitted_at', None):
+        adm_date = timezone.localtime(board.admitted_at).strftime('%d.%m.%Y %H:%M')
 
     diag_c1 = _clean_str(
         imap.get(f066.get('бит_КлиническийДиагнозКод_Key'))
@@ -182,23 +176,26 @@ def _merge_common_facts(c1_ctx: dict[str, Any], loc_ctx: dict[str, Any]) -> dict
         or (discharges[0].get('diagnosis') if discharges else '')
         or (hosps[0].get('diagnosis') if hosps else '')
     )
-    diag = diag_c1 or (case.diagnosis if case else '') or (board.diagnosis if board else '') or (preop.procedure if preop else '')
+    diag = diag_c1 or (case.diagnosis if case else '') or (board.diagnosis if board else '') or (preop.get_pathway_display() if preop else '')
 
     complaints = _clean_str(f066.get('бит_Жалобы') or (hosps[0].get('complaints') if hosps else ''))
     if not complaints and case and case.history:
         complaints = case.history.strip()
+    if not complaints and preop and preop.anamnesis:
+        complaints = preop.anamnesis.strip()
 
     past_hist = (case.past_history.strip() if case and case.past_history else '')
     comorb = (case.comorbidities.strip() if case and case.comorbidities else '')
 
     vitals_parts: list[str] = []
-    if preop:
-        if preop.bp_sys and preop.bp_dia:
-            vitals_parts.append(f'A/P {preop.bp_sys}/{preop.bp_dia} mmHg')
-        if preop.hr:
-            vitals_parts.append(f'PS {preop.hr}/წთ')
-        if preop.spo2:
-            vitals_parts.append(f'SpO₂ {preop.spo2}%')
+    if preop and isinstance(preop.studies, dict):
+        st = preop.studies
+        if st.get('bp_sys') and st.get('bp_dia'):
+            vitals_parts.append(f"A/P {st['bp_sys']}/{st['bp_dia']} mmHg")
+        if st.get('hr'):
+            vitals_parts.append(f"PS {st['hr']}/წთ")
+        if st.get('spo2'):
+            vitals_parts.append(f"SpO₂ {st['spo2']}%")
 
     proc_text, dev_text = _extract_case_procedures_text(procs)
     surgs_066 = (c1_ctx.get('form066') or {}).get('surgeries') or []
@@ -209,8 +206,8 @@ def _merge_common_facts(c1_ctx: dict[str, Any], loc_ctx: dict[str, Any]) -> dict
 
     studies_parts = [x for x in (c1_ctx.get('labs_text', ''), case.findings.strip() if case and case.findings else '') if x]
     board_course = '\n'.join(
-        f"{e.created_at:%d.%m %H:%M}: {e.body.strip()}"
-        for e in (loc_ctx.get('board_entries') or []) if getattr(e, 'body', '').strip()
+        f"{timezone.localtime(e.created_at):%d.%m %H:%M}: {e.text.strip()}"
+        for e in (loc_ctx.get('board_entries') or []) if getattr(e, 'text', '').strip()
     )
 
     return {
