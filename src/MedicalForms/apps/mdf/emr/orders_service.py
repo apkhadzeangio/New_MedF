@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from ..c1_client import C1ODataError, C1ReadOnlyClient
 from ..models.emr_orders import EmrInpatientMedOrder, EmrServiceOrder
-from . import clean_c1_str as _clean_str
+from . import c1_fetch_all, clean_c1_str as _clean_str
 from .c1_writer import _send_json_request, c1_write_config
 
 _GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
@@ -91,7 +91,8 @@ def _load_nomenclature_catalog(client: C1ReadOnlyClient) -> list[dict[str, str]]
     cached = cache.get(ck)
     if cached is not None:
         return cached
-    rows = client.get_all(
+    rows = c1_fetch_all(
+        client,
         'Catalog_Номенклатура',
         {
             '$select': 'Ref_Key,Code,Description,IsFolder,DeletionMark',
@@ -151,7 +152,8 @@ def _fetch_c1_patient_orders(client: C1ReadOnlyClient | None, patient_key: str, 
     if card_key and card_key != 'all' and _GUID_RE.match(card_key):
         flt += f" and МедицинскаяКарта_Key eq guid'{card_key}'"
     try:
-        rows = client.get_all(
+        rows = c1_fetch_all(
+            client,
             'Document_ЗаказПациента',
             {
                 '$select': 'Ref_Key,Number,Date,Posted,бит_ОтправлятьВТерру,НаправительныйДиагноз,МедицинскиеУслуги',
@@ -316,7 +318,8 @@ def _fetch_c1_mar_items(client: C1ReadOnlyClient | None, card_key: str) -> list[
     if client is None or not card_key or card_key == 'all' or not _GUID_RE.match(card_key):
         return []
     try:
-        rows = client.get_all(
+        rows = c1_fetch_all(
+            client,
             'InformationRegister_ЛистВрачебныхНазначенийСтационар_RecordType',
             {
                 '$select': 'Period,Active,Номенклатура_Key,ДействующиеВеществаМНН_Key,РазоваяДозаНазначено,СуточнаяДозаНазначения,Инструкция,ДатаНазначения',

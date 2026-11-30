@@ -12,7 +12,7 @@ from django.utils import timezone
 from ..c1_client import C1ODataError, C1ReadOnlyClient, _calc_age
 from ..c1_emr import emr_departments_list, emr_get_inpatients, emr_search_patients
 from ..models.emr_hospital import EmrAdmissionMovement, EmrPatientRegistry
-from . import clean_c1_str as _clean_str
+from . import c1_fetch_all, clean_c1_str as _clean_str
 
 _GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 
@@ -174,14 +174,16 @@ def _load_c1_wards_and_beds(client: C1ReadOnlyClient) -> tuple[list[dict[str, An
     cached = cache.get(ck)
     if cached is not None:
         return cached
-    wards = client.get_all(
+    wards = c1_fetch_all(
+        client,
         'Catalog_Палаты',
         {'$select': 'Ref_Key,Code,Description,Отделение_Key,Палата,Этаж,DeletionMark', '$filter': 'DeletionMark eq false'},
         page_size=500,
         max_pages=4,
         timeout=15,
     )
-    placements = client.get_all(
+    placements = c1_fetch_all(
+        client,
         'InformationRegister_РазмещениеКоекВПалатах_RecordType',
         {'$select': 'Active,Койка_Key,Палата_Key,Подразделение_Key', '$filter': 'Active eq true'},
         page_size=1000,

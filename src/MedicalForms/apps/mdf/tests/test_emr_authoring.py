@@ -16,7 +16,7 @@ SYNCED_MEDDOC_GUID = '99999999-8888-7777-6666-555555555555'
 
 
 @override_settings(
-    C1_ODATA_URL='http://1c.example.local/md_angio_01/odata/standard.odata',
+    C1_ODATA_URL='http://127.0.0.1:9/md_angio_01/odata/standard.odata',
     C1_ODATA_USER='svc_test',
     C1_ODATA_PASSWORD='secret',
     C1_WRITE_ENABLED=False,

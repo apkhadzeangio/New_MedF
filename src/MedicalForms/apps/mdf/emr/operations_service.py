@@ -12,7 +12,7 @@ from ..models import CaseProcedure
 from ..models.emr import EmrDocument
 from ..models.emr_hospital import EmrAdmissionMovement, EmrOutpatientVisit, EmrPatientRegistry
 from ..models.emr_orders import EmrServiceOrder
-from . import clean_c1_str as _clean_str
+from . import c1_fetch_all, clean_c1_str as _clean_str
 from .c1_writer import c1_write_config, sync_emr_document_to_1c
 from .orders_service import sync_service_order_to_1c
 
@@ -22,7 +22,8 @@ def _fetch_c1_operations(client: C1ReadOnlyClient | None, days: int = 60) -> lis
         return []
     since = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime('%Y-%m-%dT00:00:00')
     try:
-        rows = client.get_all(
+        rows = c1_fetch_all(
+            client,
             'InformationRegister_ЖурналОпераций',
             {
                 '$select': 'Period,Пациент_Key,МедицинскаяКарта_Key,Операция_Key,Хирург_Key,Анестезия',
@@ -154,7 +155,8 @@ def get_outpatient_queue(client: C1ReadOnlyClient | None, date_str: str = '') ->
         d_start = f'{day.isoformat()}T00:00:00'
         d_end = f'{day.isoformat()}T23:59:59'
         try:
-            raw = client.get_all(
+            raw = c1_fetch_all(
+                client,
                 'Document_ТалонАмбулаторногоПациента',
                 {
                     '$select': 'Ref_Key,Number,Date,Posted,Специалист_Key,МестоОбслуживания',
@@ -216,7 +218,8 @@ def _fetch_c1_moh_exchange_log(client: C1ReadOnlyClient | None) -> list[dict[str
     if client is None:
         return []
     try:
-        rows = client.get_all(
+        rows = c1_fetch_all(
+            client,
             'InformationRegister_бит_ИсторияОбменаМинздрав',
             {'$select': 'Period,EHRID,УспешнаяОтправка,ОтветСодержитОшибки,ТекстОшибки', '$top': '30'},
             page_size=30,
