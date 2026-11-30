@@ -292,10 +292,10 @@ class C1ReadOnlyClient:
                 {'$select': select_cols},
             ).get('value', [])
         except C1ODataError:
-            since = (datetime.datetime.now() - datetime.timedelta(days=60)).strftime('%Y-%m-%dT00:00:00')
+            since = (datetime.datetime.now() - datetime.timedelta(days=120)).strftime('%Y-%m-%dT00:00:00')
             movs = self.get_json(
                 'InformationRegister_ДвижениеПациентовВСтационаре_RecordType',
-                {'$filter': f"Period ge datetime'{since}'", '$select': select_cols, '$top': '600'},
+                {'$filter': f"Period ge datetime'{since}'", '$orderby': 'Period desc', '$select': select_cols, '$top': '2000'},
             ).get('value', [])
             movs.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
             seen: set[str] = set()
@@ -315,7 +315,7 @@ class C1ReadOnlyClient:
             discharged = ('выпис', 'выбыл', 'смерт', 'отказ', 'გაწერ')
             rows = [r for r in raw_rows if not any(m in str(r.get('ТипДвижения') or '').lower() for m in discharged)]
             rows.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
-            rows = rows[:90]
+            rows = rows[:600]
             card_map = self._fetch_cards_map([r.get('МедицинскаяКарта_Key', '') for r in rows])
             rows = [r for r in rows if not card_map.get(r.get('МедицинскаяКарта_Key', ''), {}).get('close_date')]
             pnames = self.fetch_names_by_keys('Catalog_Картотека', [r.get('Пациент_Key', '') for r in rows])

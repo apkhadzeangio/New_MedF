@@ -1,16 +1,17 @@
 @echo off
 chcp 65001 >nul
-title ramaz.ge — დაშიფრული 1C გვირაბი კლინიკიდან Contabo-მდე
-set CONTABO_HOST=ramaz.ge
-set CONTABO_USER=root
-if not "%~1"=="" set CONTABO_USER=%~1
+title ramaz.ge — 1C დაშიფრული გვირაბი (10.10.1.180 -> ramaz.ge)
+set KEY_FILE=%USERPROFILE%\.ssh\contabo_1c_tunnel
+if not exist "%KEY_FILE%" (
+    call "%~dp0connect_1c_to_site.bat"
+    exit /b 0
+)
 echo ====================================================================
-echo   1C დაშიფრული SSH გვირაბი: 10.10.1.180:80 ^<--^> %CONTABO_HOST% (127.0.0.1:11789)
-echo   როცა ეს გვირაბი ჩართულია ერთ კლინიკის კომპიუტერზე, 1C მუშაობს
-echo   ყველა ექიმისა და ექთნის კომპიუტერსა და ტელეფონზე https://ramaz.ge-ზე!
+echo   1C დაშიფრული გვირაბი აქტიურია: 10.10.1.180:80 ^<--^> ramaz.ge (127.0.0.1:11789)
+echo   პაროლის შეყვანა აღარ სჭირდება. დატოვეთ ეს ფანჯარა ჩართული.
 echo ====================================================================
 :loop
-ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -N -R 127.0.0.1:11789:10.10.1.180:80 %CONTABO_USER%@%CONTABO_HOST%
-echo კავშირი გაწყდა — ხელახლა დაკავშირება 5 წამში...
+ssh -i "%KEY_FILE%" -o ServerAliveInterval=25 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -N -R 127.0.0.1:11789:10.10.1.180:80 c1tunnel@109.199.115.88
+echo კავშირი დროებით გაწყდა — ავტომატური აღდგენა 5 წამში...
 timeout /t 5 /nobreak >nul
 goto loop

@@ -208,6 +208,7 @@ class LanBridgeHandler(BaseHTTPRequestHandler):
         return False
 
     def do_OPTIONS(self) -> None:
+        self.close_connection = True
         if self._reject_bad_origin():
             return
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -215,14 +216,17 @@ class LanBridgeHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header('Access-Control-Max-Age', '600')
         self.send_header('Content-Length', '0')
+        self.send_header('Connection', 'close')
         self.end_headers()
 
     def _send_json(self, status: int, payload: Any) -> None:
+        self.close_connection = True
         raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('Connection', 'close')
         for k, v in self._cors_headers().items():
             self.send_header(k, v)
         self.end_headers()

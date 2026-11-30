@@ -131,8 +131,8 @@ def _fetch_birth_dates(client: C1ReadOnlyClient, pkeys: list[str]) -> dict[str, 
 def _fetch_cards_full(client: C1ReadOnlyClient, card_keys: list[str]) -> dict[str, dict[str, Any]]:
     uniq = [k for k in dict.fromkeys(card_keys) if k and k != EMPTY_GUID]
     out: dict[str, dict[str, Any]] = {}
-    for i in range(0, len(uniq), 15):
-        chunk = uniq[i:i + 15]
+    for i in range(0, len(uniq), 25):
+        chunk = uniq[i:i + 25]
         filt = ' or '.join(f"Ref_Key eq guid'{k}'" for k in chunk)
         try:
             rows = client.get_json(
@@ -156,7 +156,7 @@ def _fetch_post_movements(client: C1ReadOnlyClient, dept_key: str, post_tab: str
                 flt.append(f"ПредыдущееПодразделение_Key eq guid'{dept_key}'")
             rows = client.get_json(
                 'InformationRegister_ДвижениеПациентовВСтационаре_RecordType',
-                {'$filter': ' and '.join(flt), '$select': cols, '$top': '400'},
+                {'$filter': ' and '.join(flt), '$orderby': 'Period desc', '$select': cols, '$top': '1000'},
             ).get('value', [])
             cand = [
                 r for r in rows
@@ -166,24 +166,31 @@ def _fetch_post_movements(client: C1ReadOnlyClient, dept_key: str, post_tab: str
                 return cand
         return []
 
-    try:
-        path = (
-            f"InformationRegister_ДвижениеПациентовВСтационаре/SliceLast(Condition='Подразделение_Key eq guid''{dept_key}''')"
-            if (dept_key and _GUID_RE.match(dept_key))
-            else 'InformationRegister_ДвижениеПациентовВСтационаре/SliceLast()'
-        )
-        return client.get_json(path, {'$select': cols}).get('value', [])
-    except C1ODataError:
-        flt = [f"Period ge datetime'{_days_ago_iso(90)}'"]
-        if dept_key and _GUID_RE.match(dept_key):
-            flt.append(f"Подразделение_Key eq guid'{dept_key}'")
-        movs = client.get_json(
-            'InformationRegister_ДвижениеПациентовВСтационаре_RecordType',
-            {'$filter': ' and '.join(flt), '$select': cols, '$top': '600'},
-        ).get('value', [])
-        movs.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
-        seen: set[str] = set()
-        return [r for r in movs if r.get('Пациент_Key') and not (r['Пациент_Key'] in seen or seen.add(r['Пациент_Key']))]
+    def _load_slice() -> list[dict[str, Any]]:
+        try:
+            return client.get_json(
+                'InformationRegister_ДвижениеПациентовВСтационаре/SliceLast()',
+                {'$select': cols},
+            ).get('value', [])
+        except C1ODataError:
+            movs = client.get_json(
+                'InformationRegister_ДвижениеПациентовВСтационаре_RecordType',
+                {'$filter': f"Period ge datetime'{_days_ago_iso(180)}'", '$orderby': 'Period desc', '$select': cols, '$top': '2500'},
+            ).get('value', [])
+            movs.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
+            seen_k: set[str] = set()
+            dedup = []
+            for r in movs:
+                uk = r.get('МедицинскаяКарта_Key') or r.get('Пациент_Key') or ''
+                if uk and uk not in seen_k:
+                    seen_k.add(uk)
+                    dedup.append(r)
+            return dedup
+
+    all_rows = client._cached('emr_inpatient_slice_last', 45, _load_slice)
+    if dept_key and _GUID_RE.match(dept_key):
+        return [dict(r) for r in all_rows if r.get('Подразделение_Key') == dept_key]
+    return [dict(r) for r in all_rows]
 
 
 def emr_get_inpatients(client: C1ReadOnlyClient, department_key: str = '', post_tab: str = 'active') -> dict[str, Any]:
@@ -191,15 +198,22 @@ def emr_get_inpatients(client: C1ReadOnlyClient, department_key: str = '', post_
     lookups = emr_get_lookups(client)
     raw_rows = _fetch_post_movements(client, department_key, post_tab)
     discharged_kw = ('выпис', 'выбыл', 'смерт', 'отказ', 'გაწერ')
+    raw_rows.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
     pre = []
+    seen_stay: set[str] = set()
     for r in raw_rows:
         is_dis = any(m in str(r.get('ТипДвижения') or '').lower() for m in discharged_kw)
         if post_tab == 'active' and is_dis:
             continue
+        if post_tab != 'transferred':
+            stay_k = r.get('МедицинскаяКарта_Key') or r.get('Пациент_Key') or ''
+            if stay_k:
+                if stay_k in seen_stay:
+                    continue
+                seen_stay.add(stay_k)
         r['_is_dis'] = is_dis
         pre.append(r)
-    pre.sort(key=lambda x: str(x.get('Period') or ''), reverse=True)
-    pre = pre[:160]
+    pre = pre[:1000]
 
     cards_map = _fetch_cards_full(client, [r.get('МедицинскаяКарта_Key', '') for r in pre])
     final = []
@@ -213,7 +227,7 @@ def emr_get_inpatients(client: C1ReadOnlyClient, department_key: str = '', post_
         r['_closed'] = closed
         final.append(r)
 
-    final = final[:120]
+    final = final[:600]
     pkeys = [r.get('Пациент_Key', '') for r in final]
     ckeys = [r.get('МедицинскаяКарта_Key', '') for r in final]
     pnames = client.fetch_names_by_keys('Catalog_Картотека', pkeys)
@@ -245,7 +259,7 @@ def emr_get_inpatients(client: C1ReadOnlyClient, department_key: str = '', post_
 
 def emr_search_patients(client: C1ReadOnlyClient, query: str) -> list[dict[str, Any]]:
     """Search 1C patients by 11-digit personal ID, card number, or RAM-indexed full name."""
-    hits = client.search_patients(query)[:30]
+    hits = client.search_patients(query)[:100]
     if not hits:
         return []
     pkeys = [h['patient_key'] for h in hits if h.get('patient_key')]

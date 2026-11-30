@@ -125,7 +125,10 @@ def main() -> int:
     dropin_dir = f'{unit_file}.d'
     os.makedirs(dropin_dir, exist_ok=True)
     pathlib.Path(f'{dropin_dir}/c1-portal.conf').write_text(
-        '[Service]\nEnvironment=C1_PORTAL_ENABLED=1\n', encoding='utf-8',
+        '[Service]\n'
+        'Environment=C1_PORTAL_ENABLED=1\n'
+        'Environment=C1_ODATA_URL=http://127.0.0.1:11789/md_angio_01/odata/standard.odata\n',
+        encoding='utf-8',
     )
 
     env = _load_service_env(unit_name, unit_file)

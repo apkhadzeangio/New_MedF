@@ -118,7 +118,7 @@
         var hdrs = { 'Accept': 'application/json' };
         var tok = getLanToken();
         if (tok) hdrs['X-Session-Token'] = tok;
-        return fetch(LOCAL_BASE + path, { method: 'GET', mode: 'cors', credentials: 'omit', headers: hdrs })
+        return fetch(LOCAL_BASE + path, { method: 'GET', mode: 'cors', credentials: 'omit', targetAddressSpace: 'loopback', headers: hdrs })
             .then(function (r) {
                 return r.json().catch(function () { return {}; }).then(function (d) {
                     if (r.status === 401) { setLanToken(''); setLanVk(''); showLogin(); throw new Error(d.error || '1C სესია დასრულდა'); }
@@ -1242,7 +1242,7 @@
                 var hdrs = { 'Accept': 'application/json' };
                 var tok = getLanToken();
                 if (tok) hdrs['X-Session-Token'] = tok;
-                return fetch(LOCAL_BASE + '/api/bridge/ping', { method: 'GET', mode: 'cors', credentials: 'omit', headers: hdrs })
+                return fetch(LOCAL_BASE + '/api/bridge/ping', { method: 'GET', mode: 'cors', credentials: 'omit', targetAddressSpace: 'loopback', headers: hdrs })
                     .then(function (lr) { return lr.json().then(function (ld) { return { ok: lr.ok, ld: ld }; }); })
                     .then(function (lres) {
                         if (lres.ok && lres.ld && lres.ld.ok) {
@@ -1261,9 +1261,7 @@
                     .catch(function () {
                         state.connMode = 'offline';
                         state.unreachableReason = (sd && sd.unreachable_reason) || '';
-                        if (forcePrompt) {
-                            showLogin();
-                        } else if (window.location.search.indexOf('local=1') >= 0 || state.auth || !state.serverConfigured) {
+                        if (!forcePrompt && window.location.search.indexOf('local=1') >= 0) {
                             enterApp(state.doctorName || state.username || 'ლოკალური HIS');
                         } else {
                             showLogin();
