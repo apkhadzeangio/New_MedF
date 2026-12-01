@@ -25,6 +25,9 @@
             </a>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDrop">
                 <li><a class="dropdown-item" href="{% url 'my-photo' %}">ჩემი პროფილი (ფოტო, სახელი)</a></li>
+                {% if request.user.is_superuser or request.user.is_staff or request.user.profile.is_doctor %}
+                <li><a class="dropdown-item" href="{% url 'staff' %}">თანამშრომლები (დამატება)</a></li>
+                {% endif %}
                 {% if request.user.is_staff %}
                 <li><a class="dropdown-item" href="{% url 'admin:mdf_medicine_changelist' %}">მედიკამენტების ბაზა</a></li>
                 <li><a class="dropdown-item" href="{% url 'medicine-duplicates' %}">მედიკამენტების დუბლიკატები</a></li>

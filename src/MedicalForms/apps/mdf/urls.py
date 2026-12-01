@@ -1,7 +1,7 @@
 """Domain-grouped URL routing for the MedicalForms (`mdf`) application."""
 from django.urls import path
 
-from . import blood, board, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from . import blood, board, staff, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
 from .emr import his_views, parity_views, views as emr_views
 from .preop.views import c1_labs as preop_c1_labs
 
@@ -59,6 +59,9 @@ ROSTER_AND_AUX_URLS = [
 
 # Clinical cases, photos, Doppler PDFs, and GLASS/WIfI staging
 CASE_URLS = [
+    path('staff/', staff.StaffListView.as_view(), name='staff'),
+    path('staff/new/', staff.StaffFormView.as_view(), name='staff-new'),
+    path('staff/<int:pk>/', staff.StaffFormView.as_view(), name='staff-edit'),
     path('cases/', cases.CaseListView.as_view(), name='cases'),
     path('cases/new/', cases.CaseFormView.as_view(), name='case-new'),
     path('cases/present/', cases.PresentView.as_view(), name='cases-present'),

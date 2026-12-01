@@ -40,6 +40,9 @@ STATIC_PATIENT_JS = APP_ROOT.parent.parent / 'static' / 'js' / 'preop-patient.js
 SIM_NOW = datetime.datetime(2026, 11, 25, 10, 0, 0, tzinfo=datetime.UTC)
 PATIENT_TABS = ('q', 's1', 's2', 'doc', 'dos')
 
+# The site's user menu is navigation chrome, not pre-op content: left out of the comparison so that
+# adding a menu item does not count as clinical drift.
+_USER_MENU_RE = re.compile(r'<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDrop">.*?</ul>', re.S)
 _CSRF_RE = re.compile(r'<input type="hidden" name="csrfmiddlewaretoken" value="[^"]+">')
 _PREOP_PK_URL_RE = re.compile(r'/preop/\d+/')
 _PREOP_QUERY_PK_RE = re.compile(r'([?&])preop=\d+')
@@ -254,6 +257,8 @@ class PreopGoldenSnapshotTests(TestCase):
                     )
             for page_key, exp_html in (exp_item.get('pages') or {}).items():
                 act_html = (act_item.get('pages') or {}).get(page_key, '')
+                exp_html = _USER_MENU_RE.sub('<!-- USER_MENU -->', exp_html)
+                act_html = _USER_MENU_RE.sub('<!-- USER_MENU -->', act_html)
                 if act_html != exp_html:
                     diff = ''.join(difflib.unified_diff(
                         exp_html.splitlines(keepends=True),

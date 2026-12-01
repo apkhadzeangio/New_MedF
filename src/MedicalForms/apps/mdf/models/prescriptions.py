@@ -300,6 +300,11 @@ class StaffProfile(models.Model):
         OLD = 'old', 'ძველი ხედი'
         NEW = 'new', 'ახალი ხედი'
 
+    class Role(models.TextChoices):
+        DOCTOR = 'doctor', 'ექიმი'
+        NURSE = 'nurse', 'ექთანი'
+        OTHER = 'other', 'სხვა'
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile'
     )
@@ -311,6 +316,8 @@ class StaffProfile(models.Model):
     photo = models.ImageField('ფოტო', upload_to='staff/', blank=True)
     order = models.PositiveSmallIntegerField('რიგითობა', default=0)
     show_on_login = models.BooleanField('ჩანს შესვლის გვერდზე', default=True)
+    # Existing profiles were all doctors; who may approve pre-op patients etc. depends on it.
+    role = models.CharField('როლი', max_length=10, choices=Role.choices, default=Role.DOCTOR)
     preop_ui_mode = models.CharField(
         'წინასაოპერაციოს ხედი',
         max_length=10,
@@ -326,6 +333,10 @@ class StaffProfile(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    @property
+    def is_doctor(self):
+        return self.role == self.Role.DOCTOR
 
     @property
     def doctor_name(self):
