@@ -548,3 +548,7 @@ class SeasonalTests(BaseViewTest):
         self.assertIn('pointer-events:none', source)
         self.assertIn('@media print', source)
         self.assertIn('prefers-reduced-motion', source)
+        # New Year: from 1 December to 14 January, light endless snow that pauses in a background tab
+        self.assertIn('between(d, 12, 1, 1, 14)', source)
+        self.assertIn('visibilitychange', source)
+        self.assertIn('.sz-snowcap', source)

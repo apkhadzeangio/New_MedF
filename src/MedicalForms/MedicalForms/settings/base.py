@@ -250,3 +250,6 @@ C1_PORTAL_ENABLED = env_bool('C1_PORTAL_ENABLED', False)
 C1_WRITE_ENABLED = env_bool('C1_WRITE_ENABLED', False)
 C1_WRITE_MODE = env('C1_WRITE_MODE', 'off')  # 'off' | 'http_service' | 'odata'
 C1_HTTP_SERVICE_URL = env('C1_HTTP_SERVICE_URL', '')
+
+# Date-pinned pre-op stress tests run on the day they were written (apps/mdf/tests/runner.py).
+TEST_RUNNER = 'apps.mdf.tests.runner.FrozenDateRunner'
