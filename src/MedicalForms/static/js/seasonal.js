@@ -5,6 +5,8 @@
  *   - decorations never catch clicks (pointer-events: none) and are not printed;
  *   - anything falling or flying lasts at most ~9 seconds and shows at most
  *     once every 30 minutes in a browser; a greeting shows once a day;
+ *   - New Year only: a light, slow, endless snowfall and snow on the top bar
+ *     (few small flakes, paused while the tab is in the background);
  *   - "reduce motion" in the system settings = nothing moves;
  *   - days of remembrance (9 April, 9 May) get a quiet sign only;
  *   - user menu -> "სეზონური დეკორაცია" switches everything off in this browser.
@@ -86,8 +88,9 @@
         {id: 'may9', label: '9 მაისი', solemn: true, badge: 'carnation',
             when: function (d) { return on(d, 5, 9); },
             greet: function () { return '9 მაისი — ფაშიზმზე გამარჯვების დღე. ვიხსენებთ.'; }},
-        {id: 'newyear', label: 'ახალი წელი', badge: 'hat', garland: true, fall: 'snow', sample: 'გილოცავთ ახალ წელს!',
-            when: function (d) { return between(d, 12, 18, 1, 14); },
+        {id: 'newyear', label: 'ახალი წელი', badge: 'hat', garland: true, fall: 'snow', ambient: true, snowcap: true,
+            sample: 'გილოცავთ ახალ წელს!',
+            when: function (d) { return between(d, 12, 1, 1, 14); },
             greet: function (d) {
                 if (between(d, 12, 31, 1, 2)) { return 'გილოცავთ ახალ წელს!'; }
                 if (between(d, 1, 6, 1, 7)) { return 'გილოცავთ შობას!'; }
@@ -173,9 +176,14 @@
         '.sz-greet{position:absolute;left:50%;top:100%;transform:translate(-50%,10px);background:#fff;color:#1B2437;border-radius:999px;padding:6px 16px;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(27,36,55,.15);white-space:nowrap;pointer-events:none;z-index:6;animation:sz-in 7s ease forwards}',
         '.sz-greet.solemn{background:#1B2437;color:#fff;font-weight:500}',
         '@keyframes sz-in{0%{opacity:0;transform:translate(-50%,0)}8%,85%{opacity:1;transform:translate(-50%,10px)}100%{opacity:0;transform:translate(-50%,10px)}}',
-        '@media print{.sz-layer,.sz-garland,.sz-badge,.sz-greet{display:none!important}}',
+        '.sz-ambient .sz-p{animation-name:sz-drift;animation-iteration-count:infinite;animation-fill-mode:none;opacity:.75;text-shadow:0 0 2px rgba(27,36,55,.35)}',
+        '.sz-ambient.paused .sz-p{animation-play-state:paused}',
+        '@keyframes sz-drift{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}8%{opacity:.8}90%{opacity:.7}100%{transform:translate3d(var(--dx),112vh,0) rotate(var(--rot));opacity:0}}',
+        '.sz-snowcap{position:absolute;left:0;right:0;top:100%;height:9px;pointer-events:none;z-index:4;background-repeat:repeat-x;background-size:60px 9px;filter:drop-shadow(0 2px 1px rgba(27,36,55,.18));background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 9%27%3E%3Cpath d=%27M0 0h60v3c-4 0-5 5-9 5s-4-4-8-4-5 6-10 6-5-5-9-5-4 3-8 3-4-4-8-4-6 4-8 4z%27 fill=%27%23fff%27/%3E%3C/svg%3E")}',
+        '@media print{.sz-layer,.sz-garland,.sz-badge,.sz-greet,.sz-snowcap{display:none!important}}',
         '@media (max-width:700px){.sz-greet{white-space:normal;width:86vw;text-align:center}}',
-        '@media (prefers-reduced-motion:reduce){.sz-garland i{animation:none}.sz-p{display:none}.sz-greet{animation:none;opacity:1}}'
+        '@media (prefers-reduced-motion:reduce){.sz-garland i{animation:none}.sz-p{display:none}.sz-greet{animation:none;opacity:1}}',
+        '.cs-print-doc .sz-ambient{display:none}'
     ].join('\n');
 
     function el(tag, cls, parent) {
@@ -218,6 +226,29 @@
         setTimeout(function () { layer.remove(); }, (longest + 0.5) * 1000);   // nothing keeps running
     }
 
+    /* New Year: a few flakes that keep falling slowly; paused when the tab is hidden */
+    function ambientSnow(spec) {
+        if (!spec || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { return; }
+        var layer = el('div', 'sz-layer sz-ambient', document.body);
+        layer.setAttribute('aria-hidden', 'true');
+        var count = window.innerWidth < 700 ? 9 : 16;
+        for (var i = 0; i < count; i++) {
+            var p = el('span', 'sz-p', layer);
+            var duration = rand(14, 24);
+            p.style.left = rand(0, 100) + 'vw';
+            p.style.animationDuration = duration + 's';
+            p.style.animationDelay = -rand(0, duration) + 's';          // already mid-fall on load
+            p.style.setProperty('--dx', rand(-8, 8) + 'vw');
+            p.style.setProperty('--rot', rand(-180, 180) + 'deg');
+            p.textContent = spec.chars[i % spec.chars.length];
+            p.style.fontSize = rand(9, 15) + 'px';
+            p.style.color = spec.colors[i % spec.colors.length];
+        }
+        document.addEventListener('visibilitychange', function () {
+            layer.classList.toggle('paused', document.hidden);
+        });
+    }
+
     function decorate(h, today, preview) {
         var nav = document.querySelector('.app-nav');
         var brand = document.querySelector('.app-nav .brand');
@@ -229,6 +260,10 @@
             var lights = Math.max(10, Math.round(window.innerWidth / 70));
             for (var i = 0; i < lights; i++) { el('i', '', garland); }
         }
+        if (nav && h.snowcap) {
+            el('div', 'sz-snowcap', nav).setAttribute('aria-hidden', 'true');
+        }
+        if (h.ambient && !h.solemn) { ambientSnow(FALL[h.fall]); }
         if (brand && h.badge) {
             var badge = el('span', 'sz-badge ' + (h.badge === 'hat' ? 'hat' : 'side'), brand);
             badge.innerHTML = BADGES[h.badge];
