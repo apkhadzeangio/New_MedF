@@ -40,6 +40,8 @@ STATIC_PATIENT_JS = APP_ROOT.parent.parent / 'static' / 'js' / 'preop-patient.js
 SIM_NOW = datetime.datetime(2026, 11, 25, 10, 0, 0, tzinfo=datetime.UTC)
 PATIENT_TABS = ('q', 's1', 's2', 'doc', 'dos')
 
+# Static files carry a content hash (?v=…): a change to a site-wide script is not pre-op drift.
+_STATIC_VERSION_RE = re.compile(r'\?v=[0-9A-Za-z]+')
 _CSRF_RE = re.compile(r'<input type="hidden" name="csrfmiddlewaretoken" value="[^"]+">')
 _PREOP_PK_URL_RE = re.compile(r'/preop/\d+/')
 _PREOP_QUERY_PK_RE = re.compile(r'([?&])preop=\d+')
@@ -254,6 +256,8 @@ class PreopGoldenSnapshotTests(TestCase):
                     )
             for page_key, exp_html in (exp_item.get('pages') or {}).items():
                 act_html = (act_item.get('pages') or {}).get(page_key, '')
+                exp_html = _STATIC_VERSION_RE.sub('?v=<V>', exp_html)
+                act_html = _STATIC_VERSION_RE.sub('?v=<V>', act_html)
                 if act_html != exp_html:
                     diff = ''.join(difflib.unified_diff(
                         exp_html.splitlines(keepends=True),
