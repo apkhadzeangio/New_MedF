@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if profile %}{{ profile.display_name }}{% else %}ახალი თანამშრომელი{% endif %}{% endblock %}
+
+{% block content %}
+<div class="app-main" style="max-width: 640px">
+    <a href="{% url 'staff' %}" class="small">← თანამშრომლები</a>
+    <div class="x-card">
+        <h2>{% if profile %}{{ profile.display_name }}{% else %}ახალი თანამშრომელი{% endif %}</h2>
+        {% if profile %}<div class="d-flex align-items-center gap-3">{% include "partials/avatar.html" with profile=profile size=96 %}<span class="text-muted small">ახალი ფოტოს ატვირთვა ძველს ჩაანაცვლებს.</span></div>{% endif %}
+        <form method="post" enctype="multipart/form-data" autocomplete="off" class="d-flex flex-column gap-3">
+            {% csrf_token %}
+            {% for e in form.non_field_errors %}<div class="alert alert-danger py-2 m-0">{{ e }}</div>{% endfor %}
+            {% for field in form %}
+            {% if field.name == 'show_on_login' or field.name == 'is_active' %}
+                {% if profile %}<label class="d-flex align-items-center gap-2">{{ field }} {{ field.label }}</label>{% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}{% endif %}
+            {% elif field.name == 'order' %}
+                {% if profile %}<label class="form-label m-0 d-block">{{ field.label }}<input type="number" name="order" class="form-control" min="0" max="999" value="{{ field.value|default_if_none:'' }}"></label>{% endif %}
+            {% elif field.name == 'role' %}
+                <div><div class="form-label">{{ field.label }}</div>
+                    <div class="d-flex gap-3 flex-wrap">{% for r in field %}<label class="d-flex align-items-center gap-2" style="min-height:40px"><input type="radio" name="role" value="{{ r.data.value }}" {% if r.data.selected %}checked{% endif %} required> {{ r.choice_label }}</label>{% endfor %}</div>
+                    <div class="form-text">ექთანს წინასაოპერაციო პაციენტის დადასტურება და თანამშრომლების მართვა არ შეუძლია.</div></div>
+            {% elif field.name == 'photo' %}
+                <label class="form-label m-0 d-block">{{ field.label }} <span class="small text-muted">(არასავალდებულო)</span>
+                    <input type="file" name="photo" accept="image/*" class="form-control"></label>
+                {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            {% else %}
+                <label class="form-label m-0 d-block">{{ field.label }}
+                    <input type="text" name="{{ field.name }}" class="form-control" value="{% if field.name != 'password' %}{{ field.value|default_if_none:'' }}{% endif %}" {% if field.field.disabled %}disabled{% endif %} {% if field.field.required %}required{% endif %} autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                {% if field.name == 'username' and not profile %}<div class="form-text m-0">ლათინური ასოებით, მაგ. <b>nino</b>.</div>{% endif %}
+                {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+            {% endif %}
+            {% endfor %}
+            <div class="d-flex gap-2"><button type="submit" class="x-btn primary">შენახვა</button><a href="{% url 'staff' %}" class="x-btn">გაუქმება</a></div>
+        </form>
+    </div>
+</div>
+{% endblock %}

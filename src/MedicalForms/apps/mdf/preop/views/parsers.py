@@ -206,12 +206,12 @@ def med_hold_agreement_block_reason(ev, s):
 
 
 def is_doctor_user(user):
-    """Return True if user is authorized as a clinician (superuser, staff, or has StaffProfile)."""
+    """True for a clinician: superuser, staff, or a profile with the "doctor" role (nurses are not)."""
     if not user or not getattr(user, 'is_authenticated', False):
         return False
     if user.is_superuser or user.is_staff:
         return True
-    return StaffProfile.objects.filter(user_id=user.pk).exists()
+    return StaffProfile.objects.filter(user_id=user.pk, role=StaffProfile.Role.DOCTOR).exists()
 
 
 def resolve_doctor_user(raw_id):

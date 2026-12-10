@@ -22,6 +22,9 @@ from apps.mdf.preop.plain_ka import scrub_plain_ka
 from apps.mdf.preop.registry import REGISTRY_VERSION, RULES_BY_ID, match_rule_for_text
 from apps.mdf.preop.views.board import _build_handoff_tasks
 
+# the page's own timestamps of "now" (e.g. 'ამობეჭდვა: 01.12.2026 13:03') must not count as medication dates
+_PRINTED_AT_RE = re.compile(r'\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}')
+
 TODAY = datetime.date(2026, 11, 27)
 OP_DATE = (TODAY + datetime.timedelta(days=10)).isoformat()
 
@@ -119,10 +122,10 @@ class PreopStressFixesR19Tests(TestCase):
             script = build_phone_med_script(p, ev, TODAY)
             self.assertEqual(script['stop_rows'], [], label)
             self.assertEqual(script['caution_rows'], [], label)
-            guide_html = self.c_doc.get(reverse('preop-patient-guide', args=[p.pk])).content.decode('utf-8')
+            guide_html = _PRINTED_AT_RE.sub('', self.c_doc.get(reverse('preop-patient-guide', args=[p.pk])).content.decode('utf-8'))
             self.assertNotIn('01.12', guide_html, label)
             self.assertNotIn('02.12', guide_html, label)
-            pp_html = self.c_doc.get(reverse('preop-passport', args=[p.pk])).content.decode('utf-8')
+            pp_html = _PRINTED_AT_RE.sub('', self.c_doc.get(reverse('preop-passport', args=[p.pk])).content.decode('utf-8'))
             self.assertNotIn('01.12', pp_html, label)
             self.assertNotIn('საოპერაციოში შეყვანა დაშვებულია', pp_html, label)
 

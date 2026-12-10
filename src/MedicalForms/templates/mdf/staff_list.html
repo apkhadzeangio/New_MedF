@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}თანამშრომლები{% endblock %}
+
+{% block content %}
+<div class="app-main" style="max-width: 860px">
+    <div class="page-head">
+        <h1>თანამშრომლები <span class="count">· {{ profiles|length }}</span></h1>
+        <a class="x-btn primary" href="{% url 'staff-new' %}">+ თანამშრომელი</a>
+    </div>
+    <div class="x-card st-list">
+        {% for p in profiles %}
+        <a class="st-row{% if not p.user.is_active %} off{% endif %}" href="{% url 'staff-edit' p.pk %}">
+            {% include "partials/avatar.html" with profile=p size=48 %}
+            <span class="st-who"><b>{{ p.display_name }}</b><small>{{ p.full_name|default:'' }}{% if p.full_name %} · {% endif %}{{ p.user.username }}</small></span>
+            <span class="st-role {{ p.role }}">{{ p.get_role_display }}</span>
+            {% if not p.user.is_active %}<span class="st-flag">გამორთულია</span>{% elif not p.show_on_login %}<span class="st-flag">შესვლის გვერდზე არ ჩანს</span>{% endif %}
+        </a>
+        {% empty %}
+        <p class="text-muted m-0">თანამშრომელი ჯერ არ არის.</p>
+        {% endfor %}
+    </div>
+</div>
+<style>
+.st-list { gap: 0; padding: 6px 12px; }
+.st-row { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border-bottom: 1px solid var(--line-soft); color: inherit; text-decoration: none; flex-wrap: wrap; }
+.st-row:last-child { border-bottom: 0; }
+.st-row:hover { background: var(--page); }
+.st-row.off { opacity: .55; }
+.st-who { display: flex; flex-direction: column; flex: 1 1 180px; min-width: 0; }
+.st-who small { color: var(--muted); }
+.st-role { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--line-soft); }
+.st-role.doctor { background: var(--accent-soft); color: var(--accent-dark); }
+.st-role.nurse { background: var(--ward-soft); color: var(--ward); }
+.st-flag { font-size: 12px; color: var(--muted); }
+</style>
+{% endblock %}
