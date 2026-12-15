@@ -7,9 +7,10 @@ import { useRead } from "../hooks/useRead.ts";
 interface PatientSearchBarProps {
   recentPatients: PatientSearchItem[];
   onSelectPatient: (patient: PatientSearchItem) => void;
+  disableSlashShortcut?: boolean;
 }
 
-export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSearchBarProps) {
+export function PatientSearchBar({ recentPatients, onSelectPatient, disableSlashShortcut = false }: PatientSearchBarProps) {
   const input = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -33,9 +34,19 @@ export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSea
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+        setOpen(true);
+        return;
+      }
+      if (disableSlashShortcut) return;
       const target = e.target as HTMLElement | null;
-      if (e.key !== "/" || e.altKey || e.ctrlKey || e.metaKey || target?.isContentEditable ||
-          target?.matches("input, textarea, select") || document.querySelector('[aria-modal="true"]')) return;
+      const isSlash = e.key === "/" || (!e.shiftKey && e.code === "Slash");
+      if (!isSlash || e.altKey || e.ctrlKey || e.metaKey || target?.isContentEditable ||
+          target?.matches("input, textarea, select")) return;
       e.preventDefault();
       input.current?.focus();
       input.current?.select();
@@ -50,7 +61,7 @@ export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSea
       window.removeEventListener("keydown", shortcut);
       document.removeEventListener("pointerdown", outside);
     };
-  }, []);
+  }, [disableSlashShortcut]);
 
   useEffect(() => {
     if (expanded) document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" });
@@ -106,7 +117,7 @@ export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSea
         {query.text ? (
           <button className="search-clear-btn" type="button" aria-label="ძებნის გასუფთავება"
             onClick={() => { edit(""); input.current?.focus(); }}>✕</button>
-        ) : <kbd className="search-shortcut-hint">/</kbd>}
+        ) : <kbd className="search-shortcut-hint">{disableSlashShortcut ? "Ctrl+K" : "/"}</kbd>}
       </div>
       {expanded && (
         <div className="search-dropdown">

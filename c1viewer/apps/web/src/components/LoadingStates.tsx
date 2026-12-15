@@ -49,7 +49,7 @@ export function WardTableSkeleton({ onRetry }: { onRetry?: () => void }) {
           <tr>
             <th className="ward-col-room">პალატა</th>
             <th className="ward-col-name">პაციენტი</th>
-            <th className="ward-col-adm">შემოსვლა</th>
+            <th className="ward-col-days">დღე</th>
             <th className="ward-col-diag">ძირითადი დიაგნოზი</th>
             <th className="ward-col-lab">ანალიზები</th>
             <th className="ward-col-doc">დოკუმენტები</th>
@@ -57,12 +57,12 @@ export function WardTableSkeleton({ onRetry }: { onRetry?: () => void }) {
         </thead>
         <tbody>
           {WARD_SKELETON_WIDTHS.map((w, i) => (
-            <tr key={i}>
-              <td><span className="sk-bar" style={{ width: "44px", height: "22px" }} /></td>
-              <td><span className="sk-bar" style={{ width: w.name }} /><span className="sk-bar sk-bar-sm" style={{ width: "48%" }} /></td>
-              <td><span className="sk-bar" style={{ width: "78%" }} /><span className="sk-bar sk-bar-sm" style={{ width: "54%" }} /></td>
+            <tr key={i} className="ward-row">
+              <td><span className="sk-bar" style={{ width: "42px", height: "20px" }} /></td>
+              <td><span className="sk-bar" style={{ width: w.name }} /></td>
+              <td><span className="sk-bar" style={{ width: "68%" }} /></td>
               <td><span className="sk-bar" style={{ width: w.diag }} /></td>
-              <td><span className="sk-bar" style={{ width: "70%" }} /></td>
+              <td><span className="sk-bar" style={{ width: "74%" }} /></td>
               <td><span className="sk-bar" style={{ width: "70%" }} /></td>
             </tr>
           ))}

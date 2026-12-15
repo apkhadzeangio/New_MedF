@@ -1,10 +1,14 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { WardClinicalFilter } from "../components/wardFilters.ts";
 
 type Scope = "in-room" | "pre-op" | "all";
 export interface WardView {
   scope: Scope;
   room: string;
   filter: string;
+  onlyMine: boolean;
+  clinicalFilter: WardClinicalFilter;
+  selectedKey: string | null;
   scrollY: number;
   anchor?: string;
 }
@@ -14,6 +18,9 @@ export function useWardViewState(departmentId: string, memory: Map<string, WardV
   const [roomScope, setRoomScope] = useState<Scope>(initial?.scope ?? "in-room");
   const [selectedRoom, setSelectedRoom] = useState(initial?.room ?? "ALL");
   const [filterText, setFilterText] = useState(initial?.filter ?? "");
+  const [onlyMine, setOnlyMine] = useState(initial?.onlyMine ?? false);
+  const [clinicalFilter, setClinicalFilter] = useState<WardClinicalFilter>(initial?.clinicalFilter ?? "all");
+  const [selectedKey, setSelectedKey] = useState<string | null>(initial?.selectedKey ?? null);
   const [notice, setNotice] = useState("");
   const anchor = useRef(initial?.anchor);
   const restored = useRef(false);
@@ -36,9 +43,18 @@ export function useWardViewState(departmentId: string, memory: Map<string, WardV
   }, [loaded, initial]);
 
   const remember = useCallback(() => {
-    memory.set(departmentId, { scope: roomScope, room: selectedRoom, filter: filterText,
-      scrollY: window.scrollY, anchor: anchor.current });
-  }, [departmentId, memory, roomScope, selectedRoom, filterText]);
+    memory.set(departmentId, {
+      scope: roomScope,
+      room: selectedRoom,
+      filter: filterText,
+      onlyMine,
+      clinicalFilter,
+      selectedKey,
+      scrollY: window.scrollY,
+      anchor: anchor.current,
+    });
+  }, [departmentId, memory, roomScope, selectedRoom, filterText, onlyMine, clinicalFilter, selectedKey]);
+
   useLayoutEffect(() => {
     remember();
     const track = () => remember();
@@ -46,6 +62,15 @@ export function useWardViewState(departmentId: string, memory: Map<string, WardV
     return () => window.removeEventListener("scroll", track);
   }, [remember]);
 
-  return { roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
-    notice, setNotice, buttons, mark: (key: string) => { anchor.current = key; remember(); } };
+  return {
+    roomScope, setRoomScope,
+    selectedRoom, setSelectedRoom,
+    filterText, setFilterText,
+    onlyMine, setOnlyMine,
+    clinicalFilter, setClinicalFilter,
+    selectedKey, setSelectedKey,
+    notice, setNotice,
+    buttons,
+    mark: (key: string) => { anchor.current = key; remember(); },
+  };
 }

@@ -4,6 +4,7 @@ import { App } from "./App.tsx";
 import "./styles.css";
 import "./clinical.css";
 import "./loading.css";
+import "./ward.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

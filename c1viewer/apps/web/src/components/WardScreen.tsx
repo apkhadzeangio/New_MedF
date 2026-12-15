@@ -1,17 +1,23 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  TARGET_WARD_DEPARTMENTS,
-  type PatientSearchItem,
-  type WardListResponse,
-  type WardPatientItem,
+  POSTOP_ICU_DEPARTMENT_ID, TARGET_WARD_DEPARTMENTS,
+  type PatientSearchItem, type WardListResponse, type WardPatientItem,
 } from "@1c-to-1r/shared";
 import type { PatientTarget } from "./PatientScreen.tsx";
 import { useWardViewState, type WardView } from "../hooks/useWardViewState.ts";
-import { WardRow, type PreviewMode } from "./WardRowDetails.tsx";
+import { useWardKeyboard } from "../hooks/useWardKeyboard.ts";
+import { WardRow } from "./WardRow.tsx";
+import type { PreviewMode } from "./WardRowDetails.tsx";
+import { WardToolbar, type WardRoomScope } from "./WardToolbar.tsx";
 import { ReadError } from "./ReadError.tsx";
 import { WardTableSkeleton } from "./LoadingStates.tsx";
 import { computeWardFreshness, isAuthErrorMessage } from "./freshness.ts";
 import { ApiError, fetchWardPatients } from "../api/client.ts";
+import {
+  computeWardFilterCounts, extractWardDoctors, getTbilisiDayKey, isPatientDischargeToday,
+  isPatientMine, loadDischargeMarked, loadMyDoctor, loadPinnedPatients, matchesClinicalFilter,
+  saveMyDoctor, toggleDischargeMarked, togglePinnedPatient, type WardClinicalFilter,
+} from "./wardFilters.ts";
 
 interface WardScreenProps {
   departmentId: string;
@@ -19,16 +25,10 @@ interface WardScreenProps {
   onSelectPatient: (item: PatientSearchItem, target: PatientTarget) => void;
 }
 
-type WardRoomScope = "in-room" | "pre-op" | "all";
+const wardKey = (p: WardPatientItem) => `${p.patientId}:${p.episodeId ?? "none"}`;
+const rowDomId = (key: string) => `ward-row-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
-function wardKey(p: WardPatientItem) {
-  return `${p.patientId}:${p.episodeId ?? "none"}`;
-}
-
-export function WardScreen({
-  departmentId, memory,
-  onSelectPatient,
-}: WardScreenProps) {
+export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreenProps) {
   const [ward, setWard] = useState<WardListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -36,14 +36,33 @@ export function WardScreen({
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [authExpired, setAuthExpired] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [roomsOpen, setRoomsOpen] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => loadPinnedPatients());
+  const [selectedDoctor, setSelectedDoctor] = useState<string>(() => loadMyDoctor());
+  const [dischargeIds, setDischargeIds] = useState<Set<string>>(() => loadDischargeMarked());
+  const dischargeDayRef = useRef(getTbilisiDayKey());
 
-  const { roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
-    notice, setNotice, buttons, mark } = useWardViewState(departmentId, memory, !!ward);
+  const {
+    roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
+    onlyMine, setOnlyMine, clinicalFilter, setClinicalFilter, selectedKey, setSelectedKey,
+    notice, setNotice, buttons, mark,
+  } = useWardViewState(departmentId, memory, !!ward);
+
   const [expanded, setExpanded] = useState<{ key: string; mode: PreviewMode } | null>(null);
   const refresh = useRef<() => void>(() => {});
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const selectedViaArrows = useRef(false);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    const id = window.setInterval(() => {
+      const now = new Date();
+      setNowTick(now.getTime());
+      const nextDay = getTbilisiDayKey(now);
+      if (nextDay !== dischargeDayRef.current) {
+        dischargeDayRef.current = nextDay;
+        setDischargeIds(loadDischargeMarked(undefined, now));
+      }
+    }, 30_000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -92,57 +111,47 @@ export function WardScreen({
         }
       }
     }
-    refresh.current = () => {
-      stoppedForAuth = false;
-      void read(true, false);
-    };
-    const poll = () => {
-      if (!stoppedForAuth) void read(false, true);
-    };
+    refresh.current = () => { stoppedForAuth = false; void read(true, false); };
+    const poll = () => { if (!stoppedForAuth) void read(false, true); };
     void read(false, false);
     timer = window.setInterval(poll, 60_000);
     document.addEventListener("visibilitychange", poll);
-    return () => {
-      pending?.abort();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", poll);
-    };
+    return () => { pending?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
   }, [departmentId]);
 
-  const effectiveScope: WardRoomScope =
-    ward && ward.preOpCount === 0 ? "all" : roomScope;
+  const allPatients = ward?.patients ?? [];
+  const effectiveScope: WardRoomScope = ward && ward.preOpCount === 0 ? "all" : roomScope;
+  const doctors = useMemo(() => extractWardDoctors(allPatients), [allPatients]);
 
   const scopedPatients = useMemo(() => {
     if (!ward) return [];
-    if (effectiveScope === "in-room") {
-      return ward.patients.filter(p => !p.isPreOpRoom);
-    }
-    if (effectiveScope === "pre-op") {
-      return ward.patients.filter(p => p.isPreOpRoom);
-    }
+    if (effectiveScope === "in-room") return ward.patients.filter(p => !p.isPreOpRoom);
+    if (effectiveScope === "pre-op") return ward.patients.filter(p => p.isPreOpRoom);
     return ward.patients;
   }, [ward, effectiveScope]);
 
+  const counts = useMemo(() => {
+    const base = computeWardFilterCounts(allPatients, { pinnedIds, selectedDoctor, dischargeIds, onlyMine });
+    const scopedAll = onlyMine
+      ? scopedPatients.filter(p => isPatientMine(p, pinnedIds, selectedDoctor)).length
+      : scopedPatients.length;
+    return { ...base, all: scopedAll };
+  }, [allPatients, scopedPatients, pinnedIds, selectedDoctor, dischargeIds, onlyMine]);
+
   const roomChips = useMemo(() => {
-    const counts = new Map<string, { count: number; order: number }>();
+    const map = new Map<string, { count: number; order: number }>();
     for (const p of scopedPatients) {
-      const prev = counts.get(p.roomName);
+      const prev = map.get(p.roomName);
       if (prev) prev.count++;
-      else counts.set(p.roomName, { count: 1, order: p.roomSortOrder });
+      else map.set(p.roomName, { count: 1, order: p.roomSortOrder });
     }
-    return [...counts.entries()]
-      .sort((a, b) => {
-        if (a[1].order !== b[1].order) return a[1].order - b[1].order;
-        return a[0].localeCompare(b[0], "ka");
-      })
+    return [...map.entries()]
+      .sort((a, b) => (a[1].order !== b[1].order ? a[1].order - b[1].order : a[0].localeCompare(b[0], "ka")))
       .map(([name, info]) => ({ name, count: info.count }));
   }, [scopedPatients]);
 
   useEffect(() => {
-    if (
-      ward && selectedRoom !== "ALL" &&
-      !roomChips.some(r => r.name === selectedRoom)
-    ) {
+    if (ward && selectedRoom !== "ALL" && !roomChips.some(r => r.name === selectedRoom)) {
       setSelectedRoom("ALL");
       setNotice("არჩეული პალატა სიაში აღარ არის.");
     }
@@ -150,44 +159,97 @@ export function WardScreen({
 
   const visiblePatients = useMemo(() => {
     let list = scopedPatients;
-    if (selectedRoom !== "ALL") {
-      list = list.filter(p => p.roomName === selectedRoom);
-    }
+    if (onlyMine) list = list.filter(p => isPatientMine(p, pinnedIds, selectedDoctor));
+    if (clinicalFilter !== "all") list = list.filter(p => matchesClinicalFilter(p, clinicalFilter, dischargeIds));
+    if (selectedRoom !== "ALL") list = list.filter(p => p.roomName === selectedRoom);
     const q = filterText.trim().toLowerCase();
     if (q) {
-      list = list.filter(
-        p =>
-          p.fullName.toLowerCase().includes(q) ||
-          p.roomName.toLowerCase().includes(q) ||
-          p.episodeNumber.toLowerCase().includes(q) ||
-          p.primaryDiagnosis.toLowerCase().includes(q)
+      list = list.filter(p =>
+        p.fullName.toLowerCase().includes(q) || p.roomName.toLowerCase().includes(q) ||
+        (p.bedName ?? "").toLowerCase().includes(q) || p.episodeNumber.toLowerCase().includes(q) ||
+        p.primaryDiagnosis.toLowerCase().includes(q) || (p.attendingDoctorName ?? "").toLowerCase().includes(q)
       );
     }
     return list;
-  }, [scopedPatients, selectedRoom, filterText]);
+  }, [scopedPatients, onlyMine, pinnedIds, selectedDoctor, clinicalFilter, dischargeIds, selectedRoom, filterText]);
 
-  // Filtering out a row or removing it on refresh also closes its on-demand request.
+  const visibleKeys = useMemo(() => visiblePatients.map(wardKey), [visiblePatients]);
+
   useEffect(() => {
-    if (expanded && !visiblePatients.some(p => wardKey(p) === expanded.key)) setExpanded(null);
-  }, [visiblePatients, expanded]);
+    if (expanded && !visibleKeys.includes(expanded.key)) setExpanded(null);
+  }, [visibleKeys, expanded]);
 
-  function handleOpenPatient(p: WardPatientItem, key: string, target?: PatientTarget) {
+  const handleOpenPatient = useCallback((p: WardPatientItem, key: string, target?: PatientTarget) => {
     mark(key);
-    onSelectPatient(
-      { id: p.patientId, fullName: p.fullName, cards: [] },
-      { ...target, episodeId: p.episodeId || null, knownName: p.fullName }
-    );
-  }
+    onSelectPatient({ id: p.patientId, fullName: p.fullName, cards: [] }, { ...target, episodeId: p.episodeId || null, knownName: p.fullName });
+  }, [mark, onSelectPatient]);
+
+  const handleToggleMine = useCallback(() => {
+    const next = !onlyMine;
+    setOnlyMine(next);
+    if (next && effectiveScope !== "all") {
+      const hasOutside = allPatients.some(p => isPatientMine(p, pinnedIds, selectedDoctor) && !scopedPatients.includes(p));
+      if (hasOutside) {
+        setRoomScope("all");
+        setSelectedRoom("ALL");
+      }
+    }
+  }, [onlyMine, setOnlyMine, effectiveScope, allPatients, scopedPatients, pinnedIds, selectedDoctor, setRoomScope, setSelectedRoom]);
+
+  const handleSelectDoctor = useCallback((name: string) => {
+    setSelectedDoctor(name);
+    saveMyDoctor(name);
+    if (onlyMine && effectiveScope !== "all") {
+      const hasOutside = allPatients.some(p => isPatientMine(p, pinnedIds, name) && !scopedPatients.includes(p));
+      if (hasOutside) {
+        setRoomScope("all");
+        setSelectedRoom("ALL");
+      }
+    }
+  }, [onlyMine, effectiveScope, allPatients, scopedPatients, pinnedIds, setRoomScope, setSelectedRoom]);
+
+  const handleSelectClinicalFilter = useCallback((next: WardClinicalFilter) => {
+    setClinicalFilter(next);
+    if (next !== "all" && effectiveScope !== "all") {
+      const hasOutside = allPatients.some(
+        p => (!onlyMine || isPatientMine(p, pinnedIds, selectedDoctor)) &&
+          matchesClinicalFilter(p, next, dischargeIds) && !scopedPatients.includes(p)
+      );
+      if (hasOutside) {
+        setRoomScope("all");
+        setSelectedRoom("ALL");
+      }
+    }
+  }, [setClinicalFilter, effectiveScope, allPatients, scopedPatients, onlyMine, pinnedIds, selectedDoctor, dischargeIds, setRoomScope, setSelectedRoom]);
+
+  const resetFilters = useCallback(() => {
+    setOnlyMine(false);
+    setClinicalFilter("all");
+    setSelectedRoom("ALL");
+    setRoomScope("all");
+    setFilterText("");
+    selectedViaArrows.current = false;
+  }, [setOnlyMine, setClinicalFilter, setSelectedRoom, setRoomScope, setFilterText]);
+
+  const closeExpanded = useCallback(() => setExpanded(null), []);
+  const closeRooms = useCallback(() => setRoomsOpen(false), []);
+  const clearFilterText = useCallback(() => setFilterText(""), [setFilterText]);
+  const hasActiveFilters = onlyMine || clinicalFilter !== "all" || selectedRoom !== "ALL" || effectiveScope === "pre-op" || Boolean(filterText.trim());
+  const hasPinnedOnWard = useMemo(() => allPatients.some(p => pinnedIds.has(p.patientId)), [allPatients, pinnedIds]);
+
+  useWardKeyboard({
+    visibleKeys, visiblePatients, wardKey, rowDomId, selectedKey, setSelectedKey,
+    selectedViaArrows, searchInputRef, expanded: Boolean(expanded), closeExpanded,
+    roomsOpen, closeRooms, filterText, clearFilterText,
+    hasActiveFilters: onlyMine || clinicalFilter !== "all" || selectedRoom !== "ALL" || effectiveScope === "pre-op",
+    resetFilters, onOpenPatient: handleOpenPatient,
+  });
 
   const freshness = computeWardFreshness({
-    fetchedAt: ward?.fetchedAt,
-    fromCache: ward?.fromCache,
-    loading,
-    refreshing,
-    error,
-    isAuthExpired: authExpired,
-    now: new Date(nowTick),
+    fetchedAt: ward?.fetchedAt, fromCache: ward?.fromCache,
+    loading, refreshing, error, isAuthExpired: authExpired, now: new Date(nowTick),
   });
+  const isIcu = departmentId === POSTOP_ICU_DEPARTMENT_ID;
 
   return (
     <section className="ward-screen" aria-label="განყოფილების პაციენტების სია">
@@ -203,20 +265,12 @@ export function WardScreen({
               <div className="ward-summary-badges">
                 <span className="ward-stat-pill is-beds">
                   პალატებში: <b>{ward.inRoomCount}</b>
-                  {ward.physicalBeds && ward.inRoomCount <= ward.physicalBeds
-                    ? ` / ${ward.physicalBeds} საწოლი`
-                    : ""}
+                  {ward.physicalBeds && ward.inRoomCount <= ward.physicalBeds ? ` / ${ward.physicalBeds} საწოლი` : ""}
                 </span>
               </div>
             )}
-
-            <button
-              type="button"
-              className="ward-refresh-btn"
-              disabled={loading || refreshing || authExpired}
-              onClick={() => refresh.current()}
-              title="განყოფილების სიის განახლება 1C-დან"
-            >
+            <button type="button" className="ward-refresh-btn" disabled={loading || refreshing || authExpired}
+              onClick={() => refresh.current()} title="განყოფილების სიის განახლება 1C-დან">
               {refreshing ? "განახლება…" : "↻ განახლება"}
             </button>
           </div>
@@ -225,121 +279,42 @@ export function WardScreen({
         {refreshing && <div className="refresh-progress-bar" role="progressbar" aria-label="სია ახლდება" />}
 
         {ward && (authExpired || error) && (
-          <ReadError
-            label="განყოფილების სია"
-            retry={() => refresh.current()}
-            reason={error}
-            status={authExpired ? 401 : errorStatus}
-            variant="banner"
-            staleDataVisible={!authExpired}
-          />
+          <ReadError label="განყოფილების სია" retry={() => refresh.current()} reason={error}
+            status={authExpired ? 401 : errorStatus} variant="banner" staleDataVisible={!authExpired} />
         )}
 
         {loading && !ward ? (
           <WardTableSkeleton onRetry={() => refresh.current()} />
         ) : (error || authExpired) && !ward ? (
-          <ReadError
-            label="განყოფილების სია"
-            retry={() => refresh.current()}
-            reason={error}
-            status={authExpired ? 401 : errorStatus}
-          />
+          <ReadError label="განყოფილების სია" retry={() => refresh.current()} reason={error}
+            status={authExpired ? 401 : errorStatus} />
         ) : ward ? (
           <div className="ward-body">
-            <div className="ward-filters-bar">
-              {ward.preOpCount > 0 && (
-                <div
-                  className="ward-scope-segmented"
-                  role="group"
-                  aria-label="პალატის რეჟიმი"
-                >
-                  <button
-                    type="button"
-                    className={`ward-scope-btn ${
-                      effectiveScope === "in-room" ? "is-active" : ""
-                    }`}
-                    onClick={() => {
-                      setRoomScope("in-room");
-                      setSelectedRoom("ALL");
-                    }}
-                  >
-                    პალატებში ({ward.inRoomCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={`ward-scope-btn ${
-                      effectiveScope === "pre-op" ? "is-active" : ""
-                    }`}
-                    onClick={() => {
-                      setRoomScope("pre-op");
-                      setSelectedRoom("ALL");
-                    }}
-                  >
-                    წინასაოპერაციო კვლევები ({ward.preOpCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={`ward-scope-btn ${
-                      effectiveScope === "all" ? "is-active" : ""
-                    }`}
-                    onClick={() => {
-                      setRoomScope("all");
-                      setSelectedRoom("ALL");
-                    }}
-                  >
-                    ყველა ({ward.totalCount})
-                  </button>
-                </div>
-              )}
+            <WardToolbar
+              onlyMine={onlyMine} onToggleMine={handleToggleMine}
+              selectedDoctor={selectedDoctor} doctors={doctors} onSelectDoctor={handleSelectDoctor}
+              hasPinned={hasPinnedOnWard} clinicalFilter={clinicalFilter}
+              onSelectClinicalFilter={handleSelectClinicalFilter} counts={counts}
+              effectiveScope={effectiveScope} onSelectRoomScope={setRoomScope}
+              preOpCount={ward.preOpCount} inRoomCount={ward.inRoomCount} totalCount={ward.totalCount}
+              roomChips={roomChips} selectedRoom={selectedRoom} onSelectRoom={setSelectedRoom}
+              roomsOpen={roomsOpen} onToggleRooms={() => setRoomsOpen(v => !v)}
+              filterText={filterText} onFilterTextChange={v => { setFilterText(v); selectedViaArrows.current = false; }}
+              searchInputRef={searchInputRef} onResetAll={resetFilters}
+            />
 
-              <div className="ward-inline-search-wrap">
-                <input
-                  type="search"
-                  className="ward-inline-search"
-                  value={filterText}
-                  onChange={e => setFilterText(e.target.value)}
-                  placeholder="ამ სიაში · გვარი, პალატა, დიაგნოზი"
-                  aria-label="განყოფილების პაციენტების ფილტრი"
-                />
-              </div>
-            </div>
-
-            {roomChips.length > 1 && (
-              <div className="filter-pills-bar ward-room-pills">
-                <button
-                  type="button"
-                  className={`filter-pill ${
-                    selectedRoom === "ALL" ? "is-active" : ""
-                  }`}
-                  onClick={() => setSelectedRoom("ALL")}
-                >
-                  <span>ყველა პალატა</span>
-                  <span className="pill-count">{scopedPatients.length}</span>
-                </button>
-                {roomChips.map(rc => (
-                  <button
-                    key={rc.name}
-                    type="button"
-                    className={`filter-pill ${
-                      selectedRoom === rc.name ? "is-active" : ""
-                    }`}
-                    onClick={() =>
-                      setSelectedRoom(prev =>
-                        prev === rc.name ? "ALL" : rc.name
-                      )
-                    }
-                  >
-                    <span>{rc.name}</span>
-                    <span className="pill-count">{rc.count}</span>
-                  </button>
-                ))}
+            {notice && (
+              <div className="scope-note" role="status">
+                {notice} <button type="button" className="clinical-link" onClick={() => setNotice("")}>დახურვა</button>
               </div>
             )}
 
-            {notice && <div className="scope-note" role="status">{notice} <button type="button" className="clinical-link" onClick={() => setNotice("")}>დახურვა</button></div>}
             {visiblePatients.length === 0 ? (
               <div className="empty-state-box">
                 <p>არჩეული ფილტრით განყოფილებაში პაციენტი არ მოიძებნა.</p>
+                {hasActiveFilters && (
+                  <button type="button" className="secondary-action-btn" onClick={resetFilters}>ფილტრების გასუფთავება</button>
+                )}
               </div>
             ) : (
               <div className="ward-table-wrap">
@@ -348,7 +323,7 @@ export function WardScreen({
                     <tr>
                       <th className="ward-col-room">პალატა</th>
                       <th className="ward-col-name">პაციენტი</th>
-                      <th className="ward-col-adm">შემოსვლა</th>
+                      <th className="ward-col-days">დღე</th>
                       <th className="ward-col-diag">ძირითადი დიაგნოზი</th>
                       <th className="ward-col-lab">ანალიზები</th>
                       <th className="ward-col-doc">დოკუმენტები</th>
@@ -357,15 +332,37 @@ export function WardScreen({
                   <tbody>
                     {visiblePatients.map(p => {
                       const key = wardKey(p);
-                      return <WardRow key={key} patient={p} mode={expanded?.key === key ? expanded.mode : undefined}
-                        open={target => handleOpenPatient(p, key, target)}
-                        nameRef={el => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }}
-                        toggle={mode => setExpanded(prev => prev?.key === key && prev.mode === mode ? null : { key, mode })} />;
+                      return (
+                        <WardRow
+                          key={key} patient={p} rowDomId={rowDomId(key)} isIcu={isIcu}
+                          isPinned={pinnedIds.has(p.patientId)}
+                          isDischargeToday={isPatientDischargeToday(p, dischargeIds)}
+                          isDischargeMarked={dischargeIds.has(p.patientId)}
+                          isSelected={selectedKey === key}
+                          mode={expanded?.key === key ? expanded.mode : undefined}
+                          open={target => handleOpenPatient(p, key, target)}
+                          toggle={mode => setExpanded(prev => prev?.key === key && prev.mode === mode ? null : { key, mode })}
+                          onTogglePin={() => setPinnedIds(togglePinnedPatient(p.patientId))}
+                          onToggleDischarge={() => setDischargeIds(toggleDischargeMarked(p.patientId))}
+                          onSelectRow={() => { setSelectedKey(key); selectedViaArrows.current = false; }}
+                          nameRef={el => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }}
+                        />
+                      );
                     })}
                   </tbody>
                 </table>
               </div>
             )}
+
+            <footer className="ward-footer">
+              <span>ნაჩვენებია <b>{visiblePatients.length}</b> / {ward.totalCount} პაციენტი</span>
+              <span className="ward-kbd-legend" aria-hidden="true">
+                <span><kbd>/</kbd> ძებნა</span>
+                <span><kbd>↑</kbd><kbd>↓</kbd> არჩევა</span>
+                <span><kbd>Enter</kbd> გახსნა</span>
+                <span><kbd>Esc</kbd> გასუფთავება</span>
+              </span>
+            </footer>
           </div>
         ) : null}
       </div>

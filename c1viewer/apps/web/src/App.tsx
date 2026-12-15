@@ -94,7 +94,7 @@ export function App() {
           </nav>
         </div>
         <div className="topbar-search">
-          <PatientSearchBar recentPatients={recent} onSelectPatient={openPatient} />
+          <PatientSearchBar recentPatients={recent} onSelectPatient={openPatient} disableSlashShortcut={!patientId} />
         </div>
         <div className="topbar-status" role="status">
           {health === "ready" ? <details className="system-health">

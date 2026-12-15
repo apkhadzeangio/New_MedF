@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect } from "react";
 import type { MedicalDocumentItem, WardPatientItem } from "@1c-to-1r/shared";
 import { fetchPatientDocuments, fetchPatientLabs } from "../api/client.ts";
 import { forEpisode, useRead } from "../hooks/useRead.ts";
@@ -10,18 +10,11 @@ import { SlowLoadingHint } from "./LoadingStates.tsx";
 import { formatTbilisiCompactTime } from "./freshness.ts";
 
 export type PreviewMode = "labs" | "docs";
-type Open = (target?: PatientTarget) => void;
-interface Snapshot {
+export type WardOpenFn = (target?: PatientTarget) => void;
+export interface PreviewSnapshot {
   time: string;
   mode: PreviewMode;
   label: string;
-}
-interface Props {
-  patient: WardPatientItem;
-  mode?: PreviewMode;
-  open: Open;
-  toggle: (mode: PreviewMode) => void;
-  nameRef: (el: HTMLButtonElement | null) => void;
 }
 
 function clock() {
@@ -38,9 +31,23 @@ function summary(rows: LabRow[]) {
   return rows.length > 2 ? `${label} +${rows.length - 2}` : label;
 }
 
-function WardRowDetails({ patient, mode, open, update }: {
-  patient: WardPatientItem; mode: PreviewMode; open: Open; update: (info: Snapshot) => void;
-}) {
+interface WardRowDetailsProps {
+  patient: WardPatientItem;
+  mode: PreviewMode;
+  open: WardOpenFn;
+  update: (info: PreviewSnapshot) => void;
+  isDischargeMarked: boolean;
+  onToggleDischarge: () => void;
+}
+
+export function WardRowDetails({
+  patient,
+  mode,
+  open,
+  update,
+  isDischargeMarked,
+  onToggleDischarge,
+}: WardRowDetailsProps) {
   const { patientId, episodeId } = patient;
   const { data, loading, error, errorStatus, retry } = useRead(useCallback(async (signal: AbortSignal, attempt: number) => {
     if (!episodeId) throw new Error("ისტორია არ არის არჩეული");
@@ -102,49 +109,16 @@ function WardRowDetails({ patient, mode, open, update }: {
           </button>
         )) : <span>ჩანაწერები არ მოიძებნა.</span>}
       </div>
-      <button type="button" className="secondary-action-btn" onClick={() => open({ tab: data.view ? "labs" : "documents" })}>
-        {data.view ? "ყველა ანალიზი →" : "ყველა დოკუმენტი →"}
-      </button>
+      <div className="ward-drawer-actions">
+        {!data.view && (
+          <button type="button" className="secondary-action-btn" onClick={onToggleDischarge}>
+            {isDischargeMarked ? "გასაწერი სიიდან მოხსნა" : "დღეს გასაწერად მონიშვნა"}
+          </button>
+        )}
+        <button type="button" className="secondary-action-btn" onClick={() => open({ tab: data.view ? "labs" : "documents" })}>
+          {data.view ? "ყველა ანალიზი →" : "ყველა დოკუმენტი →"}
+        </button>
+      </div>
     </div>
-  );
-}
-
-export function WardRow({ patient: p, mode, open, toggle, nameRef }: Props) {
-  const id = useId();
-  const [snapshots, setSnapshots] = useState<Partial<Record<PreviewMode, Snapshot>>>({});
-  const update = useCallback((info: Snapshot) => setSnapshots(prev => ({ ...prev, [info.mode]: info })), []);
-  const [full, setFull] = useState(false);
-  function action(key: PreviewMode, label: string) {
-    const seen = snapshots[key];
-    return (
-      <button type="button" className="clinical-link preview-button" aria-expanded={mode === key}
-        aria-controls={mode === key ? id : undefined} onClick={() => toggle(key)}>
-        {mode === key ? "დაკეცვა ▴" : seen ? <><span>{seen.label}</span><small>ნანახია {seen.time}</small></> : label}
-      </button>
-    );
-  }
-  return (
-    <>
-      <tr className={`ward-row ${mode ? "opened" : ""}`}>
-        <td className="ward-cell-room"><span className={`ward-room-badge ${p.isPreOpRoom ? "is-preop" : ""}`}>{p.roomName}</span></td>
-        <td className="ward-cell-name">
-          <button ref={nameRef} type="button" className="clinical-link ward-patient-name" onClick={() => open()}>{p.fullName}</button>
-          <span className="ward-ep-number">{[p.episodeNumber ? `ისტ. ${p.episodeNumber}` : "", p.ageYears != null ? `${p.ageYears} წ.` : "", p.sex].filter(Boolean).join(" · ")}</span>
-        </td>
-        <td className="ward-cell-adm"><strong>{p.admissionDateFormatted || "—"}</strong><small>{p.bedDays} საწოლ-დღე</small></td>
-        <td className="ward-cell-diag">
-          {p.primaryDiagnosis ? <button type="button" className="ward-diagnosis" aria-expanded={full} onClick={() => setFull(!full)}>
-            <span className={full ? "" : "ward-diag-text"}>{p.primaryDiagnosis}</span>
-          </button> : "დიაგნოზი არ ჩანს"}
-        </td>
-        {p.episodeId ? <>
-          <td className="ward-labs">{action("labs", "ანალიზების ნახვა ›")}</td>
-          <td className="ward-docs">{action("docs", "ჩანაწერების ნახვა ›")}</td>
-        </> : <td className="ward-select-episode" colSpan={2}><button type="button" className="clinical-link" onClick={() => open()}>ისტორიის არჩევა</button></td>}
-      </tr>
-      {mode && p.episodeId && <tr className="ward-details"><td colSpan={6} id={id}>
-        <WardRowDetails patient={p} mode={mode} open={open} update={update} />
-      </td></tr>}
-    </>
   );
 }
