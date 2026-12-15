@@ -27,3 +27,19 @@ jobs:
           python manage.py makemigrations --check --dry-run --settings=MedicalForms.settings.dev
           python manage.py test apps.mdf.tests.test_size_guard --settings=MedicalForms.settings.dev
           python manage.py test --settings=MedicalForms.settings.dev
+
+  c1viewer:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: c1viewer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: 'c1viewer/package-lock.json'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build

@@ -1,0 +1,14 @@
+{
+  "name": "@1c-to-1r/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cda": "./src/cda/decodeCda.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/**/*.test.ts"
+  }
+}

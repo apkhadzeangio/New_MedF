@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# ramaz.ge/1c/ — install or rebuild the 1C patient screen (c1viewer/). Safe to run again.
+#
+#   sudo bash /srv/medf/app/deploy/contabo/c1viewer.sh
+#   (or the same path inside /opt/medf-migration/... on the medf-live layout)
+#
+# What it does:
+#   1. installs Node.js 24 if the server has no recent Node;
+#   2. creates /etc/medf/c1viewer.env once (1C address through the clinic tunnel; the 1C
+#      user/password are copied from the site's .env when present, otherwise fill them in);
+#   3. builds c1viewer (npm ci + npm run build);
+#   4. runs it as the systemd service medf-c1viewer on 127.0.0.1:3001 only.
+# The site (Django) shows it at https://ramaz.ge/1c/ to signed-in users; nothing else is exposed.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "Run with sudo"; exit 1; }
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+APP="$REPO/c1viewer"
+APP_USER="$(stat -c %U "$REPO")"
+ENV_FILE=/etc/medf/c1viewer.env
+UNIT=/etc/systemd/system/medf-c1viewer.service
+TUNNEL_URL="http://127.0.0.1:11789/md_angio_01/odata/standard.odata/"
+
+[ -d "$APP" ] || { echo "!! $APP not found — update the code first (git pull)"; exit 1; }
+
+# 1. Node.js >= 22.18 (runs the TypeScript server directly)
+node_ok() {
+    command -v node >/dev/null 2>&1 && node -e '
+        const [a, b] = process.versions.node.split(".").map(Number);
+        process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1);'
+}
+if ! node_ok; then
+    echo "[1/4] Installing Node.js 24 ..."
+    apt-get update -q
+    apt-get install -yq ca-certificates curl gnupg
+    curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+    apt-get install -yq nodejs
+fi
+NODE_BIN="$(command -v node)"
+echo "[1/4] Node $("$NODE_BIN" -v)"
+
+# 2. Settings file (created once, never overwritten)
+if [ ! -f "$ENV_FILE" ]; then
+    mkdir -p /etc/medf
+    SITE_ENV="$REPO/src/MedicalForms/.env"
+    get() { [ -f "$SITE_ENV" ] && grep -E "^$1=" "$SITE_ENV" | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//' || true; }
+    umask 077
+    cat > "$ENV_FILE" <<EOF
+# 1C OData for c1viewer (read-only). Through the clinic PC tunnel (tools/start_contabo_1c_tunnel.bat).
+ODATA_URL=$TUNNEL_URL
+ODATA_USER=$(get C1_ODATA_USER)
+ODATA_PASSWORD=$(get C1_ODATA_PASSWORD)
+ODATA_TIMEOUT_MS=20000
+ODATA_MAX_CONCURRENCY=3
+EOF
+    chown root:"$APP_USER" "$ENV_FILE"
+    chmod 640 "$ENV_FILE"
+    echo "[2/4] Created $ENV_FILE"
+else
+    echo "[2/4] $ENV_FILE already exists (kept)"
+fi
+if ! grep -qE '^ODATA_USER=.+' "$ENV_FILE"; then
+    echo "!! ODATA_USER / ODATA_PASSWORD are empty in $ENV_FILE."
+    echo "   Fill them in:  sudo nano $ENV_FILE   then:  sudo systemctl restart medf-c1viewer"
+fi
+
+# 3. Build
+echo "[3/4] Building c1viewer ..."
+cd "$APP"
+npm ci --no-audit --no-fund --loglevel=error
+npm run build --silent
+chown -R "$APP_USER" "$APP"
+
+# 4. Service
+cat > "$UNIT" <<EOF
+[Unit]
+Description=ramaz.ge 1C patient screen (c1viewer, read-only)
+After=network.target
+
+[Service]
+User=$APP_USER
+WorkingDirectory=$APP/apps/bff
+EnvironmentFile=$ENV_FILE
+Environment=BFF_HOST=127.0.0.1 BFF_PORT=3001 NODE_ENV=production
+ExecStart=$NODE_BIN $APP/apps/bff/src/server.ts
+Restart=always
+RestartSec=5
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable -q medf-c1viewer
+systemctl restart medf-c1viewer
+
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if HEALTH="$(curl -fsS http://127.0.0.1:3001/api/health 2>/dev/null)"; then
+        echo "[4/4] medf-c1viewer is running: $HEALTH"
+        echo "      Open https://ramaz.ge/1c/"
+        exit 0
+    fi
+    sleep 1
+done
+echo "!! medf-c1viewer did not answer. Last log lines:"
+journalctl -u medf-c1viewer -n 30 --no-pager
+exit 1

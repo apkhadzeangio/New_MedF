@@ -1,7 +1,23 @@
 """Domain-grouped URL routing for the MedicalForms (`mdf`) application."""
 from django.urls import path
 
-from . import blood, board, staff, c1_bridge, c1_emr_views, cases, consent, duty, medicines, preop, pwa, quotes, roster, views
+from . import (
+    blood,
+    board,
+    c1_bridge,
+    c1_emr_views,
+    c1_viewer,
+    cases,
+    consent,
+    duty,
+    medicines,
+    preop,
+    pwa,
+    quotes,
+    roster,
+    staff,
+    views,
+)
 from .emr import his_views, parity_views, views as emr_views
 from .preop.views import c1_labs as preop_c1_labs
 
@@ -157,7 +173,7 @@ API_URLS = [
     path('api/1c/dopplers/', c1_bridge.dopplers, name='c1-dopplers'),
     path('api/1c/file/', c1_bridge.file_view, name='c1-file'),
     path('api/1c/doc/', c1_bridge.doc_view, name='c1-doc'),
-    path('1c/', c1_emr_views.emr_portal, name='c1-emr'),
+    path('1c-old/', c1_emr_views.emr_portal, name='c1-emr'),
     path('api/1c/emr/lookups/', c1_emr_views.emr_lookups, name='c1-emr-lookups'),
     path('api/1c/emr/inpatients/', c1_emr_views.emr_inpatients, name='c1-emr-inpatients'),
     path('api/1c/emr/patients/', c1_emr_views.emr_patients_search, name='c1-emr-patients'),
@@ -219,4 +235,8 @@ urlpatterns = [
     *DUTY_URLS,
     *PREOP_URLS,
     *API_URLS,
+    # ramaz.ge/1c/ — the new 1C patient screen (c1viewer). Keep last: the 1c/doc/, 1c/order/ and
+    # 1c/batch-print/ routes above are matched first.
+    path('1c/', c1_viewer.proxy, name='c1-viewer'),
+    path('1c/<path:rest>', c1_viewer.proxy, name='c1-viewer-sub'),
 ]

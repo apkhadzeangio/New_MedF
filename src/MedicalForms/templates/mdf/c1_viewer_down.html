@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}1C კლინიკა{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width: 640px">
+    <h1 class="h4 mb-3">1C ეკრანი ამჟამად მიუწვდომელია</h1>
+    <p>1C-ის პაციენტის ეკრანის სერვისი ამ წუთას არ პასუხობს. სცადეთ ერთ წუთში ხელახლა.</p>
+    <p class="text-muted small mb-4">თუ პრობლემა გრძელდება, სერვერზე გაუშვით:
+        <code>sudo systemctl restart medf-c1viewer</code></p>
+    <a class="btn btn-outline-secondary" href="{% url 'c1-emr' %}">ძველი 1C გვერდი</a>
+</div>
+{% endblock %}

@@ -244,6 +244,9 @@ C1_ODATA_URL = env('C1_ODATA_URL', '')
 C1_ODATA_USER = env('C1_ODATA_USER', '')
 C1_ODATA_PASSWORD = env('C1_ODATA_PASSWORD', '')
 C1_PORTAL_ENABLED = env_bool('C1_PORTAL_ENABLED', False)
+# ramaz.ge/1c/ — the 1C patient screen (c1viewer/, Node service on this machine).
+C1_VIEWER_URL = env('C1_VIEWER_URL', 'http://127.0.0.1:3001')
+C1_VIEWER_TIMEOUT = int(env('C1_VIEWER_TIMEOUT', '30'))
 
 # Stage II hybrid 1C write-back gate (OFF by default; enable only after verifying
 # against IT's dedicated 1C test database).

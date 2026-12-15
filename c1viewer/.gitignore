@@ -1,0 +1,16 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+.cache/
+
+# 1C binary dumps & reference archives
+*.cf
+*.zip
+*.epf
+*.1CD

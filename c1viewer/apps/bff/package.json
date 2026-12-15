@@ -1,0 +1,17 @@
+{
+  "name": "@1c-to-1r/bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file=../../.env src/server.ts",
+    "start": "node --env-file=../../.env src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test src/**/*.test.ts"
+  },
+  "dependencies": {
+    "@1c-to-1r/shared": "*",
+    "@fastify/cors": "^11.0.0",
+    "fastify": "^5.2.0"
+  }
+}

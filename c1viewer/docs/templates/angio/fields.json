@@ -1,0 +1,2730 @@
+{
+ "mkurnali": {
+  "template": "მკურნალი ექიმის ჩანაწერი (ანგიოლოგია)",
+  "templateKeyPrefix": "7e669975",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "StatusPraesens",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "Status praesens obiectivus",
+    "medianLen": 17,
+    "source": "short"
+   },
+   {
+    "field": "НомерМК",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ისტორიის ნომერი",
+    "medianLen": 7,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ШМДЗаголовок документа",
+    "source": "tech"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Возраст",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ასაკი",
+    "medianLen": 2,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Пол",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სქესი",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Дата",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "თარიღი ",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "AnamnesisMorbi",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Anamnesis morbi",
+    "medianLen": 682,
+    "source": "text"
+   },
+   {
+    "field": "AnamnesisVitae",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Anamnesis vitae",
+    "medianLen": 297,
+    "commonValues": [
+     {
+      "value": "ყოფა-ცხოვრების პირობები დამაკმაყოფილებელია. TBC და ვენერიულ დაავადებებს უარყოფს.",
+      "count": 14
+     },
+     {
+      "value": "ყოფა-ცხოვრების პირობები დამაკმაყოფილებელია. შთამომავლობას აღნიშნავს ჯანმრთელს. T",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "StatusLocus",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Status locus",
+    "medianLen": 290,
+    "source": "text"
+   },
+   {
+    "field": "DS",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "წინასწარი დიაგნოზი:\nDS",
+    "medianLen": 275,
+    "source": "text"
+   },
+   {
+    "field": "Жалобы",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ჩივილები",
+    "medianLen": 85,
+    "source": "text"
+   },
+   {
+    "field": "ЛечащийВрач",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 97,
+    "label": "მკურნალი ექიმი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ПланИсследования_ТЧ",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "План исследования",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "ПланИсследованияOld",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "План исследования old",
+    "source": "tech"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Исследования",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "ჩატარებული კვლევები",
+    "medianLen": 767,
+    "source": "text"
+   },
+   {
+    "field": "Diseases",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "გადატანილი დაავადებები",
+    "medianLen": 78,
+    "commonValues": [
+     {
+      "value": "ბავშვთა ინფექციური დაავადებები.",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "Weight",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 40,
+    "label": "წონა",
+    "medianLen": 5,
+    "source": "short"
+   },
+   {
+    "field": "Habits",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მავნე ჩვევები",
+    "medianLen": 37,
+    "commonValues": [
+     {
+      "value": "თამბაქოს არ ეწევა, ალკოჰოლს არ იღებს.",
+      "count": 18
+     },
+     {
+      "value": "თამბაქოს არეწევა, ალკოჰოლს არ იღებს.",
+      "count": 6
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Height1",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 40,
+    "label": "სიმაღლე",
+    "medianLen": 6,
+    "source": "short"
+   },
+   {
+    "field": "Alergies",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ალერგოლოგიური ანამნეზი",
+    "medianLen": 13,
+    "commonValues": [
+     {
+      "value": "არ აღნიშნავს.",
+      "count": 28
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Condition",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "საერთო მდგომარეობა",
+    "medianLen": 17,
+    "commonValues": [
+     {
+      "value": "დამაკმაყოფილებელი",
+      "count": 29
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Composition",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "აგებულება",
+    "medianLen": 19,
+    "commonValues": [
+     {
+      "value": "ნორმოსთენიული ტიპის",
+      "count": 30
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "BMI",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "BMI",
+    "source": "unused"
+   },
+   {
+    "field": "Skin",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "კანი",
+    "medianLen": 34,
+    "commonValues": [
+     {
+      "value": "ღია ხორბლისფერი, ტურგორი შენახული.",
+      "count": 19
+     },
+     {
+      "value": "ღია ხორბლისფერი, კანის ტურგორი შენახული.",
+      "count": 10
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Surface",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ხილული გარსები",
+    "medianLen": 11,
+    "commonValues": [
+     {
+      "value": "ვარდისფერი;",
+      "count": 30
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "FatTissue",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "კანქვეშა ცხიმოვანი ქსოვილი",
+    "medianLen": 23,
+    "commonValues": [
+     {
+      "value": "ზომიერად განვითარებული;",
+      "count": 27
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Temperature",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სხეულის t",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "LymphGlands",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "°C         ლიმფური ჯირკვლები",
+    "medianLen": 21,
+    "commonValues": [
+     {
+      "value": "პალპაციით არ ისინჯება",
+      "count": 19
+     },
+     {
+      "value": "არ ისინჯება;",
+      "count": 10
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Skeletal",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ძვალ-სახსროვანი სისტემა",
+    "medianLen": 24,
+    "commonValues": [
+     {
+      "value": "ხილული პათოლოგიის გარეშე",
+      "count": 25
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Respiratory",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სასუნთქი სისტემა:  R - ",
+    "medianLen": 121,
+    "commonValues": [
+     {
+      "value": "17 რითმული, სუნთქვა ტარდება ორივე ფილტვში თანაბრად; პერკუსიით ფილტვის ნათელი ხმი",
+      "count": 15
+     },
+     {
+      "value": "18` რითმული, სუნთქვა ტარდებ აორივე ფილტვში თანაბრად. პერკუსიით ფილტვის ნათელი ხმ",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "TA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "T/A",
+    "medianLen": 9,
+    "source": "short"
+   },
+   {
+    "field": "Tongue",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ენა",
+    "medianLen": 16,
+    "commonValues": [
+     {
+      "value": "სველი, ნადების გარეშე.",
+      "count": 12
+     },
+     {
+      "value": "სველი, უნადებო;",
+      "count": 11
+     },
+     {
+      "value": "მშრალი, ნადებით.",
+      "count": 7
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Swallowing",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ყლაპვა",
+    "medianLen": 11,
+    "commonValues": [
+     {
+      "value": "თავისუფალი.",
+      "count": 19
+     },
+     {
+      "value": "თავისუფალი, უმტკივნეულო;",
+      "count": 10
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Stomach",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მუცელი",
+    "medianLen": 95,
+    "commonValues": [
+     {
+      "value": "ოვალური ფორმის, სუნთქვაში მონაწილეობს თანაბრად, შებერილი არ არის, პალპაციით რბილ",
+      "count": 19
+     },
+     {
+      "value": "პალპაციით უმტკივნეულო, სუნთქაში მონაწილეობს თანაბრად, პერიტონეუმის გაღიზიანების ",
+      "count": 11
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "P",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "mmHg;        P",
+    "medianLen": 43,
+    "source": "text"
+   },
+   {
+    "field": "Cor",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Cor-ტონები",
+    "medianLen": 15,
+    "commonValues": [
+     {
+      "value": "ტონები რითმული.",
+      "count": 18
+     },
+     {
+      "value": "რითმული პათოლოგიური ხმიანობის გარეშე.",
+      "count": 10
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Spleen",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ელენთა",
+    "medianLen": 11,
+    "commonValues": [
+     {
+      "value": "არ ისინჯება",
+      "count": 30
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Defecation",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "დეფეკაცია",
+    "medianLen": 10,
+    "commonValues": [
+     {
+      "value": "რეგულარული",
+      "count": 30
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Liver",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ღვიძლი",
+    "medianLen": 25,
+    "commonValues": [
+     {
+      "value": "არ სცილდება ნეკნთა რკალს;",
+      "count": 29
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Genitourinary",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "შარდ-სასქესო სისტემა",
+    "medianLen": 120,
+    "commonValues": [
+     {
+      "value": "შარდვა ნებითი, უმტკივნეულო, თირკმელები ბიმანუალური გასინჯვით არ ისინჯება, პასტერ",
+      "count": 14
+     },
+     {
+      "value": "შარდვა, რეგულარული უმტკივნეულო; ბიმანუალური პალპაციით თირკმელები არ ისინჯება, პა",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "CNS",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ც.ნ.ს.",
+    "medianLen": 142,
+    "commonValues": [
+     {
+      "value": "გონება ნათელი, აზროვნება საღი, კითხვებზე პასუხობს ადექვატურად და დროულად, ერკვევ",
+      "count": 19
+     },
+     {
+      "value": "გონება საღი, ცნობიერება ნათელი, კითხვებზე პასუხობს ადეკვატურად, დროულად, ერკვევა",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "Head",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სამსახურის უფროსი",
+    "medianLen": 19,
+    "commonValues": [
+     {
+      "value": "კონსტანტინე ყიფიანი",
+      "count": 30
+     }
+    ],
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Plan",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 97,
+    "label": "მკურნალობის გეგმა",
+    "medianLen": 101,
+    "commonValues": [
+     {
+      "value": "პაციენტი მომზადდეს ოპერაციული მკურნალობისათვის, მკურნალობის ტაქტიკა შეთანხმებული",
+      "count": 8
+     }
+    ],
+    "source": "text"
+   }
+  ]
+ },
+ "preop": {
+  "template": "წინასაოპერაციო ეპიკრიზი (ანგიოლოგია)",
+  "templateKeyPrefix": "05766c81",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 16,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ОбъективныеДанные",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 83,
+    "label": "ობიექტური მონაცემები (მოკლედ) და კლინიკურ-დიაგნოსტიკური გამოკვლევების შედეგები",
+    "medianLen": 1322,
+    "source": "text"
+   },
+   {
+    "field": "НомерМК",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ისტორიის ნომერი",
+    "medianLen": 7,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ШМДЗаголовок документа",
+    "source": "tech"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Возраст",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ასაკი",
+    "medianLen": 2,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Пол",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სქესი",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Дата",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "თარიღი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Жалобы",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "ჩივილები",
+    "medianLen": 95,
+    "commonValues": [
+     {
+      "value": "უჩივის ვარიკოზულად გაგანიერებული ვენების არსებობას, ტკივილს,წვას და სიმძიმის შეგ",
+      "count": 6
+     },
+     {
+      "value": "პაციენტი ჩივილებს არ აღნიშნავს.",
+      "count": 5
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ДинамикаЗаболевания",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "დაავადების დინამიკა",
+    "medianLen": 453,
+    "source": "text"
+   },
+   {
+    "field": "РезультатыИсследовании",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "კლინიკურ-დიაგნოსტიკური გამოკვლევების შედეგები",
+    "source": "unused"
+   },
+   {
+    "field": "КлиническийДиагноз",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "კლინიკური დიაგნოზი",
+    "medianLen": 139,
+    "source": "text"
+   },
+   {
+    "field": "ПоказательОперационногоЛечения",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციული მკურნალობის ჩვენება, მიზანი და ამოცანები",
+    "medianLen": 229,
+    "commonValues": [
+     {
+      "value": "ოპერაციის ჩვენებას წარმოადგენს ქვემო კიდურის ვენების ვარიკოზული დაავადება, გამოხ",
+      "count": 8
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ЛечащийВрач",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მკურნალი ექიმი",
+    "medianLen": 17,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Ассистент_ТЧ",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 63,
+    "label": "Ассистент ТЧ",
+    "rowsMedian": 1.0,
+    "columns": [
+     "Ассистент:CatalogRef.Сотрудники"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "Отделение",
+    "type": "CatalogRef.СтруктураПредприятия",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "განყოფილება:",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ЦельЗадачи",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Цель задачи",
+    "source": "unused"
+   },
+   {
+    "field": "ПланОперации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის გეგმა",
+    "medianLen": 115,
+    "source": "text"
+   },
+   {
+    "field": "ВероятностьТехническихТрудностей",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ოპერაციის მსლელობისას მოსალოდნელი ტექნიკური სირთულეები",
+    "medianLen": 203,
+    "source": "text"
+   },
+   {
+    "field": "ВероятностьПослеоперационныхОсложнений",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მოსალოდნელი პოსტოპერაციული გართულებები:\nადრეული პოსტოპერაციული გართულებები",
+    "medianLen": 108,
+    "commonValues": [
+     {
+      "value": "1. სისხლდენა. 2.ჭრილობის ინფიცირება. 3. ღრმა ვენური სისტემის თრომბოზი. 4. ფილტვი",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ПрофилактикаОсложнений",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პოსტოპერაციული გართულებების პრევენცია",
+    "medianLen": 58,
+    "commonValues": [
+     {
+      "value": "1. ანტიკოაგულაციური თერაპია. 2. ქვემო კიდურის ელასტიური ბანდით კომპრესია. 3. ადრ",
+      "count": 10
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "Оператор",
+    "type": "CatalogRef.Сотрудники",
+    "present": "30/30",
+    "filledPct": 80,
+    "label": "ოპერატორი",
+    "source": "ref"
+   },
+   {
+    "field": "РуководительОтделения",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "განყოფილების უფროსი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Ассистент",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 63,
+    "label": "Ассистент",
+    "medianLen": 17,
+    "source": "short"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   }
+  ]
+ },
+ "catlab2": {
+  "template": "ოპერაციის ოქმი კატლაბი 2",
+  "templateKeyPrefix": "7b796165",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Диагноз",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 87,
+    "label": "დიაგნოზი",
+    "medianLen": 76,
+    "source": "text"
+   },
+   {
+    "field": "НомерМК",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ისტორიის ნომერი",
+    "medianLen": 7,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ШМДЗаголовок документа",
+    "medianLen": 17,
+    "commonValues": [
+     {
+      "value": "Протокол операции",
+      "count": 30
+     }
+    ],
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "НаименованиеОперации",
+    "type": "CatalogRef.ОперативныеВмешательства",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დასახელება",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Возраст",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 77,
+    "label": "ასაკი",
+    "medianLen": 2,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Пол",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 77,
+    "label": "სქესი",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Дата",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "თარიღი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ICD10_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ICD10 таблица",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "NCSP_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "NCSP таблица",
+    "rowsMedian": 1.0,
+    "columns": [
+     "NCSP:CatalogRef.исNSCP"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ICD10",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ICD10",
+    "source": "unused"
+   },
+   {
+    "field": "NCSP",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "NCSP",
+    "medianLen": 54,
+    "commonValues": [
+     {
+      "value": "გულის და/ან კორონარული არტერიების ანგიოგრაფია (FNDC1A)",
+      "count": 11
+     },
+     {
+      "value": "კორონარული არტერიების ანგიოპლასტიკა სტენტის ჩადგმით კანქვეშა ტრანსლუმინალური მიდ",
+      "count": 6
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "НомерПротокола",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის პროტოკოლი №",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "Отделение",
+    "type": "CatalogRef.СтруктураПредприятия",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "განყოფილება",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Анестезия",
+    "type": "EnumRef.ВидыАнестезии",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "გაუტკივარების სახეობა",
+    "medianLen": 7,
+    "source": "short"
+   },
+   {
+    "field": "ВремяНачалаОперации",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დაწყების თარიღი, დრო",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "ВремяОкончанияОперации",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დასრულების თარიღი, დრო",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "РасположениеПациентаНаОперационномСтоле",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "პაციენტის მდენარეობა საოპერაციო მაგიდაზე",
+    "source": "unused"
+   },
+   {
+    "field": "ОбработкаОперационногоПоля",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "unused"
+   },
+   {
+    "field": "ОперационныйПодход",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Операционный подход",
+    "source": "unused"
+   },
+   {
+    "field": "ОписаниеПатологическихИзменении",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Описание патологических изменении",
+    "source": "unused"
+   },
+   {
+    "field": "ИнтраоперационныйДиагноз",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Интраоперационный диагноз",
+    "source": "unused"
+   },
+   {
+    "field": "ПоследовательноеОписаниеОперации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Последовательное описание операции",
+    "source": "unused"
+   },
+   {
+    "field": "ГемостазРаны",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Гемостаз раны",
+    "source": "unused"
+   },
+   {
+    "field": "КонтрольныйПодсчетИнструментов",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Контрольный подсчет инструментов",
+    "source": "unused"
+   },
+   {
+    "field": "ЗавершениеОперации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Завершение операции",
+    "source": "unused"
+   },
+   {
+    "field": "ОписаниеИссечонногоМакропрепарата",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Описание иссечонного макропрепарата",
+    "source": "unused"
+   },
+   {
+    "field": "Оператор",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერატორი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "УникальныйИдентификаторОперации",
+    "type": "UUID",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Уникальный идентификатор операции",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДоставленПозжеСуток",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Доставлен позже суток",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ИсходОперации",
+    "type": "CatalogRef.ИсходыОпераций",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Исход операции",
+    "source": "ref"
+   },
+   {
+    "field": "ПервичнаяОперация",
+    "type": "UUID",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Первичная операция",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "СрочностьОперации",
+    "type": "CatalogRef.СрочностьОпераций",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Срочность операции",
+    "source": "ref"
+   },
+   {
+    "field": "ОсложненияВоВремяОперации",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Осложнения во время операции",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "РанниеПослеоперационныеОсложнения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Ранние послеоперационные осложнения",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "ПоздниеПослеоперационныеОсложнения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Поздние послеоперационные осложнения",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "A1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ტრანსფემორალური ანტეროგრადული (მარჯვენა)",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "A11",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "A11",
+    "medianLen": 23,
+    "commonValues": [
+     {
+      "value": "ტრანსრადიალური მარჯვენა",
+      "count": 17
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "B1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ტრანსფემორალური ანტეროგრადული (მარცხენა)",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "C1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ტრანსფემორალური რეტროგრადული (მარჯვენა)",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "D1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსფემორალური რეტროგრადული (მარცხენა)",
+    "source": "unused"
+   },
+   {
+    "field": "E1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 57,
+    "label": "ტრანსრადიალური მარჯვენა",
+    "medianLen": 4,
+    "commonValues": [
+     {
+      "value": "true",
+      "count": 17
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "F1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 13,
+    "label": "ტრანსრადიალური მარცხენა",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "G1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსბარქიალური მარჯვენა",
+    "source": "unused"
+   },
+   {
+    "field": "J1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსპოპლიტერალური მარცხენა",
+    "source": "unused"
+   },
+   {
+    "field": "H1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 7,
+    "label": "ტრანსბარქიალური მარცხენა",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "I1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსპოპლიტერალური მარჯვენა",
+    "source": "unused"
+   },
+   {
+    "field": "K1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსტიბიალური მარჯვენა",
+    "source": "unused"
+   },
+   {
+    "field": "L1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსტიბიალური მარცხენა",
+    "source": "unused"
+   },
+   {
+    "field": "M1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ტრანსპედალური მარჯვენა",
+    "source": "unused"
+   },
+   {
+    "field": "N1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ტრანსპედალური მარცხენა",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "O1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 10,
+    "label": "ტრანსიუგულარული მარჯვენა",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "P1",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "ტრანსიუგულარული მარცხენა",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "A2",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "A2",
+    "source": "unused"
+   },
+   {
+    "field": "A21",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "A21",
+    "source": "unused"
+   },
+   {
+    "field": "B2",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "B2",
+    "source": "unused"
+   },
+   {
+    "field": "C2",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "C2",
+    "source": "unused"
+   },
+   {
+    "field": "LCA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "LCA",
+    "source": "unused"
+   },
+   {
+    "field": "LAD",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "LAD",
+    "source": "unused"
+   },
+   {
+    "field": "Diag",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Diag",
+    "source": "unused"
+   },
+   {
+    "field": "DiagI",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Diag I",
+    "source": "unused"
+   },
+   {
+    "field": "DiagII",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Diag II",
+    "source": "unused"
+   },
+   {
+    "field": "DiagIII",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Diag III",
+    "source": "unused"
+   },
+   {
+    "field": "Intermed",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Intermed",
+    "source": "unused"
+   },
+   {
+    "field": "CX",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "CX",
+    "source": "unused"
+   },
+   {
+    "field": "OM",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "OM",
+    "source": "unused"
+   },
+   {
+    "field": "OMI",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "OMI",
+    "source": "unused"
+   },
+   {
+    "field": "OMII",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "OMII",
+    "source": "unused"
+   },
+   {
+    "field": "OMIII",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "OMIII",
+    "source": "unused"
+   },
+   {
+    "field": "LPDA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "LPDA",
+    "source": "unused"
+   },
+   {
+    "field": "LPLA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "LPLA",
+    "source": "unused"
+   },
+   {
+    "field": "RCA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "RCA",
+    "source": "unused"
+   },
+   {
+    "field": "RPDA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "RPDA",
+    "source": "unused"
+   },
+   {
+    "field": "RPLA",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "RPLA",
+    "source": "unused"
+   },
+   {
+    "field": "RightArtery",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Right artery",
+    "source": "unused"
+   },
+   {
+    "field": "LeftArtery",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Left artery",
+    "source": "unused"
+   },
+   {
+    "field": "Intervention",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 53,
+    "label": "ინტერვენცია",
+    "medianLen": 621,
+    "source": "text"
+   },
+   {
+    "field": "XrayTime",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 90,
+    "label": "ექსპოზიციის დრო",
+    "medianLen": 5,
+    "source": "short"
+   },
+   {
+    "field": "Contrast",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 90,
+    "label": "საკონტრასტო ნივთიერების რაოდენობა",
+    "medianLen": 3,
+    "commonValues": [
+     {
+      "value": "100",
+      "count": 13
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "Assistant",
+    "type": "CatalogRef.Сотрудники",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ასისტენტი",
+    "source": "ref"
+   },
+   {
+    "field": "Наименование1",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Наименование1",
+    "source": "unused"
+   },
+   {
+    "field": "Angiography",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 87,
+    "label": "ანგიოგრაფიული დასკვნა",
+    "medianLen": 931,
+    "commonValues": [
+     {
+      "value": "განხორციელდა პერკუტანული ანესთეზია Sol.Lidocaini 2% 5მლ. ი/ვ გაკეთდა Sol.Heparin",
+      "count": 16
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "СписокИзображений",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Список изображений",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "ОписанияИзображений",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Описания изображений",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Реквизит1",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "შთანთქმული დოზა",
+    "medianLen": 3,
+    "source": "short"
+   },
+   {
+    "field": "Реквизит2",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "DAP-დოზა ფართობზე",
+    "medianLen": 4,
+    "source": "short"
+   },
+   {
+    "field": "S1",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "(წთ)",
+    "source": "unused"
+   },
+   {
+    "field": "S2",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "(mGy)",
+    "source": "unused"
+   },
+   {
+    "field": "S3",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "(cCy.cm2)",
+    "source": "unused"
+   },
+   {
+    "field": "S4",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "(მლ)",
+    "source": "unused"
+   },
+   {
+    "field": "Реквизит3",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   }
+  ]
+ },
+ "opnew": {
+  "template": "ოპერაციის ოქმი (ახალი)",
+  "templateKeyPrefix": "1eb75733",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 16,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Диагноз",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Диагноз",
+    "source": "unused"
+   },
+   {
+    "field": "НомерМК",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ისტორიის ნომერი",
+    "medianLen": 7,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ШМДЗаголовок документа",
+    "medianLen": 17,
+    "commonValues": [
+     {
+      "value": "Протокол операции",
+      "count": 30
+     }
+    ],
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "НаименованиеОперации",
+    "type": "CatalogRef.ОперативныеВмешательства",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დასახელება",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Возраст",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ასაკი",
+    "medianLen": 2,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Пол",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სქესი",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Дата",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "თარიღი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ICD10_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 77,
+    "label": "ICD10 таблица",
+    "rowsMedian": 1.0,
+    "columns": [
+     "ICD10:CatalogRef.МКБ10"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "NCSP_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "NCSP таблица",
+    "rowsMedian": 1.5,
+    "columns": [
+     "NCSP:CatalogRef.исNSCP"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ICD10",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 77,
+    "label": "ICD10",
+    "medianLen": 69,
+    "commonValues": [
+     {
+      "value": "ქვემო კიდურების ვენების ვარიკოზი წყლულისა და ვარიკოზის გარეშე (I83.9)",
+      "count": 9
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "NCSP",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "NCSP",
+    "medianLen": 56,
+    "commonValues": [
+     {
+      "value": "სხვა ვენის ლიგირება (PHSB99)",
+      "count": 5
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "НомерПротокола",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის ოქმის №",
+    "medianLen": 3,
+    "source": "short"
+   },
+   {
+    "field": "Отделение",
+    "type": "CatalogRef.СтруктураПредприятия",
+    "present": "30/30",
+    "filledPct": 97,
+    "label": "განყოფილება",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Анестезия",
+    "type": "EnumRef.ВидыАнестезии",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "გაუტკივარების სახეობა",
+    "medianLen": 5,
+    "source": "short"
+   },
+   {
+    "field": "ВремяНачалаОперации",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დაწყების თარიღი, დრო",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "ВремяОкончанияОперации",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დასრულების თარიღი, დრო",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "РасположениеПациентаНаОперационномСтоле",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის მდენარეობა საოპერაციო მაგიდაზე",
+    "medianLen": 12,
+    "commonValues": [
+     {
+      "value": "ზურგზე წოლით",
+      "count": 15
+     },
+     {
+      "value": "ზურგზე წოლითი",
+      "count": 9
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "ОбработкаОперационногоПоля",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "საოპერაციო არის დამუშავება",
+    "medianLen": 44,
+    "commonValues": [
+     {
+      "value": "გუტასეპტის ხსნარით სტანდარტულად, სამჯერადად.",
+      "count": 10
+     },
+     {
+      "value": "გუტასეპტის ხსნარით, სტანდარტულად, სამჯერადად.",
+      "count": 7
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ОперационныйПодход",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "საოპერაციო მიდგომა",
+    "medianLen": 153,
+    "source": "text"
+   },
+   {
+    "field": "ОписаниеПатологическихИзменении",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "ოპერაციისას გამოვლენილი პათოლოგიური ცვლილებების აღწერა",
+    "medianLen": 147,
+    "source": "text"
+   },
+   {
+    "field": "ИнтраоперационныйДиагноз",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "ინტრაოპერაციული დიაგნოზი",
+    "medianLen": 62,
+    "commonValues": [
+     {
+      "value": "მარცხენა ქვემო კიდურის ვენების ვარიკოზული დაავადება C2s. I83.9",
+      "count": 6
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ПоследовательноеОписаниеОперации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის მსვლელობის თანმიმდევრობითი აღწერა",
+    "medianLen": 942,
+    "source": "text"
+   },
+   {
+    "field": "ГемостазРаны",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ჩატარებულია თუ არა ჭრილობის ჰემოსტაზი, ჭრილობაში (ღრუში) დატოვებული ტამპონების და დრენაჟების რაოდენობა, მათი კანში გამოტანის ადგილების მითითებით",
+    "medianLen": 114,
+    "commonValues": [
+     {
+      "value": "სრული ჰემოსტაზი. დრენაჟები და ტამპონები ჩატოვებული არ ყოფილა.",
+      "count": 5
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "КонтрольныйПодсчетИнструментов",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ბანდისა და ინსტრუმენტების საკონტროლო დათვლა",
+    "medianLen": 8,
+    "commonValues": [
+     {
+      "value": "შესრულდა",
+      "count": 18
+     },
+     {
+      "value": "დათვლილი იქნა საოპერაციო მედდის მიერ.",
+      "count": 10
+     }
+    ],
+    "source": "short"
+   },
+   {
+    "field": "ЗавершениеОперации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერაციის დასრულება (ნაკერების ტიპი, ნახვევი)",
+    "medianLen": 125,
+    "source": "text"
+   },
+   {
+    "field": "ОписаниеИссечонногоМакропрепарата",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ამოკვეთილი მაკროპრეპარატის აღწერა, მათი გაგზავნის ადგილი",
+    "medianLen": 62,
+    "commonValues": [
+     {
+      "value": "ამოკვეთილი დიდი საჩინო ვენა და ვარიკოზულად დაზიანებული შენაკადები გაიგზავნა ჰისტ",
+      "count": 5
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "Оператор",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ოპერატორი",
+    "medianLen": 27,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "УникальныйИдентификаторОперации",
+    "type": "UUID",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Уникальный идентификатор операции",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДоставленПозжеСуток",
+    "type": "xs:boolean",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Доставлен позже суток",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ИсходОперации",
+    "type": "CatalogRef.ИсходыОпераций",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Исход операции",
+    "source": "ref"
+   },
+   {
+    "field": "ПервичнаяОперация",
+    "type": "UUID",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Первичная операция",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "СрочностьОперации",
+    "type": "CatalogRef.СрочностьОпераций",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Срочность операции",
+    "source": "ref"
+   },
+   {
+    "field": "ОсложненияВоВремяОперации",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Осложнения во время операции",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "РанниеПослеоперационныеОсложнения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Ранние послеоперационные осложнения",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "ПоздниеПослеоперационныеОсложнения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Поздние послеоперационные осложнения",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   }
+  ]
+ },
+ "diary": {
+  "template": "პაციენტის გასინჯვის ფურცელი (დღიური)",
+  "templateKeyPrefix": "ffc257c8",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "НомерМК",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ისტორიის ნომერი",
+    "medianLen": 7,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ШМДЗаголовок документа",
+    "source": "tech"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "Возраст",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ასაკი",
+    "medianLen": 2,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Пол",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სქესი",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Отделение",
+    "type": "CatalogRef.СтруктураПредприятия",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "განყოფილება",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ТекВрач",
+    "type": "CatalogRef.Сотрудники",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ექიმის გვარი, სახელი",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "НомерПалаты",
+    "type": "CatalogRef.Палаты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Номер палаты",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ТаблицаЗаписей_ТЧ",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Таблица записей ТЧ",
+    "rowsMedian": 2.0,
+    "columns": [
+     "ДатаВремя:xs:dateTime",
+     "Запись:xs:string",
+     "ЗапланированныеИсследования:xs:string"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "ЛекарственныеНазначения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Лекарственные назначения",
+    "rowsMedian": 0.0,
+    "columns": [],
+    "source": "table"
+   }
+  ]
+ },
+ "f100a": {
+  "template": "ფორმა N IV–100/ა",
+  "templateKeyPrefix": "1eb34062",
+  "sample": 30,
+  "fields": [
+   {
+    "field": "Объект",
+    "type": "Structure",
+    "present": "30/30",
+    "filledPct": 0,
+    "source": "tech"
+   },
+   {
+    "field": "ФИОПациента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პაციენტის გვარი, სახელი",
+    "medianLen": 15,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ШМДЗаголовокДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "ШМДЗаголовок документа",
+    "source": "tech"
+   },
+   {
+    "field": "ПолеФормыВыбора",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Поле формы выбора",
+    "medianLen": 34,
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "УчреждениеВыдавшееСправку",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ცნობის გამცემი დაწესებულების დასახელება და მისამართი",
+    "medianLen": 76,
+    "commonValues": [
+     {
+      "value": "შპს ,,ნ. ბოხუას სახელობის კარდიოვასკულური ცენტრი\", ქ. თბილისის, ჩაჩავას ქ. 1",
+      "count": 30
+     }
+    ],
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ЛечащийВрач",
+    "type": "CatalogRef.Сотрудники",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მკურნალი ექიმი",
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "УчреждениеНаправляетсяСправка",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "დაწესებულების დასახელება, მისამართი სადაც იგზავნება ცნობა",
+    "medianLen": 33,
+    "commonValues": [
+     {
+      "value": "დანიშნულების მიხედვით წარსდაგენად",
+      "count": 30
+     }
+    ],
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДатаРождения",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "დაბადების თარიღი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ЛичныйНомер",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "პირადი ნომერი",
+    "medianLen": 11,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "Адрес",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მისამართი",
+    "medianLen": 27,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "РабочееМестоДолжность",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 17,
+    "label": "სამუშაო ადგილი და თანამდებობა, (მოსწავლის/სტუდენტის შემთხვევაში – იმ სასწავლო დაწესებულების/სკოლის დასახელება და კლასი/კურსი, სადაც იგი სწავლობს)",
+    "medianLen": 12,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДатаАмбулаторноеОбращение",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ამბულატორიაში მიმართვის",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "ДатаНаправлениеВСтационар",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სტაციონარში გაგზავნის",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "ДатаГоспитализацияВСтационар",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "სტაციონარში მოთავსების",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДатаВыписка",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "გაწერის",
+    "medianLen": 19,
+    "source": "short"
+   },
+   {
+    "field": "ЗаключениеОСостоянииЗдоровья",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 97,
+    "label": "ძირითადი დაავადება",
+    "medianLen": 166,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ПеренесенныеЗаболевания",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 30,
+    "label": "გადატანილი დაავადებები",
+    "medianLen": 48,
+    "source": "text"
+   },
+   {
+    "field": "КраткийАнамнез",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "მოკლე ანამნეზი",
+    "medianLen": 612,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДиагностическиеИсследования",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ჩატარებული დიაგნოსტიკური გამოკვლევები და კონსულტაციები",
+    "medianLen": 1876,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ТечениеЗаболевания",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 87,
+    "label": "ავადმყოფობის მიმდინარეობა",
+    "medianLen": 630,
+    "commonValues": [
+     {
+      "value": "ქრონიკული",
+      "count": 8
+     }
+    ],
+    "source": "text"
+   },
+   {
+    "field": "ПроведенноеЛечение",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 77,
+    "label": "ჩატარებული მკურნალობა",
+    "medianLen": 186,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "СостояниеПриОтправкеВСтационар",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "მდგომარეობა სტაციონარში გაგზავნისას",
+    "medianLen": 5,
+    "source": "short"
+   },
+   {
+    "field": "СостояниеПриВыпискеИзСтационара",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 67,
+    "label": "მდგომარეობა სტაციონარიდან გაწერისას",
+    "medianLen": 23,
+    "source": "short"
+   },
+   {
+    "field": "ЛечебныеТрудовыеРекомендации",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "სამკურნალო და შრომითი რეკომენდაციები",
+    "medianLen": 436,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ДатаВыдачиСправки",
+    "type": "xs:dateTime",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "ცნობის გაცემის თარიღი",
+    "medianLen": 19,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "исМедицинскаяКарта",
+    "type": "CatalogRef.МедицинскиеКарты",
+    "present": "30/30",
+    "filledPct": 100,
+    "label": "Ис медицинская карта",
+    "autoFilled": true,
+    "source": "tech"
+   },
+   {
+    "field": "РуководительОтделения",
+    "type": "CatalogRef.Сотрудники",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Руководитель отделения",
+    "source": "ref"
+   },
+   {
+    "field": "ОсновноеЗаболевание",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 0,
+    "label": "Основное заболевание",
+    "source": "unused"
+   },
+   {
+    "field": "СопутствующиеЗаболевания",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 67,
+    "label": "თანმხლები დაავადებები",
+    "medianLen": 123,
+    "source": "text"
+   },
+   {
+    "field": "Осложнения",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 23,
+    "label": "გართულებები",
+    "medianLen": 127,
+    "source": "text"
+   },
+   {
+    "field": "ЛекНазначения",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 47,
+    "label": "Лек назначения",
+    "medianLen": 854,
+    "source": "text"
+   },
+   {
+    "field": "НомерДокумента",
+    "type": "xs:string",
+    "present": "30/30",
+    "filledPct": 60,
+    "label": "Номер документа",
+    "medianLen": 9,
+    "autoFilled": true,
+    "source": "auto"
+   },
+   {
+    "field": "ЛекарственныеНазначения",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 47,
+    "label": "Лекарственные назначения",
+    "rowsMedian": 0.0,
+    "columns": [
+     "ГрафикНазначения:CatalogRef.ГрафикиНазначений",
+     "ДатаНачалаНазначения:xs:dateTime",
+     "ДатаОкончанияНазначения:xs:dateTime",
+     "ДействующееВещество:CatalogRef.ДействующиеВеществаМНН",
+     "ЕдиницаИзмерения:CatalogRef.ЕдиницыИзмерения",
+     "Идентификатор:xs:string",
+     "Комментарий:xs:string",
+     "ЛекарствЗаКурсЛечения:xs:decimal",
+     "Назначение:CatalogRef.бит_ЛекарстваМинздрав",
+     "РазоваяДозаНазначено:xs:decimal",
+     "СпособПрименения:CatalogRef.СпособыПрименения"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ЛекарственныеНазначенияНаУдаление",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 3,
+    "label": "Лекарственные назначения",
+    "rowsMedian": 0.0,
+    "columns": [
+     "Идентификатор:xs:string",
+     "Назначение:CatalogRef.бит_ЛекарстваМинздрав",
+     "НомерРецепта:xs:string",
+     "ПричинаОтмены:xs:string"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ICD10Осл_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 13,
+    "label": "ICD10 осложнения",
+    "rowsMedian": 0.0,
+    "columns": [
+     "ICD10:CatalogRef.МКБ10",
+     "бит_Болезнь:CatalogRef.бит_ЗначенияКлассификаторовМинздрав"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ICD10Сопут_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 53,
+    "label": "ICD10 сопутствующие",
+    "rowsMedian": 1.0,
+    "columns": [
+     "ICD10:CatalogRef.МКБ10",
+     "бит_Болезнь:CatalogRef.бит_ЗначенияКлассификаторовМинздрав"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "ICD10Осн_Таблица",
+    "type": "Array",
+    "present": "30/30",
+    "filledPct": 60,
+    "label": "ICD10 основные заболевания",
+    "rowsMedian": 1.0,
+    "columns": [
+     "ICD10:CatalogRef.МКБ10",
+     "бит_Болезнь:CatalogRef.бит_ЗначенияКлассификаторовМинздрав"
+    ],
+    "source": "table"
+   },
+   {
+    "field": "Специальность",
+    "type": "CatalogRef.Специальности",
+    "present": "30/30",
+    "filledPct": 93,
+    "label": "Специальность",
+    "autoFilled": true,
+    "source": "auto"
+   }
+  ]
+ }
+}

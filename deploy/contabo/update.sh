@@ -16,4 +16,8 @@ cd "$SITE"
 sudo -u medf "$VENV/bin/python" manage.py migrate --noinput
 sudo -u medf "$VENV/bin/python" manage.py collectstatic --noinput -v0
 systemctl restart medf
+# ramaz.ge/1c/ patient screen: rebuild only once it was installed (deploy/contabo/c1viewer.sh)
+if [ -f /etc/systemd/system/medf-c1viewer.service ]; then
+    bash /srv/medf/app/deploy/contabo/c1viewer.sh || echo "!! 1C screen rebuild failed (the site itself is updated)"
+fi
 echo "Updated."
