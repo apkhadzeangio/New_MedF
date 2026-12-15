@@ -34,3 +34,14 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<T>, enabled = 
   const current = enabled && result?.load === load && result.attempt === attempt ? result : null;
   return { data: current?.data ?? null, loading: enabled && !current, error: current?.error ?? null, retry };
 }
+
+// Never display a response for another patient or a different history.
+export async function forEpisode<T extends { patientId: string; episodeId: string | null }>(
+  request: Promise<T>, patientId: string, episodeId: string | null
+) {
+  const response = await request;
+  if (response.patientId !== patientId || response.episodeId !== episodeId) {
+    throw new Error("ისტორია არ ემთხვევა");
+  }
+  return response;
+}

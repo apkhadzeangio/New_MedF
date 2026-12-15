@@ -1,5 +1,5 @@
 import { ReadError } from "./ReadError.tsx";
-import { useRead } from "../hooks/useRead.ts";
+import { forEpisode, useRead } from "../hooks/useRead.ts";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   DiagnosisItem,
@@ -33,7 +33,7 @@ export function DiagnosesTab({
   onShowAllEpisodes,
 }: DiagnosesTabProps) {
   const { data, loading, error, retry } = useRead(useCallback(
-    (signal: AbortSignal) => fetchPatientDiagnoses(patientId, episodeId, signal),
+    (signal: AbortSignal) => forEpisode(fetchPatientDiagnoses(patientId, episodeId, signal), patientId, episodeId),
     [patientId, episodeId]
   ));
   const items = data?.items ?? [];

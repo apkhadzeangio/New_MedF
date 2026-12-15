@@ -63,7 +63,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .ward-header-actions { margin-left: auto; }
 .ward-freshness { color: var(--text-muted); font-size: 13px; }
 .ward-body { padding: 8px 12px; gap: 8px; }
-.ward-table td { padding: 6px 10px; }
+.ward-table td { padding: 3px 10px; }
 .ward-beddays-chip.is-long { color: var(--text-muted); background: var(--bg); }
 .labs-container { gap: 8px; }
 .labs-toolbar { gap: 6px 14px; }
@@ -137,3 +137,77 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 @media (pointer: coarse), (max-width: 640px) {
   :is(.clinical-link,.topbar-ward-btn,.tab-btn,.episode-picker select,.btn-open-preset-filler,.back-to-ward-btn,.filter-pill,.ward-scope-btn,.matrix-reading) { min-height: 44px; }
 }
+
+/* Ward and episode overview */
+.ward-table { table-layout: fixed; }
+.ward-table th { padding: 8px 10px; }
+.ward-col-room { width: 7%; }
+.ward-col-name { width: 21%; }
+.ward-col-adm { width: 13%; }
+.ward-col-diag { width: 27%; }
+.ward-col-lab { width: 17%; }
+.ward-col-doc { width: 15%; }
+.ward-table td { overflow-wrap: anywhere; white-space: normal; font-size: 14px; }
+.ward-table small, .ward-ep-number { display: block; color: var(--text-muted); font-size: 12px; font-weight: 400; }
+.ward-row { cursor: auto; }
+.ward-room-badge { white-space: normal; }
+.ward-table .ward-patient-name { min-height: 0; margin: -4px 0 -2px; font-size: 15px; padding: 2px 0; font-weight: 700; color: var(--primary); scroll-margin-top: 75px; }
+.ward-diagnosis { color: inherit; background: transparent; border: 0; padding: 0; text-align: start; overflow-wrap: anywhere; }
+.ward-row.opened td { background: var(--primary-soft); }
+.ward-row .preview-button { max-width: 100%; overflow-wrap: anywhere; font-size: 13px; }
+.preview-button span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ward-details td { background: #f5faff; border-left: 3px solid var(--primary); }
+.ward-details-inner, .preview-items { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 15px; }
+.ward-details-inner { padding: 5px; justify-content: space-between; }
+.preview-items { flex: 1 1 400px; min-width: 0; max-height: 265px; overflow: auto; }
+.preview-heading { min-width: 155px; }
+.preview-reading, .preview-document { border-left: 1px solid var(--border); padding-left: 12px; max-width: 100%; }
+.preview-reading strong { font-size: 13px; }
+.preview-reading .reading { font-size: 16px; font-weight: bold; }
+.preview-reading .reading small { display: inline; }
+.clinical-overview { display: grid; grid-template-columns: minmax(0,58fr) minmax(0,42fr); gap: 12px; }
+.summary-panel { min-width: 0; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.summary-panel > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); }
+.summary-panel h2 { font-size: 16px; margin: 0; }
+.summary-panel > p { padding: 6px 12px; color: var(--text-muted); }
+.summary-panel .clinical-link { font-size: 13px; }
+.recent-doc { margin: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.recent-doc:last-child { border: none; }
+.recent-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.recent-doc .clinical-link { font-size: 14px; max-width: 100%; padding-left: 0; overflow-wrap: anywhere; }
+.recent-doc small { display: block; padding: 7px 0; color: var(--text-muted); }
+.compact .latest-row th { width: 29%; }
+.compact :is(td,th) { padding: 5px 7px; }
+.compact .lab-stamp { font-size: 12px; display: block; }
+.compact .previous-value .lab-stamp { font-size: 11.5px; }
+.more-abnormal { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 10px; gap: 5px; background: var(--attention-bg); color: var(--attention); border: none; border-radius: 5px; width: calc(100% - 20px); padding: 10px; font-size: 13px; text-align: left; }
+.summary-panel .unknown-count { margin-left: 8px; color: var(--text-muted); }
+@media (max-width: 1140px) {
+  .clinical-overview { grid-template-columns: minmax(0,1fr); }
+  .ward-table th { white-space: normal; }
+  .ward-table :is(td,th) { padding: 5px; }
+}
+@media (max-width: 800px) {
+  .ward-table, .ward-table tbody, .ward-details, .ward-details td { display: block; }
+  .ward-table thead { display: none; }
+  .ward-header, .ward-header-actions { flex-wrap: wrap; margin-left: 0; }
+  .ward-header, .ward-body { padding: 8px; }
+  .ward-row { display: grid; grid-template-columns: 64px minmax(0,1fr) minmax(0,1fr); border-top: 1px solid var(--border); }
+  .ward-row td { min-width: 0; max-width: none; border: none; }
+  .ward-table .ward-cell-name, .ward-cell-diag, .ward-select-episode { grid-column: 2 / -1; }
+  .ward-cell-adm { grid-column: 1 / -1; }
+  .ward-cell-adm small { display: inline; margin-left: 12px; }
+  .ward-cell-diag { grid-column: 1 / -1; }
+  .ward-labs { grid-column: 1 / 3; }
+  .ward-docs { grid-column: 3; }
+  .ward-row .preview-button { width: 100%; min-height: 44px; background: var(--surface-subtle); border-radius: 6px; }
+  .ward-inline-search-wrap, .ward-inline-search { min-width: 0; width: 100%; }
+  .ward-scope-segmented { min-width: 0; }
+  .ward-scope-btn { white-space: normal; }
+  .ward-room-pills { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
+  .ward-room-pills .filter-pill { flex-shrink: 0; }
+}
+.posted-label { color: var(--text-muted); font-weight: 400; margin-left: 5px; }
+.system-health { position: relative; }
+.system-health summary { cursor: pointer; }
+.system-health div { position: absolute; right: 0; top: 100%; padding: 12px; width: min(280px,80vw); white-space: normal; color: var(--text); background: white; border: 1px solid var(--border); border-radius: 6px; z-index: 10; }

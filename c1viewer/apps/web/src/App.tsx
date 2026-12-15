@@ -3,6 +3,7 @@ import { ANGIOLOGY_DEPARTMENT_ID, POSTOP_ICU_DEPARTMENT_ID, TARGET_WARD_DEPARTME
 import { fetchHealth, loadRecentPatients, saveRecentPatient } from "./api/client.ts";
 import { PatientSearchBar } from "./components/PatientSearchBar.tsx";
 import { PatientScreen, type PatientTarget } from "./components/PatientScreen.tsx";
+import type { WardView } from "./hooks/useWardViewState.ts";
 import { WardScreen } from "./components/WardScreen.tsx";
 
 function readRoute() {
@@ -10,16 +11,18 @@ function readRoute() {
   const ward = params.get("ward");
   const departmentId = ward === "postop" || ward === POSTOP_ICU_DEPARTMENT_ID
     ? POSTOP_ICU_DEPARTMENT_ID : ANGIOLOGY_DEPARTMENT_ID;
-  return { departmentId, patientId: params.get("patient"), entry: history.state?.c1Entry as string | undefined };
+  return { departmentId, patientId: params.get("patient")?.trim().toLowerCase() || null, entry: history.state?.c1Entry as string | undefined };
 }
 
 type Visit = { patientId: string; departmentId: string; fromWard: boolean; target: PatientTarget };
 
 export function App() {
   const [route, setRoute] = useState(readRoute);
+  const wardViews = useRef(new Map<string, WardView>());
   const visits = useRef(new Map<string, Visit>());
   const [recent, setRecent] = useState(loadRecentPatients);
   const [health, setHealth] = useState<BffHealthResponse["status"] | null>(null);
+  const [counts, setCounts] = useState<BffHealthResponse["counts"]>();
   const { patientId, departmentId, entry } = route;
   const saved = entry ? visits.current.get(entry) : undefined;
   const visit = saved?.patientId === patientId && saved.departmentId === departmentId ? saved : undefined;
@@ -28,15 +31,20 @@ export function App() {
     const ctrl = new AbortController();
     let timer: number;
     async function check() {
-      const status = await fetchHealth(ctrl.signal).then(h => h.status).catch(() => "error" as const);
+      const response = await fetchHealth(ctrl.signal).catch(() => null);
+      const status = response?.status ?? "error";
       if (ctrl.signal.aborted) return;
       setHealth(status);
+      setCounts(response?.counts);
       if (status !== "ready") timer = window.setTimeout(check, status === "warming" ? 2000 : 10000);
     }
     void check();
+    const scrollMode = history.scrollRestoration;
+    history.scrollRestoration = "manual";
     const onPop = () => setRoute(readRoute());
     window.addEventListener("popstate", onPop);
     return () => {
+      history.scrollRestoration = scrollMode;
       window.removeEventListener("popstate", onPop);
       ctrl.abort();
       window.clearTimeout(timer);
@@ -50,7 +58,6 @@ export function App() {
     url.searchParams.set("patient", item.id);
     window.history.pushState({ c1Entry: key }, "", url);
     setRoute(readRoute());
-    window.scrollTo(0, 0);
   }
 
   function openWard(id: string) {
@@ -64,7 +71,6 @@ export function App() {
     url.searchParams.set("ward", id === POSTOP_ICU_DEPARTMENT_ID ? "postop" : "angio");
     window.history.pushState({}, "", url);
     setRoute(readRoute());
-    window.scrollTo(0, 0);
   }
 
   return (
@@ -87,7 +93,10 @@ export function App() {
           <PatientSearchBar recentPatients={recent} onSelectPatient={openPatient} />
         </div>
         <div className="topbar-status" role="status">
-          {health === "ready" ? <span className="cache-indicator is-ready">● ბაზა მზადაა</span>
+          {health === "ready" ? <details className="system-health">
+              <summary className="cache-indicator is-ready">● ბაზა მზადაა</summary>
+              {counts && <div>სისტემის მდგომარეობა · {counts.patients} პაციენტი · {counts.cards} ისტორია</div>}
+            </details>
             : health === "error" ? <span className="cache-indicator is-warming">კავშირი ვერ დამყარდა</span>
             : <span className="cache-indicator is-warming">იტვირთება…</span>}
         </div>
@@ -100,7 +109,7 @@ export function App() {
             onPick={id => { if (visit) visit.target = { episodeId: id }; }}
             onPatientLoaded={item => setRecent(saveRecentPatient(item))} />
         ) : (
-          <WardScreen key={departmentId} departmentId={departmentId} onSelectPatient={openPatient} />
+          <WardScreen key={departmentId} departmentId={departmentId} memory={wardViews.current} onSelectPatient={openPatient} />
         )}
       </main>
     </div>

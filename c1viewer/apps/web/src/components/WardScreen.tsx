@@ -6,18 +6,21 @@ import {
   type WardPatientItem,
 } from "@1c-to-1r/shared";
 import type { PatientTarget } from "./PatientScreen.tsx";
+import { useWardViewState, type WardView } from "../hooks/useWardViewState.ts";
+import { WardRow, type PreviewMode } from "./WardRowDetails.tsx";
 import { ReadError } from "./ReadError.tsx";
 import { fetchWardPatients } from "../api/client.ts";
 
 interface WardScreenProps {
   departmentId: string;
+  memory: Map<string, WardView>;
   onSelectPatient: (item: PatientSearchItem, target: PatientTarget) => void;
 }
 
 type WardRoomScope = "in-room" | "pre-op" | "all";
 
 export function WardScreen({
-  departmentId,
+  departmentId, memory,
   onSelectPatient,
 }: WardScreenProps) {
   const [ward, setWard] = useState<WardListResponse | null>(null);
@@ -25,10 +28,9 @@ export function WardScreen({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Default to physical ward rooms ("პალატებში") when pre-op room exists so bed-fund matches 1:1
-  const [roomScope, setRoomScope] = useState<WardRoomScope>("in-room");
-  const [selectedRoom, setSelectedRoom] = useState<string>("ALL");
-  const [filterText, setFilterText] = useState("");
+  const { roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
+    notice, setNotice, buttons, mark } = useWardViewState(departmentId, memory, !!ward);
+  const [expanded, setExpanded] = useState<{ key: string; mode: PreviewMode } | null>(null);
   const refresh = useRef<() => void>(() => {});
   useEffect(() => {
     let pending: AbortController | null = null;
@@ -97,12 +99,13 @@ export function WardScreen({
 
   useEffect(() => {
     if (
-      selectedRoom !== "ALL" &&
+      ward && selectedRoom !== "ALL" &&
       !roomChips.some(r => r.name === selectedRoom)
     ) {
       setSelectedRoom("ALL");
+      setNotice("არჩეული პალატა სიაში აღარ არის.");
     }
-  }, [selectedRoom, roomChips]);
+  }, [ward, selectedRoom, roomChips, setNotice, setSelectedRoom]);
 
   const visiblePatients = useMemo(() => {
     let list = scopedPatients;
@@ -122,23 +125,9 @@ export function WardScreen({
     return list;
   }, [scopedPatients, selectedRoom, filterText]);
 
-  function handleOpenPatient(p: WardPatientItem) {
-    onSelectPatient({
-      id: p.patientId,
-      fullName: p.fullName,
-      cards: p.episodeId
-        ? [
-            {
-              id: p.episodeId,
-              number: p.episodeNumber || "უ/ნ",
-              type: "სტაციონარი",
-              isStationary: true,
-              isOpen: true,
-              openedDate: p.admissionDate,
-            },
-          ]
-        : [],
-    }, { episodeId: p.episodeId });
+  function handleOpenPatient(p: WardPatientItem, key: string, target?: PatientTarget) {
+    mark(key);
+    onSelectPatient({ id: p.patientId, fullName: p.fullName, cards: [] }, { ...target, episodeId: p.episodeId });
   }
 
   return (
@@ -147,7 +136,7 @@ export function WardScreen({
         <header className="ward-header">
           <h1>{TARGET_WARD_DEPARTMENTS.find(d => d.id === departmentId)?.name}</h1>
           {ward && <span className="ward-freshness">
-            {error ? "ბოლო სია" : "სია განახლდა"} · {new Date(ward.fetchedAt).toLocaleString("ka-GE", {
+            {error ? "ბოლო სია" : "სია განახლდა"} · {new Date(ward.fetchedAt).toLocaleString("en-GB", {
               timeZone: "Asia/Tbilisi", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
             })}
           </span>}
@@ -161,11 +150,6 @@ export function WardScreen({
                     ? ` / ${ward.physicalBeds} საწოლი`
                     : ""}
                 </span>
-                {ward.preOpCount > 0 && (
-                  <span className="ward-stat-pill is-preop">
-                    წინასაოპერაციო კვლევები: <b>{ward.preOpCount}</b>
-                  </span>
-                )}
               </div>
             )}
 
@@ -281,6 +265,7 @@ export function WardScreen({
               </div>
             )}
 
+            {notice && <div className="scope-note" role="status">{notice} <button type="button" className="clinical-link" onClick={() => setNotice("")}>დახურვა</button></div>}
             {visiblePatients.length === 0 ? (
               <div className="empty-state-box">
                 <p>არჩეული ფილტრით განყოფილებაში პაციენტი არ მოიძებნა.</p>
@@ -292,80 +277,20 @@ export function WardScreen({
                     <tr>
                       <th className="ward-col-room">პალატა</th>
                       <th className="ward-col-name">პაციენტი</th>
-                      <th className="ward-col-age">ასაკი</th>
-                      <th className="ward-col-adm">შემოსვლის თარიღი</th>
-                      <th className="ward-col-days">საწოლ-დღე</th>
+                      <th className="ward-col-adm">შემოსვლა</th>
                       <th className="ward-col-diag">ძირითადი დიაგნოზი</th>
+                      <th className="ward-col-lab">ანალიზები</th>
+                      <th className="ward-col-doc">დოკუმენტები</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visiblePatients.map(p => (
-                      <tr
-                        key={`${p.patientId}-${p.episodeId ?? "no-card"}`}
-                        className={`ward-row ${
-                          p.isPreOpRoom ? "is-preop-row" : ""
-                        }`}
-                        tabIndex={0}
-                        role="button"
-                        onClick={() => handleOpenPatient(p)}
-                        onKeyDown={e => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handleOpenPatient(p);
-                          }
-                        }}
-                      >
-                        <td className="ward-cell-room">
-                          <span
-                            className={`ward-room-badge ${
-                              p.isPreOpRoom ? "is-preop" : ""
-                            }`}
-                          >
-                            {p.roomName}
-                          </span>
-                        </td>
-                        <td className="ward-cell-name">
-                          <div className="ward-patient-name">{p.fullName}</div>
-                          {p.episodeNumber && (
-                            <span className="ward-ep-number">
-                              ისტ. {p.episodeNumber}
-                            </span>
-                          )}
-                        </td>
-                        <td className="ward-cell-age">
-                          {p.ageYears !== null ? `${p.ageYears} წ` : "—"}
-                          {p.sex ? (
-                            <span className="ward-sex-tag"> · {p.sex}</span>
-                          ) : null}
-                        </td>
-                        <td className="ward-cell-adm">
-                          {p.admissionDateFormatted || "—"}
-                        </td>
-                        <td className="ward-cell-days">
-                          <span
-                            className={`ward-beddays-chip ${
-                              p.bedDays >= 14 ? "is-long" : ""
-                            }`}
-                          >
-                            {p.bedDays} დღე
-                          </span>
-                        </td>
-                        <td
-                          className="ward-cell-diag"
-                          title={p.primaryDiagnosis || undefined}
-                        >
-                          {p.primaryDiagnosis ? (
-                            <span className="ward-diag-text">
-                              {p.primaryDiagnosis}
-                            </span>
-                          ) : (
-                            <span className="ward-diag-empty">
-                              დიაგნოზი არ ჩანს
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {visiblePatients.map(p => {
+                      const key = `${p.patientId}:${p.episodeId ?? "none"}`;
+                      return <WardRow key={key} patient={p} mode={expanded?.key === key ? expanded.mode : undefined}
+                        open={target => handleOpenPatient(p, key, target)}
+                        nameRef={el => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }}
+                        toggle={mode => setExpanded(prev => prev?.key === key && prev.mode === mode ? null : { key, mode })} />;
+                    })}
                   </tbody>
                 </table>
               </div>

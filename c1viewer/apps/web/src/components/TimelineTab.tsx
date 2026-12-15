@@ -51,6 +51,7 @@ function isOrderCategoryDoc(doc: MedicalDocumentItem): boolean {
 }
 
 interface TimelineTabProps {
+  initialDoc?: string;
   documents: MedicalDocumentItem[];
   loading: boolean;
   showEpisodeBadge: boolean;
@@ -58,6 +59,7 @@ interface TimelineTabProps {
 }
 
 export function TimelineTab({
+  initialDoc,
   documents,
   loading,
   showEpisodeBadge,
@@ -70,7 +72,7 @@ export function TimelineTab({
   const [showOrders, setShowOrders] = useState<boolean>(true);
   // Requirement 5: 0-service empty orders (~23% of orders) hidden by default
   const [showEmptyOrders, setShowEmptyOrders] = useState<boolean>(false);
-  const [openedDocId, setOpenedDocId] = useState<string | null>(null);
+  const [openedDocId, setOpenedDocId] = useState<string | null>(initialDoc ?? null);
 
   const emptyOrdersCount = useMemo(
     () => documents.filter(d => d.isEmptyOrder).length,
@@ -114,10 +116,10 @@ export function TimelineTab({
 
   // Reset opened doc if it disappears from underlying patient documents
   useEffect(() => {
-    if (openedDocId && !documents.some(d => d.id === openedDocId)) {
+    if (!loading && openedDocId && !documents.some(d => d.id === openedDocId)) {
       setOpenedDocId(null);
     }
-  }, [documents, openedDocId]);
+  }, [documents, openedDocId, loading]);
 
   // Close inline viewer on Escape
   useEffect(() => {
@@ -328,10 +330,10 @@ export function TimelineTab({
             ))}
           </div>
 
-          {openedDocId && (
+          {openedDocId && documents.some(d => d.id === openedDocId) && (
             <div className="timeline-viewer-col">
               <DocumentViewerPane
-                documentId={openedDocId}
+                key={openedDocId} documentId={openedDocId}
                 onClose={() => setOpenedDocId(null)}
               />
             </div>
