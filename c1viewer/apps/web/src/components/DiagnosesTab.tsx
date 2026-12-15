@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { ReadError } from "./ReadError.tsx";
+import { useRead } from "../hooks/useRead.ts";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   DiagnosisItem,
   DiagnosisKindCode,
-  DiagnosisSummarySnapshot,
 } from "@1c-to-1r/shared";
 import { fetchPatientDiagnoses } from "../api/client.ts";
 
@@ -31,36 +32,13 @@ export function DiagnosesTab({
   showEpisodeBadge,
   onShowAllEpisodes,
 }: DiagnosesTabProps) {
-  const [items, setItems] = useState<DiagnosisItem[]>([]);
-  const [summary, setSummary] = useState<DiagnosisSummarySnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, error, retry } = useRead(useCallback(
+    (signal: AbortSignal) => fetchPatientDiagnoses(patientId, episodeId, signal),
+    [patientId, episodeId]
+  ));
+  const items = data?.items ?? [];
+  const summary = data?.summary;
   const [kindFilter, setKindFilter] = useState<"ALL" | DiagnosisKindCode>("ALL");
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-
-    fetchPatientDiagnoses(patientId, episodeId, ctrl.signal)
-      .then(res => {
-        setItems(res.items);
-        setSummary(res.summary);
-      })
-      .catch(err => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(
-          err instanceof Error ? err.message : "დიაგნოზების ჩატვირთვის შეცდომა"
-        );
-        setItems([]);
-        setSummary(null);
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
-
-    return () => ctrl.abort();
-  }, [patientId, episodeId]);
 
   // Reset active filter if switching episodes removes that kind
   const countsByKind = useMemo(() => {
@@ -91,13 +69,7 @@ export function DiagnosesTab({
     );
   }
 
-  if (error) {
-    return (
-      <div className="alert-error" role="alert">
-        <strong>დიაგნოზები ვერ ჩაიტვირთა:</strong> {error}
-      </div>
-    );
-  }
+  if (error) return <ReadError label="დიაგნოზები" retry={retry} />;
 
   if (items.length === 0) {
     return (

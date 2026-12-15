@@ -1,194 +1,106 @@
-import React, { useEffect, useState } from "react";
-import {
-  ANGIOLOGY_DEPARTMENT_ID,
-  POSTOP_ICU_DEPARTMENT_ID,
-  TARGET_WARD_DEPARTMENTS,
-  type BffHealthResponse,
-  type PatientSearchItem,
-} from "@1c-to-1r/shared";
-import {
-  fetchHealth,
-  loadRecentPatients,
-  saveRecentPatient,
-} from "./api/client.ts";
+import { useEffect, useRef, useState } from "react";
+import { ANGIOLOGY_DEPARTMENT_ID, POSTOP_ICU_DEPARTMENT_ID, TARGET_WARD_DEPARTMENTS, type BffHealthResponse, type PatientSearchItem } from "@1c-to-1r/shared";
+import { fetchHealth, loadRecentPatients, saveRecentPatient } from "./api/client.ts";
 import { PatientSearchBar } from "./components/PatientSearchBar.tsx";
-import { PatientScreen } from "./components/PatientScreen.tsx";
+import { PatientScreen, type PatientTarget } from "./components/PatientScreen.tsx";
 import { WardScreen } from "./components/WardScreen.tsx";
 
-function resolveInitialWardId(): string {
+function readRoute() {
   const params = new URLSearchParams(window.location.search);
-  const w = params.get("ward");
-  if (w === "postop" || w === POSTOP_ICU_DEPARTMENT_ID) {
-    return POSTOP_ICU_DEPARTMENT_ID;
-  }
-  return ANGIOLOGY_DEPARTMENT_ID;
+  const ward = params.get("ward");
+  const departmentId = ward === "postop" || ward === POSTOP_ICU_DEPARTMENT_ID
+    ? POSTOP_ICU_DEPARTMENT_ID : ANGIOLOGY_DEPARTMENT_ID;
+  return { departmentId, patientId: params.get("patient"), entry: history.state?.c1Entry as string | undefined };
 }
 
-function wardSlug(deptId: string): string {
-  return deptId === POSTOP_ICU_DEPARTMENT_ID ? "postop" : "angio";
-}
+type Visit = { patientId: string; departmentId: string; fromWard: boolean; target: PatientTarget };
 
 export function App() {
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(
-    () => {
-      const params = new URLSearchParams(window.location.search);
-      return params.get("patient");
-    }
-  );
-  const [selectedWardId, setSelectedWardId] = useState<string>(
-    resolveInitialWardId
-  );
-  const [recentPatients, setRecentPatients] = useState<PatientSearchItem[]>(() =>
-    loadRecentPatients()
-  );
-  const [health, setHealth] = useState<BffHealthResponse | null>(null);
+  const [route, setRoute] = useState(readRoute);
+  const visits = useRef(new Map<string, Visit>());
+  const [recent, setRecent] = useState(loadRecentPatients);
+  const [health, setHealth] = useState<BffHealthResponse["status"] | null>(null);
+  const { patientId, departmentId, entry } = route;
+  const saved = entry ? visits.current.get(entry) : undefined;
+  const visit = saved?.patientId === patientId && saved.departmentId === departmentId ? saved : undefined;
 
-  // Poll BFF health until cache is ready
   useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-
+    const ctrl = new AbortController();
+    let timer: number;
     async function check() {
-      try {
-        const h = await fetchHealth();
-        if (!active) return;
-        setHealth(h);
-        if (h.status === "warming") {
-          timer = window.setTimeout(check, 2000);
-        }
-      } catch {
-        if (!active) return;
-        timer = window.setTimeout(check, 3000);
-      }
+      const status = await fetchHealth(ctrl.signal).then(h => h.status).catch(() => "error" as const);
+      if (ctrl.signal.aborted) return;
+      setHealth(status);
+      if (status !== "ready") timer = window.setTimeout(check, status === "warming" ? 2000 : 10000);
     }
-    check();
-
+    void check();
+    const onPop = () => setRoute(readRoute());
+    window.addEventListener("popstate", onPop);
     return () => {
-      active = false;
-      if (timer) window.clearTimeout(timer);
+      window.removeEventListener("popstate", onPop);
+      ctrl.abort();
+      window.clearTimeout(timer);
     };
   }, []);
 
-  // Sync URL query `?patient=<guid>&ward=angio|postop` for browser Back/Forward support
-  useEffect(() => {
-    function onPopState() {
-      const params = new URLSearchParams(window.location.search);
-      setSelectedPatientId(params.get("patient"));
-      setSelectedWardId(resolveInitialWardId());
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  function openPatient(item: PatientSearchItem) {
-    setSelectedPatientId(item.id);
-    setRecentPatients(saveRecentPatient(item));
+  function openPatient(item: PatientSearchItem, target: PatientTarget = {}) {
+    const key = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    visits.current.set(key, { patientId: item.id, departmentId, fromWard: !patientId, target });
     const url = new URL(window.location.href);
     url.searchParams.set("patient", item.id);
-    window.history.pushState({}, "", url);
+    window.history.pushState({ c1Entry: key }, "", url);
+    setRoute(readRoute());
+    window.scrollTo(0, 0);
   }
 
-  function openWard(departmentId: string) {
-    setSelectedWardId(departmentId);
-    setSelectedPatientId(null);
+  function openWard(id: string) {
+    if (!patientId && id === departmentId) return;
+    if (id === departmentId && visit?.fromWard) {
+      window.history.back();
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.delete("patient");
-    url.searchParams.set("ward", wardSlug(departmentId));
+    url.searchParams.set("ward", id === POSTOP_ICU_DEPARTMENT_ID ? "postop" : "angio");
     window.history.pushState({}, "", url);
+    setRoute(readRoute());
+    window.scrollTo(0, 0);
   }
-
-  const activeWardMeta =
-    TARGET_WARD_DEPARTMENTS.find(d => d.id === selectedWardId) ??
-    TARGET_WARD_DEPARTMENTS[0];
 
   return (
     <div className="app-layout">
       <header className="topbar">
         <div className="topbar-brand">
-          <button
-            type="button"
-            className="brand-btn"
-            onClick={() => openWard(selectedWardId)}
-            title="განყოფილების სიაზე დაბრუნება"
-          >
-            <span className="brand-dot" />
-            <span className="brand-title">პაციენტის ერთიანი ეკრანი</span>
+          <button type="button" className="brand-btn" onClick={() => openWard(departmentId)} aria-label="განყოფილების სია">
+            <span className="brand-dot" />1C
           </button>
-          <span className="readonly-badge" title="1C-ში ჩაწერა გამორთულია">
-            მხოლოდ კითხვა
-          </span>
-
-          <nav
-            className="topbar-ward-nav"
-            aria-label="განყოფილებები (ანგიოლოგია და პოსტოპერაციული)"
-          >
-            {TARGET_WARD_DEPARTMENTS.map(dept => {
-              const isActive =
-                !selectedPatientId && selectedWardId === dept.id;
-              return (
-                <button
-                  key={dept.id}
-                  type="button"
-                  className={`topbar-ward-btn ${isActive ? "is-active" : ""}`}
-                  onClick={() => openWard(dept.id)}
-                >
-                  {dept.shortName}
-                </button>
-              );
-            })}
+          <span className="readonly-badge">მხოლოდ კითხვა</span>
+          <nav className="topbar-ward-nav" aria-label="განყოფილებები">
+            {TARGET_WARD_DEPARTMENTS.map(d => (
+              <button key={d.id} type="button" aria-pressed={departmentId === d.id}
+                className={`topbar-ward-btn ${departmentId === d.id ? "is-active" : ""}`}
+                onClick={() => openWard(d.id)}>{d.shortName}</button>
+            ))}
           </nav>
         </div>
-
         <div className="topbar-search">
-          <PatientSearchBar
-            recentPatients={recentPatients}
-            onSelectPatient={openPatient}
-            autoFocus={!selectedPatientId}
-          />
+          <PatientSearchBar recentPatients={recent} onSelectPatient={openPatient} />
         </div>
-
-        <div className="topbar-status">
-          {health?.status === "ready" ? (
-            <span
-              className="cache-indicator is-ready"
-              title={`ქეშშია ${health.counts.patients.toLocaleString("ka-GE")} პაციენტი და ${health.counts.cards.toLocaleString("ka-GE")} ისტორია`}
-            >
-              ● ბაზა მზადაა ({health.counts.patients.toLocaleString("ka-GE")})
-            </span>
-          ) : (
-            <span className="cache-indicator is-warming">
-              ◌ ქეში იტვირთება…
-            </span>
-          )}
+        <div className="topbar-status" role="status">
+          {health === "ready" ? <span className="cache-indicator is-ready">● ბაზა მზადაა</span>
+            : health === "error" ? <span className="cache-indicator is-warming">კავშირი ვერ დამყარდა</span>
+            : <span className="cache-indicator is-warming">იტვირთება…</span>}
         </div>
       </header>
-
       <main className="main-container">
-        {selectedPatientId ? (
-          <div className="patient-with-back-wrap">
-            <div className="back-to-ward-bar">
-              <button
-                type="button"
-                className="back-to-ward-btn"
-                onClick={() => openWard(selectedWardId)}
-              >
-                ← განყოფილება: <b>{activeWardMeta.name}</b>
-              </button>
-            </div>
-            <PatientScreen
-              patientId={selectedPatientId}
-              onPatientLoaded={summary =>
-                setRecentPatients(saveRecentPatient(summary))
-              }
-            />
-          </div>
+        {patientId ? (
+          <PatientScreen key={`${patientId}:${entry ?? "direct"}`} patientId={patientId}
+            initial={visit?.target ?? (entry ? { episodeId: null } : {})}
+            onBack={() => openWard(departmentId)}
+            onPick={id => { if (visit) visit.target = { episodeId: id }; }}
+            onPatientLoaded={item => setRecent(saveRecentPatient(item))} />
         ) : (
-          <WardScreen
-            departmentId={selectedWardId}
-            onChangeDepartment={openWard}
-            onSelectPatient={openPatient}
-            recentPatients={recentPatients}
-          />
+          <WardScreen key={departmentId} departmentId={departmentId} onSelectPatient={openPatient} />
         )}
       </main>
     </div>

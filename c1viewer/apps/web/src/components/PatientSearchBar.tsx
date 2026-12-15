@@ -1,234 +1,130 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { PatientSearchItem } from "@1c-to-1r/shared";
 import { searchPatientsApi } from "../api/client.ts";
 import { useDebouncedValue } from "../hooks/useDebouncedValue.ts";
+import { useRead } from "../hooks/useRead.ts";
 
 interface PatientSearchBarProps {
   recentPatients: PatientSearchItem[];
   onSelectPatient: (patient: PatientSearchItem) => void;
-  autoFocus?: boolean;
 }
 
-export function PatientSearchBar({
-  recentPatients,
-  onSelectPatient,
-  autoFocus = false,
-}: PatientSearchBarProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSearchBarProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const [query, setQuery] = useState({ text: "" });
+  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState(0);
+  // Use a new object for every edit, including A -> B -> A during the delay.
+  const debounced = useDebouncedValue(query, 200);
+  const term = query.text.trim();
+  const ready = debounced === query;
+  const load = useCallback((signal: AbortSignal) => searchPatientsApi(debounced.text.trim(), signal), [debounced]);
+  const result = useRead(load, !!term && ready && open);
+  const options = term ? result.data?.items ?? [] : recentPatients;
+  const expanded = open && (!!term || options.length > 0);
+  const pending = term && (!ready || result.loading);
 
-  const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query, 200);
-
-  const [results, setResults] = useState<PatientSearchItem[]>([]);
-  const [tookMs, setTookMs] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  // Global `/` shortcut to focus search (§7)
   useEffect(() => {
-    function handleGlobalKeyDown(e: KeyboardEvent) {
+    function shortcut(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.isContentEditable;
-      if (e.key === "/" && !isInput) {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-        setIsOpen(true);
-      }
+      if (e.key !== "/" || e.altKey || e.ctrlKey || e.metaKey || target?.isContentEditable ||
+          target?.matches("input, textarea, select") || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      input.current?.focus();
+      input.current?.select();
+      setOpen(true);
     }
-    window.addEventListener("keydown", handleGlobalKeyDown);
-    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+    function outside(e: PointerEvent) {
+      if (!container.current?.contains(e.target as Node)) setOpen(false);
+    }
+    window.addEventListener("keydown", shortcut);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      window.removeEventListener("keydown", shortcut);
+      document.removeEventListener("pointerdown", outside);
+    };
   }, []);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    if (expanded) document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" });
+  }, [expanded, index]);
 
-  // Debounced search call (200ms)
-  useEffect(() => {
-    const trimmed = debouncedQuery.trim();
-    if (!trimmed) {
-      setResults([]);
-      setTookMs(null);
-      setError(null);
-      setLoading(false);
-      setActiveIndex(0);
-      return;
-    }
+  function edit(text: string) {
+    setQuery({ text });
+    setIndex(0);
+    setOpen(true);
+  }
 
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-
-    searchPatientsApi(trimmed, ctrl.signal)
-      .then(res => {
-        setResults(res.items);
-        setTookMs(res.tookMs);
-        setActiveIndex(0);
-      })
-      .catch(err => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : "ძებნის შეცდომა");
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
-
-    return () => ctrl.abort();
-  }, [debouncedQuery]);
-
-  const displayedList = query.trim() ? results : recentPatients;
-  const showingRecent = !query.trim() && recentPatients.length > 0;
-
-  function chooseItem(item: PatientSearchItem) {
-    setIsOpen(false);
-    setQuery("");
+  function select(item: PatientSearchItem) {
+    if (!options.includes(item) || !expanded) return;
+    setOpen(false);
+    setQuery({ text: "" });
+    setIndex(0);
+    input.current?.blur();
     onSelectPatient(item);
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
-      setIsOpen(false);
-      inputRef.current?.blur();
+      setOpen(false);
+      input.current?.blur();
       return;
     }
-    if (!isOpen && (e.key === "ArrowDown" || e.key === "Enter")) {
-      setIsOpen(true);
-      return;
-    }
-    if (displayedList.length === 0) return;
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIndex(prev => (prev + 1) % displayedList.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIndex(
-        prev => (prev - 1 + displayedList.length) % displayedList.length
-      );
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const target = displayedList[activeIndex];
-      if (target) chooseItem(target);
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    e.preventDefault();
+    if (!open) { setOpen(true); return; }
+    if (!options.length) return;
+    if (e.key === "Enter") {
+      if (options[index]) select(options[index]);
+    } else {
+      setIndex(i => (i + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
     }
   }
 
   return (
-    <div className="search-wrap" ref={containerRef}>
+    <div className="search-wrap" ref={container} onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+    }}>
       <div className="search-input-box">
-        <span className="search-icon" aria-hidden="true">
-          ⌕
-        </span>
-        <input
-          ref={inputRef}
-          type="search"
-          className="search-input"
-          value={query}
-          autoFocus={autoFocus}
-          placeholder="პაციენტის ძებნა — გვარი, სახელი ან ისტორიის ნომერი (A 123/26, 123/26, 123)…"
-          aria-label="პაციენტის ძებნა"
-          onFocus={() => setIsOpen(true)}
-          onChange={e => {
-            setQuery(e.target.value);
-            setIsOpen(true);
-          }}
-          onKeyDown={handleKeyDown}
-        />
-        {query ? (
-          <button
-            type="button"
-            className="search-clear-btn"
-            onClick={() => {
-              setQuery("");
-              inputRef.current?.focus();
-            }}
-            aria-label="ძებნის გასუფთავება"
-          >
-            ✕
-          </button>
-        ) : (
-          <kbd className="search-shortcut-hint" title="ძებნაზე გადასვლა: /">
-            /
-          </kbd>
-        )}
+        <span className="search-icon" aria-hidden="true">⌕</span>
+        <input className="search-input" ref={input} type="search" role="combobox" autoComplete="off"
+          aria-label="ყველა პაციენტის ძებნა" aria-expanded={expanded} aria-autocomplete="list"
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={expanded && options[index] ? `${listId}-${index}` : undefined}
+          placeholder="ყველა პაციენტი · გვარი ან ისტორიის №"
+          value={query.text} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+          onChange={e => edit(e.target.value)} onKeyDown={handleKey} />
+        {query.text ? (
+          <button className="search-clear-btn" type="button" aria-label="ძებნის გასუფთავება"
+            onClick={() => { edit(""); input.current?.focus(); }}>✕</button>
+        ) : <kbd className="search-shortcut-hint">/</kbd>}
       </div>
-
-      {isOpen && (query.trim().length > 0 || showingRecent) && (
-        <div className="search-dropdown" role="listbox">
-          <div className="search-dropdown-header">
-            {showingRecent ? (
-              <span>ბოლო ნანახი პაციენტები ({recentPatients.length})</span>
-            ) : loading ? (
-              <span>იძებნება…</span>
-            ) : error ? (
-              <span className="text-danger">{error}</span>
-            ) : (
-              <span>
-                ნაპოვნია: <b>{results.length}</b>
-                {tookMs !== null ? ` (${tookMs} მწ)` : ""}
-              </span>
-            )}
+      {expanded && (
+        <div className="search-dropdown">
+          <div className="search-dropdown-header" role="status">
+            {!term ? "ბოლო ნანახი პაციენტები" : pending ? "იძებნება…" : result.error
+              ? <button type="button" className="secondary-action-btn" onClick={result.retry}>ძებნა ვერ შესრულდა · ხელახლა ცდა</button>
+              : options.length ? `ნაპოვნია ${options.length}` : "პაციენტი ვერ მოიძებნა"}
           </div>
-
-          {!loading && !error && displayedList.length === 0 && (
-            <div className="search-empty">
-              მოთხოვნით „{query.trim()}“ პაციენტი ვერ მოიძებნა
-            </div>
-          )}
-
-          <ul className="search-list">
-            {displayedList.map((item, idx) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className={`search-item ${idx === activeIndex ? "is-active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => chooseItem(item)}
-                >
-                  <div className="search-item-name">{item.fullName}</div>
-                  <div className="search-item-cards">
-                    {item.cards.length === 0 ? (
-                      <span className="card-pill is-muted">ბარათის გარეშე</span>
-                    ) : (
-                      item.cards.slice(0, 4).map(c => (
-                        <span
-                          key={c.id}
-                          className={`card-pill ${
-                            c.isOpen && c.isStationary
-                              ? "is-open-stat"
-                              : c.isOpen
-                                ? "is-open"
-                                : ""
-                          }`}
-                        >
-                          {c.isOpen ? "● " : ""}
-                          {c.number} · {c.type}
-                        </span>
-                      ))
-                    )}
-                    {item.cards.length > 4 && (
-                      <span className="card-pill is-muted">
-                        +{item.cards.length - 4}
-                      </span>
-                    )}
-                  </div>
-                </button>
+          <ul role="listbox" aria-label="პაციენტები" className="search-list" id={listId}>
+            {options.map((item, i) => (
+              <li key={item.id} id={`${listId}-${i}`} role="option" aria-selected={index === i}
+                className={`search-item ${i === index ? "is-active" : ""}`}
+                onMouseDown={e => e.preventDefault()} onMouseEnter={() => setIndex(i)}
+                onClick={() => select(item)}>
+                <div className="search-item-name">{item.fullName}</div>
+                <div className="search-item-cards">
+                  {!item.cards.length && <span className="card-pill is-muted">ბარათის გარეშე</span>}
+                  {item.cards.slice(0, 4).map(c => (
+                    <span key={c.id} className={`card-pill ${c.isOpen ? c.isStationary ? "is-open-stat" : "is-open" : ""}`}>
+                      {c.isOpen ? "● " : ""}{c.number} · {c.type}
+                    </span>
+                  ))}
+                  {item.cards.length > 4 && <span className="card-pill is-muted">+{item.cards.length - 4}</span>}
+                </div>
               </li>
             ))}
           </ul>

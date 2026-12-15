@@ -1,26 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   TARGET_WARD_DEPARTMENTS,
   type PatientSearchItem,
   type WardListResponse,
   type WardPatientItem,
 } from "@1c-to-1r/shared";
+import type { PatientTarget } from "./PatientScreen.tsx";
+import { ReadError } from "./ReadError.tsx";
 import { fetchWardPatients } from "../api/client.ts";
 
 interface WardScreenProps {
   departmentId: string;
-  onChangeDepartment: (departmentId: string) => void;
-  onSelectPatient: (item: PatientSearchItem) => void;
-  recentPatients: PatientSearchItem[];
+  onSelectPatient: (item: PatientSearchItem, target: PatientTarget) => void;
 }
 
 type WardRoomScope = "in-room" | "pre-op" | "all";
 
 export function WardScreen({
   departmentId,
-  onChangeDepartment,
   onSelectPatient,
-  recentPatients,
 }: WardScreenProps) {
   const [ward, setWard] = useState<WardListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,76 +29,41 @@ export function WardScreen({
   const [roomScope, setRoomScope] = useState<WardRoomScope>("in-room");
   const [selectedRoom, setSelectedRoom] = useState<string>("ALL");
   const [filterText, setFilterText] = useState("");
-  const [reloadNonce, setReloadNonce] = useState(0);
-
+  const refresh = useRef<() => void>(() => {});
   useEffect(() => {
-    const ctrl = new AbortController();
-    const isManualRefresh = reloadNonce > 0;
-    if (isManualRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-
-    fetchWardPatients(departmentId, {
-      refresh: isManualRefresh,
-      signal: ctrl.signal,
-    })
-      .then(res => {
-        setWard(res);
-      })
-      .catch(err => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : "განყოფილების სიის ჩატვირთვის შეცდომა"
-        );
-      })
-      .finally(() => {
+    let pending: AbortController | null = null;
+    async function read(force: boolean, background = false) {
+      if (background && (pending || document.visibilityState !== "visible")) return;
+      pending?.abort();
+      const ctrl = new AbortController();
+      pending = ctrl;
+      if (force && !background) setRefreshing(true);
+      try {
+        const data = await fetchWardPatients(departmentId, { refresh: force, signal: ctrl.signal });
+        if (ctrl.signal.aborted) return;
+        if (data.departmentId !== departmentId) throw new Error("განყოფილება არ ემთხვევა");
+        setWard(data);
+        setError(null);
+      } catch {
+        if (!ctrl.signal.aborted) setError("სია ვერ განახლდა");
+      } finally {
         if (!ctrl.signal.aborted) {
           setLoading(false);
           setRefreshing(false);
+          pending = null;
         }
-      });
-
-    return () => ctrl.abort();
-  }, [departmentId, reloadNonce]);
-
-  // Silent 60s background refresh while WardScreen is visible so newly admitted patients appear automatically
-  useEffect(() => {
-    let activeCtrl: AbortController | null = null;
-
-    const pollSilently = () => {
-      if (document.visibilityState !== "visible") return;
-      activeCtrl?.abort();
-      const ctrl = new AbortController();
-      activeCtrl = ctrl;
-      fetchWardPatients(departmentId, { refresh: true, signal: ctrl.signal })
-        .then(res => {
-          if (!ctrl.signal.aborted) setWard(res);
-        })
-        .catch(() => {
-          // Keep current ward list intact on transient background poll failure
-        });
-    };
-
-    const intervalId = window.setInterval(pollSilently, 60_000);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") pollSilently();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-
+      }
+    }
+    refresh.current = () => void read(true);
+    const poll = () => void read(true, true);
+    void read(false);
+    const timer = window.setInterval(poll, 60_000);
+    document.addEventListener("visibilitychange", poll);
     return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", onVisibility);
-      activeCtrl?.abort();
+      pending?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [departmentId]);
-
-  // Reset room filters when switching between ანგიოლოგია and პოსტოპერაციული
-  useEffect(() => {
-    setRoomScope("in-room");
-    setSelectedRoom("ALL");
-    setFilterText("");
   }, [departmentId]);
 
   const effectiveScope: WardRoomScope =
@@ -175,54 +138,20 @@ export function WardScreen({
             },
           ]
         : [],
-    });
+    }, { episodeId: p.episodeId });
   }
 
   return (
     <section className="ward-screen" aria-label="განყოფილების პაციენტების სია">
-      {recentPatients.length > 0 && (
-        <div className="ward-recent-strip" aria-label="ბოლო ნანახი პაციენტები">
-          <span className="ward-recent-label">ბოლო ნანახი:</span>
-          <div className="ward-recent-chips">
-            {recentPatients.slice(0, 6).map(p => (
-              <button
-                key={p.id}
-                type="button"
-                className="ward-recent-chip"
-                onClick={() => onSelectPatient(p)}
-              >
-                {p.fullName}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="ward-card-shell">
         <header className="ward-header">
-          <div className="ward-tabs-group" role="tablist" aria-label="განყოფილების არჩევა">
-            {TARGET_WARD_DEPARTMENTS.map(dept => {
-              const active = dept.id === departmentId;
-              return (
-                <button
-                  key={dept.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`ward-dept-tab ${active ? "is-active" : ""}`}
-                  onClick={() => onChangeDepartment(dept.id)}
-                >
-                  <span className="ward-dept-tab-title">{dept.name}</span>
-                  {active && ward && !loading && (
-                    <span className="ward-dept-tab-count">
-                      {ward.inRoomCount}
-                    </span>
-                  )}
-                </button>
-              );
+          <h1>{TARGET_WARD_DEPARTMENTS.find(d => d.id === departmentId)?.name}</h1>
+          {ward && <span className="ward-freshness">
+            {error ? "ბოლო სია" : "სია განახლდა"} · {new Date(ward.fetchedAt).toLocaleString("ka-GE", {
+              timeZone: "Asia/Tbilisi", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
             })}
-          </div>
-
+          </span>}
+          {ward && error && <strong className="text-danger" role="alert">{error}</strong>}
           <div className="ward-header-actions">
             {ward && !loading && (
               <div className="ward-summary-badges">
@@ -244,7 +173,7 @@ export function WardScreen({
               type="button"
               className="ward-refresh-btn"
               disabled={loading || refreshing}
-              onClick={() => setReloadNonce(n => n + 1)}
+              onClick={() => refresh.current()}
               title="განყოფილების სიის განახლება 1C-დან"
             >
               {refreshing ? "განახლება…" : "↻ განახლება"}
@@ -258,10 +187,8 @@ export function WardScreen({
             <div className="skeleton skeleton-block" />
             <div className="skeleton skeleton-block" />
           </div>
-        ) : error ? (
-          <div className="alert-error ward-error-box" role="alert">
-            <strong>განყოფილების სია ვერ ჩაიტვირთა:</strong> {error}
-          </div>
+        ) : error && !ward ? (
+          <ReadError label="განყოფილების სია" retry={() => refresh.current()} />
         ) : ward ? (
           <div className="ward-body">
             <div className="ward-filters-bar">
@@ -316,7 +243,7 @@ export function WardScreen({
                   className="ward-inline-search"
                   value={filterText}
                   onChange={e => setFilterText(e.target.value)}
-                  placeholder="ფილტრი პალატით, გვარით, დიაგნოზით…"
+                  placeholder="ამ სიაში · გვარი, პალატა, დიაგნოზი"
                   aria-label="განყოფილების პაციენტების ფილტრი"
                 />
               </div>
@@ -433,7 +360,7 @@ export function WardScreen({
                             </span>
                           ) : (
                             <span className="ward-diag-empty">
-                              დიაგნოზი ჯერ არ არის შეტანილი
+                              დიაგნოზი არ ჩანს
                             </span>
                           )}
                         </td>

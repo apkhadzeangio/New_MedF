@@ -1,7 +1,8 @@
+import { flagText, pointNorm } from "./labPresentation.ts";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   computeLabChartLayout,
-  type LabFlagCode,
+  type LabFlagCode, type EpisodeSummary,
   type NumericLabPoint,
 } from "@1c-to-1r/shared";
 
@@ -10,35 +11,20 @@ export type { NumericLabPoint };
 interface LabDynamicsChartProps {
   parameterName: string;
   unit: string;
-  normDisplay: string;
+  episodes?: EpisodeSummary[];
   points: NumericLabPoint[];
 }
 
 function pointColor(flag: LabFlagCode): string {
-  switch (flag) {
-    case "high":
-      return "#dc2626";
-    case "low":
-      return "#2563eb";
-    case "abnormal":
-      return "#d97706";
-    default:
-      return "#059669";
-  }
-}
-
-function formatPointNormText(p: NumericLabPoint, fallback: string): string {
-  if (p.normText) return p.normText;
-  if (p.min && p.max) return `${p.min} – ${p.max}`;
-  if (p.max) return `≤ ${p.max}`;
-  if (p.min) return `≥ ${p.min}`;
-  return fallback;
+  if (flag === "unknown") return "#4a6173";
+  if (flag === "normal") return "#14634b";
+  return "#854500";
 }
 
 export function LabDynamicsChart({
   parameterName,
   unit,
-  normDisplay,
+  episodes,
   points,
 }: LabDynamicsChartProps) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
@@ -57,7 +43,7 @@ export function LabDynamicsChart({
     (activeIdx !== null ? chartModel.coords[activeIdx] : undefined) ??
     chartModel.coords[chartModel.coords.length - 1]!;
 
-  const inspectedNorm = formatPointNormText(inspected.point, normDisplay);
+  const inspectedNorm = pointNorm(inspected.point);
   const axisY = chartModel.padTop + chartModel.plotH;
   const plotRight = chartModel.width - chartModel.padRight;
 
@@ -91,9 +77,10 @@ export function LabDynamicsChart({
             <strong className="inspect-val">
               {inspected.point.value} {unit}
             </strong>
-            {inspected.point.flagLabelGe && (
+            {episodes && <span>ისტ. {episodes.find(e => e.id === inspected.point.episodeId)?.number ?? "უცნობია"}</span>}
+            {(
               <span className={`lab-flag-badge is-${inspected.point.flag}`}>
-                {inspected.point.flagLabelGe}
+                {flagText[inspected.point.flag]}
               </span>
             )}
             <span
@@ -113,7 +100,7 @@ export function LabDynamicsChart({
         <svg
           viewBox={`0 0 ${chartModel.width} ${chartModel.height}`}
           className="lab-dynamics-svg"
-          role="img"
+          role="group"
           aria-label={`${parameterName} დინამიკის გრაფიკი`}
         >
           {/* Horizontal gridlines + Y-axis labels */}
@@ -264,13 +251,13 @@ export function LabDynamicsChart({
             const sourceText =
               c.point.sourceLabel ||
               (isAbl90 ? "ABL90 (სისხლის გაზები)" : "ლაბორატორია");
-            const pointNorm = formatPointNormText(c.point, normDisplay);
+            const reference = pointNorm(c.point);
             const tooltipLines = [
               `${c.point.dateFormatted} ${c.point.timeFormatted}`,
               `${parameterName}: ${c.point.value}${unit ? ` ${unit}` : ""}${
                 c.point.flagLabelGe ? ` (${c.point.flagLabelGe})` : ""
               }`,
-              pointNorm ? `ნორმა: ${pointNorm}` : "",
+              reference ? `ნორმა: ${reference}` : "",
               `წყარო: ${sourceText}`,
             ]
               .filter(Boolean)
@@ -289,6 +276,11 @@ export function LabDynamicsChart({
               <g
                 key={`${c.point.documentId}-${i}`}
                 className="lab-svg-point-group"
+                role="button" tabIndex={0} aria-label={tooltipLines}
+                onFocus={() => setActiveIdx(c.idx)}
+                onKeyDown={e => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveIdx(c.idx); }
+                }}
                 onMouseEnter={() => setActiveIdx(c.idx)}
                 onClick={() => setActiveIdx(c.idx)}
               >
@@ -354,6 +346,7 @@ export function LabDynamicsChart({
         <span className="legend-item">
           <span className="legend-dot is-low" /> დაქვეითებული ↓
         </span>
+        <span className="legend-item"><span className="legend-dot is-unknown" /> შეფასება უცნობია</span>
         {chartModel.hasAbl90 && (
           <span className="legend-item">
             <span className="legend-diamond" /> ABL90 (სისხლის გაზები)

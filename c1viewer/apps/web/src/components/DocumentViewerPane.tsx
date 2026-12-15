@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ReadError } from "./ReadError.tsx";
+import { flagText } from "./labPresentation.ts";
+import { useRead } from "../hooks/useRead.ts";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
-import type { DocumentDetailResponse } from "@1c-to-1r/shared";
 import { fetchDocumentDetail } from "../api/client.ts";
 
 interface DocumentViewerPaneProps {
@@ -19,9 +21,9 @@ export function DocumentViewerPane({
     serviceName: string;
   } | null>(null);
 
-  const [detail, setDetail] = useState<DocumentDetailResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data: detail, loading, error, retry } = useRead(useCallback(
+    (signal: AbortSignal) => fetchDocumentDetail(activeDocId!, signal), [activeDocId]
+  ), !!activeDocId);
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasWideOverflow, setHasWideOverflow] = useState(false);
 
@@ -35,36 +37,6 @@ export function DocumentViewerPane({
       setIsExpanded(false);
     }
   }, [documentId]);
-
-  useEffect(() => {
-    setHasWideOverflow(false);
-    if (!activeDocId) {
-      setDetail(null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-
-    fetchDocumentDetail(activeDocId, ctrl.signal)
-      .then(res => {
-        setDetail(res);
-      })
-      .catch(err => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(
-          err instanceof Error ? err.message : "დოკუმენტის გახსნა ვერ მოხერხდა"
-        );
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
-
-    return () => ctrl.abort();
-  }, [activeDocId]);
 
   // Escape closes expanded modal first (without closing inline viewer underneath)
   useEffect(() => {
@@ -257,9 +229,7 @@ export function DocumentViewerPane({
     }
     if (error) {
       return (
-        <div className="alert-error" role="alert">
-          {error}
-        </div>
+        <ReadError label="დოკუმენტი" retry={retry} />
       );
     }
     if (!detail) return null;
@@ -329,13 +299,7 @@ export function DocumentViewerPane({
                           : "—")}
                     </td>
                     <td className="lab-flag-cell">
-                      {row.flagLabelGe ? (
-                        <span className={`lab-flag-badge is-${row.flag}`}>
-                          {row.flagLabelGe}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
+                      <span className={`lab-flag-badge is-${row.flag}`}>{flagText[row.flag]}</span>
                     </td>
                   </tr>
                 ))}
