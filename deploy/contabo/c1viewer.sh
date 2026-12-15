@@ -35,6 +35,13 @@ if [ -f "$ENV_FILE" ] && grep -q '^ODATA_URL=http://127.0.0.1:11789' "$ENV_FILE"
     if [ -f "$UNIT" ]; then systemctl restart medf-c1viewer || true; fi
 fi
 
+# The first full 1C download (whole patient list) over the external line needs more than 20 s.
+if [ -f "$ENV_FILE" ] && grep -q '^ODATA_TIMEOUT_MS=20000$' "$ENV_FILE"; then
+    sed -i 's|^ODATA_TIMEOUT_MS=20000$|ODATA_TIMEOUT_MS=120000|' "$ENV_FILE"
+    echo "ODATA_TIMEOUT_MS -> 120000"
+    if [ -f "$UNIT" ]; then systemctl restart medf-c1viewer || true; fi
+fi
+
 STAMP=/etc/medf/c1viewer.built
 TREE="$(git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD:c1viewer 2>/dev/null || echo unknown)"
 if [ "${1:-}" = "--auto" ]; then
@@ -77,7 +84,7 @@ if [ ! -f "$ENV_FILE" ]; then
 ODATA_URL=$ODATA_EXTERNAL
 ODATA_USER=$(get C1_ODATA_USER)
 ODATA_PASSWORD=$(get C1_ODATA_PASSWORD)
-ODATA_TIMEOUT_MS=20000
+ODATA_TIMEOUT_MS=120000
 ODATA_MAX_CONCURRENCY=3
 EOF
     chown root:"$APP_USER" "$ENV_FILE"
