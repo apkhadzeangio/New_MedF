@@ -20,7 +20,12 @@ export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSea
   const debounced = useDebouncedValue(query, 200);
   const term = query.text.trim();
   const ready = debounced === query;
-  const load = useCallback((signal: AbortSignal) => searchPatientsApi(debounced.text.trim(), signal), [debounced]);
+  const load = useCallback(async (signal: AbortSignal) => {
+    const term = debounced.text.trim();
+    const response = await searchPatientsApi(term, signal);
+    if (response.query !== term) throw new Error("საძიებო ტექსტი შეიცვალა");
+    return response;
+  }, [debounced]);
   const result = useRead(load, !!term && ready && open);
   const options = term ? result.data?.items ?? [] : recentPatients;
   const expanded = open && (!!term || options.length > 0);
@@ -69,6 +74,7 @@ export function PatientSearchBar({ recentPatients, onSelectPatient }: PatientSea
   function handleKey(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
+      e.preventDefault();
       setOpen(false);
       input.current?.blur();
       return;

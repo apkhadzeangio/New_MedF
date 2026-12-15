@@ -1,28 +1,23 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { MedicalDocumentItem } from "@1c-to-1r/shared";
-import { DocumentViewerPane } from "./DocumentViewerPane.tsx";
 import { shouldMuteMissingText } from "./TimelineTab.tsx";
 
 interface ProtocolsTabProps {
-  documents: MedicalDocumentItem[];
-  loading: boolean;
+  protocols: MedicalDocumentItem[];
+  visibleProtocols: MedicalDocumentItem[];
+  selectedTemplateName: string;
+  setSelectedTemplateName: (name: string) => void;
+  selectedDocId: string | null;
+  setSelectedDocId: (id: string) => void;
   showEpisodeBadge: boolean;
   onShowAllEpisodes?: () => void;
 }
 
 export function ProtocolsTab({
-  documents,
-  loading,
+  protocols, visibleProtocols, selectedTemplateName, setSelectedTemplateName, selectedDocId, setSelectedDocId,
   showEpisodeBadge,
   onShowAllEpisodes,
 }: ProtocolsTabProps) {
-  // Protocols view excludes automatic lab imports AND service orders (orders belong to Timeline), keeping real clinical notes/protocols/studies/consultations
-  const protocols = useMemo(
-    () => documents.filter(d => !d.isLab && !d.isOrder),
-    [documents]
-  );
-
-  // §5 rule: duplicate templates (same Description, different Ref_Key) merged by templateName!
   const templateGroups = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of protocols) {
@@ -32,44 +27,6 @@ export function ProtocolsTab({
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ka"));
   }, [protocols]);
-
-  const [selectedTemplateName, setSelectedTemplateName] = useState<string>("all");
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-
-  const visibleProtocols = useMemo(() => {
-    if (selectedTemplateName === "all") return protocols;
-    return protocols.filter(p => p.templateName === selectedTemplateName);
-  }, [protocols, selectedTemplateName]);
-
-  // Auto-select newest protocol so 1 click on [ოქმები] opens text immediately
-  useEffect(() => {
-    if (visibleProtocols.length === 0) {
-      setSelectedDocId(null);
-      return;
-    }
-    if (!selectedDocId || !visibleProtocols.some(p => p.id === selectedDocId)) {
-      setSelectedDocId(visibleProtocols[0]!.id);
-    }
-  }, [visibleProtocols, selectedDocId]);
-
-  // Reset template filter if no longer present
-  useEffect(() => {
-    if (
-      selectedTemplateName !== "all" &&
-      !templateGroups.some(g => g.name === selectedTemplateName)
-    ) {
-      setSelectedTemplateName("all");
-    }
-  }, [templateGroups, selectedTemplateName]);
-
-  if (loading) {
-    return (
-      <div className="panel-skeleton">
-        <div className="skeleton skeleton-title" />
-        <div className="skeleton skeleton-block" />
-      </div>
-    );
-  }
 
   if (protocols.length === 0) {
     return (
@@ -125,6 +82,8 @@ export function ProtocolsTab({
                   className={`protocol-list-item ${active ? "is-selected" : ""} ${
                     mutedNoText ? "is-no-text" : ""
                   }`}
+                  data-doc={doc.id}
+                  aria-pressed={active}
                   onClick={() => setSelectedDocId(doc.id)}
                 >
                   <div className="protocol-item-title">
@@ -165,9 +124,6 @@ export function ProtocolsTab({
           })}
         </ul>
 
-        <div className="protocols-viewer-col">
-          <DocumentViewerPane documentId={selectedDocId} />
-        </div>
       </div>
     </div>
   );

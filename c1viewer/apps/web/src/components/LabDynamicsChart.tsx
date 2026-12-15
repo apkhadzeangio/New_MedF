@@ -78,11 +78,9 @@ export function LabDynamicsChart({
               {inspected.point.value} {unit}
             </strong>
             {episodes && <span>ისტ. {episodes.find(e => e.id === inspected.point.episodeId)?.number ?? "უცნობია"}</span>}
-            {(
-              <span className={`lab-flag-badge is-${inspected.point.flag}`}>
-                {flagText[inspected.point.flag]}
-              </span>
-            )}
+            <span className={`lab-flag-badge is-${inspected.point.flag}`}>
+              {flagText[inspected.point.flag]}
+            </span>
             <span
               className={`inspect-source-chip ${
                 inspected.point.sourceAnalyzer === "ABL90" ? "is-abl90" : ""
@@ -254,9 +252,7 @@ export function LabDynamicsChart({
             const reference = pointNorm(c.point);
             const tooltipLines = [
               `${c.point.dateFormatted} ${c.point.timeFormatted}`,
-              `${parameterName}: ${c.point.value}${unit ? ` ${unit}` : ""}${
-                c.point.flagLabelGe ? ` (${c.point.flagLabelGe})` : ""
-              }`,
+              `${parameterName}: ${c.point.value}${unit ? ` ${unit}` : ""} (${flagText[c.point.flag]})`,
               reference ? `ნორმა: ${reference}` : "",
               `წყარო: ${sourceText}`,
             ]
@@ -346,6 +342,7 @@ export function LabDynamicsChart({
         <span className="legend-item">
           <span className="legend-dot is-low" /> დაქვეითებული ↓
         </span>
+        <span className="legend-item"><span className="legend-dot is-high" /> ! გადახრა</span>
         <span className="legend-item"><span className="legend-dot is-unknown" /> შეფასება უცნობია</span>
         {chartModel.hasAbl90 && (
           <span className="legend-item">

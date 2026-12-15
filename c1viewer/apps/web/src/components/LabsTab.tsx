@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  KEY_BIOMARKERS, formatMatrixCellTooltip, resolveDominantCellFlag,
+  KEY_BIOMARKERS, resolveDominantCellFlag,
   type EpisodeSummary, type PatientLabsResponse,
 } from "@1c-to-1r/shared";
 import type { ReadResult } from "../hooks/useRead.ts";
@@ -76,6 +76,7 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
     <div className="labs-container">
       <div className="labs-toolbar">
         <div className="clinical-actions" role="group" aria-label="მაჩვენებლების ფილტრი">
+          <span className="lab-stamp">მაჩვენებლები</span>
           {(Object.keys(labels) as Filter[]).map(key => (
             <button type="button" key={key} aria-pressed={filter === key}
               className={`filter-pill ${filter === key ? "is-active" : ""}`}
@@ -137,7 +138,7 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
                         const flag = resolveDominantCellFlag(cell);
                         return <td className={`val-cell is-${flag}`} key={c.colKey}>
                           <button className="matrix-reading" type="button" onClick={() => choose(g.rowKey, c.colKey)}
-                            title={formatMatrixCellTooltip(cell)}><LabValue points={cell} withUnit={false} />
+                            title={cell.map(p => [p.dateFormatted, p.timeFormatted, p.value, p.unit, flagText[p.flag], pointNorm(p), p.sourceLabel].filter(Boolean).join(" · ")).join("\n")}><LabValue points={cell} withUnit={false} />
                             {flag === "unknown" && <small>უცნობია</small>}</button>
                         </td>;
                       })}

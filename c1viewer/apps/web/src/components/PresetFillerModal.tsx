@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus.ts";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   EpisodeSummary,
   PatientHeaderResponse,
@@ -219,6 +220,8 @@ export function PresetFillerModal({
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draftEditingValue, setDraftEditingValue] = useState<string>("");
 
+  const modalRef = useDialogFocus(true);
+  const [copyError, setCopyError] = useState(false);
   const [rendered, setRendered] = useState<PresetRenderResponse | null>(null);
   const [rendering, setRendering] = useState<boolean>(false);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -293,6 +296,7 @@ export function PresetFillerModal({
     const ctrl = new AbortController();
     fetchPresets(undefined, ctrl.signal)
       .then(res => {
+        if (ctrl.signal.aborted) return;
         setPresetList(res.items);
         if (res.items.length > 0 && !res.items.some(i => i.id === selectedPresetId)) {
           setSelectedPresetId(res.items[0]!.id);
@@ -316,6 +320,7 @@ export function PresetFillerModal({
 
     fetchPresetDetail(selectedPresetId, ctrl.signal)
       .then(det => {
+        if (ctrl.signal.aborted) return;
         setDetail(det);
         if (
           det.scenarios.length > 0 &&
@@ -388,57 +393,58 @@ export function PresetFillerModal({
     };
   }, [values, saCobiManual, autoSaCobi, dosesSplit]);
 
-  const executeRender = useCallback(
-    async (switchToPreview: boolean, signal?: AbortSignal) => {
-      if (!selectedPresetId) return;
-      setRendering(true);
-      setRenderError(null);
+  // A new input object invalidates the preview synchronously, even during debounce.
+  const input = useMemo(() => ({
+    preset: selectedPresetId,
+    payload: { cardId: episode.id, scenario, values: buildRequestValues() },
+  }), [selectedPresetId, episode.id, scenario, buildRequestValues]);
+  const [renderedFor, setRenderedFor] = useState<typeof input | null>(null);
+  const inFlight = useRef<AbortController | null>(null);
+  const current = renderedFor === input && !rendering && !renderError;
+  const canCopy = current && !editingKey;
+  const docCount = (current && rendered ? rendered.documents : detail?.documents)?.length ?? 0;
 
-      try {
-        const res = await renderPresetApi(
-          selectedPresetId,
-          {
-            cardId: episode.id,
-            scenario,
-            values: buildRequestValues(),
-          },
-          signal
-        );
-        setRendered(res);
-        setMissingFields([]);
-        if (switchToPreview) {
-          setStep("preview");
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (err instanceof PresetApiError) {
-          setRenderError(err.message);
-          setMissingFields(err.missingFields ?? []);
-        } else {
-          setRenderError(
-            err instanceof Error ? err.message : "შაბლონის გენერაციის შეცდომა"
-          );
-          setMissingFields([]);
-        }
-      } finally {
-        if (!signal?.aborted) setRendering(false);
-      }
-    },
-    [selectedPresetId, episode.id, scenario, buildRequestValues]
-  );
+  useLayoutEffect(() => {
+    setRendering(false);
+    setCopiedKey(null);
+    setCopyError(false);
+    setRenderError(null);
+    return () => inFlight.current?.abort();
+  }, [input, step]);
 
-  // Live recomputation when on Screen 2 ("ცვლადის შეცვლისას გადახედვა ხელახლა ითვლება")
-  useEffect(() => {
-    if (step !== "preview") return;
+  const executeRender = useCallback(async (switchToPreview: boolean) => {
+    if (!input.preset) return;
+    inFlight.current?.abort();
     const ctrl = new AbortController();
-    const timer = window.setTimeout(() => {
-      void executeRender(false, ctrl.signal);
-    }, 120);
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [step, scenario, values, saCobiManual, dosesSplit, executeRender]);
+    inFlight.current = ctrl;
+    setRendering(true);
+    setCopyError(false);
+    setRenderError(null);
+    setCopiedKey(null);
+    try {
+      const res = await renderPresetApi(input.preset, input.payload, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (res.presetId !== input.preset || res.cardId !== input.payload.cardId || res.scenario !== input.payload.scenario) {
+        throw new Error("გადახედვის მონაცემები არ ემთხვევა არჩეულ ისტორიას ან შაბლონს.");
+      }
+      setRendered(res);
+      setRenderedFor(input);
+      setMissingFields([]);
+      if (switchToPreview) setStep("preview");
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      setRenderError(err instanceof Error ? err.message : "ტექსტის მომზადება ვერ მოხერხდა");
+      setMissingFields(err instanceof PresetApiError ? err.missingFields ?? [] : []);
+    } finally {
+      if (!ctrl.signal.aborted) setRendering(false);
+    }
+  }, [input]);
+
+  useEffect(() => {
+    if (step !== "preview" || renderedFor === input) return;
+    const timer = window.setTimeout(() => void executeRender(false), 120);
+    return () => window.clearTimeout(timer);
+  }, [step, input, renderedFor, executeRender]);
 
   const updateValue = (key: string, val: string) => {
     setValues(prev => ({ ...prev, [key]: val }));
@@ -456,7 +462,9 @@ export function PresetFillerModal({
   };
 
   const handleCopyText = async (key: string, text: string) => {
-    const ok = await copyTextToClipboard(text);
+    if (!canCopy) return;
+    const ok = text.trim().length > 0 && await copyTextToClipboard(text);
+    setCopyError(!ok);
     if (ok) flashCopied(key);
   };
 
@@ -565,10 +573,11 @@ export function PresetFillerModal({
 
   return (
     <div
+      ref={modalRef} tabIndex={-1}
       className="preset-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="ისტორიის შაბლონიდან შევსება"
+      aria-label="ტექსტის მომზადება"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -579,7 +588,7 @@ export function PresetFillerModal({
           <div className="preset-modal-title-group">
             <div className="preset-modal-topline">
               <span className="preset-stage-badge">
-                ისტორია 1 კლიკით · ეტაპი 1 (კოპირება, 1C-ში ჩაწერის გარეშე)
+                მხოლოდ კოპირება · 1C-ში არ იწერება
               </span>
               {draftRestoredAt && (
                 <span className="preset-draft-chip">
@@ -588,7 +597,7 @@ export function PresetFillerModal({
               )}
             </div>
             <h2 className="preset-modal-heading">
-              {detail?.title ?? "შაბლონიდან შევსება"}
+              {detail?.title ?? "ტექსტის მომზადება"}
               {detail?.version && (
                 <span className="preset-version-tag">v{detail.version}</span>
               )}
@@ -625,9 +634,9 @@ export function PresetFillerModal({
                 type="button"
                 className={`preset-step-tab ${step === "preview" ? "is-active" : ""}`}
                 onClick={() => void executeRender(true)}
-                disabled={loadingSchema || !detail}
+                disabled={loadingSchema || !detail || rendering}
               >
-                2. გადახედვა (5 დოკუმენტი)
+                2. გადახედვა {detail && `(${docCount} დოკუმენტი)`}
               </button>
             </div>
 
@@ -642,6 +651,7 @@ export function PresetFillerModal({
 
             <button
               type="button"
+              data-initial-focus
               className="btn-preset-close"
               onClick={onClose}
               aria-label="დახურვა"
@@ -651,6 +661,12 @@ export function PresetFillerModal({
           </div>
         </header>
 
+        {copyError && <div className="read-error" role="alert">კოპირება ვერ მოხერხდა. სცადეთ ხელახლა.</div>}
+        {step === "preview" && !current && (
+          <div className="preview-stale" role="status">
+            {renderError ? "ვერ განახლდა. კოპირება შეჩერებულია." : "ტექსტი ახლდება…"}
+          </div>
+        )}
         {/* Body */}
         <div className="preset-modal-body">
           {loadingSchema ? (
@@ -1107,13 +1123,13 @@ export function PresetFillerModal({
                   disabled={rendering}
                 >
                   {rendering
-                    ? "მზადდება 5 დოკუმენტი..."
-                    : "გადახედვა (5 დოკუმენტი) →"}
+                    ? `მზადდება ${docCount} დოკუმენტი…`
+                    : `გადახედვა (${docCount} დოკუმენტი) →`}
                 </button>
               </div>
             </form>
           ) : (
-            /* ==================== ეკრანი 2: 5 დოკუმენტის გადახედვა ==================== */
+            /* ==================== ეკრანი 2: დოკუმენტების გადახედვა ==================== */
             <div className="preset-preview-screen">
               {/* Quick live-recompute bar on Screen 2 */}
               <div className="preset-live-toolbar">
@@ -1214,7 +1230,7 @@ export function PresetFillerModal({
                 </div>
               )}
 
-              {/* Quick document jump pills (5 documents in clinical order) */}
+              {/* Quick document jump pills (clinical order) */}
               {rendered && (
                 <nav
                   className="preset-doc-jump-bar"
@@ -1224,6 +1240,10 @@ export function PresetFillerModal({
                     <a
                       key={doc.key}
                       href={`#preset-doc-${doc.key}`}
+                      onClick={e => {
+                        e.preventDefault();
+                        document.getElementById(`preset-doc-${doc.key}`)?.scrollIntoView({ block: "start" });
+                      }}
                       className="preset-doc-jump-pill"
                     >
                       <span className="preset-doc-num">{idx + 1}</span>
@@ -1233,9 +1253,9 @@ export function PresetFillerModal({
                 </nav>
               )}
 
-              {/* 5 Document Cards */}
+              {/* Document cards */}
               {rendered && (
-                <div className="preset-docs-stack">
+                <div className="preset-docs-stack" aria-busy={!current}>
                   {rendered.documents.map((doc, docIdx) => {
                     const docCopyId = `doc-all:${doc.key}`;
                     return (
@@ -1253,16 +1273,18 @@ export function PresetFillerModal({
                               <h3 className="preset-doc-card-title">
                                 {doc.templateName}
                               </h3>
-                              <div className="preset-doc-card-sub">
-                                შაბლონი: <code>{doc.template}</code>
-                                {doc.templateId ? " · 1C Ref_Key ნაპოვნია ✓" : ""}
-                                {" · "}სტატუსი: დრაფტი (<code>Posted=false</code>)
-                              </div>
+                              <details className="preset-doc-card-sub">
+                                <summary>ტექნიკური ინფორმაცია</summary>
+                                <code>{doc.template}</code>
+                                {doc.templateId ? " · 1C Ref_Key ნაპოვნია" : ""}
+                                {" · "}დრაფტი (<code>Posted=false</code>)
+                              </details>
                             </div>
                           </div>
 
                           <button
                             type="button"
+                            disabled={!canCopy}
                             className={`btn-copy-doc-all ${
                               copiedKey === docCopyId ? "is-copied" : ""
                             }`}
@@ -1274,8 +1296,8 @@ export function PresetFillerModal({
                             }
                           >
                             {copiedKey === docCopyId
-                              ? "✓ ყველა ველი დაკოპირდა"
-                              : "ყველას კოპირება"}
+                              ? "✓ დოკუმენტი დაკოპირდა"
+                              : "ამ დოკუმენტის კოპირება"}
                           </button>
                         </header>
 
@@ -1370,6 +1392,7 @@ export function PresetFillerModal({
                                             </button>
                                             <button
                                               type="button"
+                                              disabled={!canCopy}
                                               className={`btn-copy-field ${
                                                 copiedKey === entryEditKey
                                                   ? "is-copied"
@@ -1548,6 +1571,7 @@ export function PresetFillerModal({
                                     {field.copyable && (
                                       <button
                                         type="button"
+                                        disabled={!canCopy}
                                         className={`btn-copy-field ${
                                           copiedKey === editKey
                                             ? "is-copied"

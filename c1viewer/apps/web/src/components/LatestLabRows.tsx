@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { formatMatrixCellText, type EpisodeSummary, type PatientLabPoint } from "@1c-to-1r/shared";
 import { LabDynamicsChart } from "./LabDynamicsChart.tsx";
 import { flagText, pointNorm, type LabRow } from "./labPresentation.ts";
@@ -21,10 +21,16 @@ function Stamp({ cell }: { cell: PatientLabPoint[] }) {
 }
 
 export function LabDetails({ row, episodes, all }: { row: LabRow; episodes: EpisodeSummary[]; all: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Wait for tab navigation to finish before revealing a row opened from the overview.
+    const frame = requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [row.group.rowKey]);
   const [first, second] = [row.latest, row.previous];
   const history = (id: string | null) => episodes.find(e => e.id === id)?.number || "უცნობია";
   return (
-    <div className="lab-details">
+    <div className="lab-details" ref={ref}>
       {[first, second].map((cell, i) => cell?.map((p, j) => (
         <div key={`${i}-${j}`} className="lab-source-line">
           <strong>{i ? "წინა" : "ბოლო"}</strong>

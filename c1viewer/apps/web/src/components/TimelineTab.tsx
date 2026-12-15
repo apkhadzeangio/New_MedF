@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, type Dispatch, type SetStateAction } from "react";
 import {
   DOCUMENT_CATEGORIES_GE,
   type DocumentCategoryGe,
   type MedicalDocumentItem,
 } from "@1c-to-1r/shared";
-import { DocumentViewerPane } from "./DocumentViewerPane.tsx";
 
 const CATEGORY_FILTERS: Array<{ key: "all" | DocumentCategoryGe; label: string }> = [
   { key: "all", label: "ყველა" },
@@ -51,29 +50,26 @@ function isOrderCategoryDoc(doc: MedicalDocumentItem): boolean {
 }
 
 interface TimelineTabProps {
-  initialDoc?: string;
+  selectedCategory: "all" | DocumentCategoryGe;
+  setSelectedCategory: Dispatch<SetStateAction<"all" | DocumentCategoryGe>>;
+  showOrders: boolean;
+  setShowOrders: (on: boolean) => void;
+  showEmptyOrders: boolean;
+  setShowEmptyOrders: (on: boolean) => void;
+  openedDocId: string | null;
+  setOpenedDocId: (id: string | null) => void;
   documents: MedicalDocumentItem[];
-  loading: boolean;
   showEpisodeBadge: boolean;
   onShowAllEpisodes?: () => void;
 }
 
 export function TimelineTab({
-  initialDoc,
+  selectedCategory, setSelectedCategory, showOrders, setShowOrders,
+  showEmptyOrders, setShowEmptyOrders, openedDocId, setOpenedDocId,
   documents,
-  loading,
   showEpisodeBadge,
   onShowAllEpisodes,
 }: TimelineTabProps) {
-  const [selectedCategory, setSelectedCategory] = useState<
-    "all" | DocumentCategoryGe
-  >("all");
-  // Requirement 5: 1-click toggle to include/exclude orders ("დანიშნულებები", ~21% of timeline)
-  const [showOrders, setShowOrders] = useState<boolean>(true);
-  // Requirement 5: 0-service empty orders (~23% of orders) hidden by default
-  const [showEmptyOrders, setShowEmptyOrders] = useState<boolean>(false);
-  const [openedDocId, setOpenedDocId] = useState<string | null>(initialDoc ?? null);
-
   const emptyOrdersCount = useMemo(
     () => documents.filter(d => d.isEmptyOrder).length,
     [documents]
@@ -114,24 +110,6 @@ export function TimelineTab({
     });
   }, [baseDocs, selectedCategory, showOrders]);
 
-  // Reset opened doc if it disappears from underlying patient documents
-  useEffect(() => {
-    if (!loading && openedDocId && !documents.some(d => d.id === openedDocId)) {
-      setOpenedDocId(null);
-    }
-  }, [documents, openedDocId, loading]);
-
-  // Close inline viewer on Escape
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && openedDocId) {
-        setOpenedDocId(null);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openedDocId]);
-
   // Group chronologically by day (`დდ.თთ.წწწწ`)
   const groupedByDay = useMemo(() => {
     const groups: Array<{
@@ -158,16 +136,6 @@ export function TimelineTab({
     return groups;
   }, [filteredDocs]);
 
-  if (loading) {
-    return (
-      <div className="panel-skeleton">
-        <div className="skeleton skeleton-title" />
-        <div className="skeleton skeleton-block" />
-        <div className="skeleton skeleton-block" />
-      </div>
-    );
-  }
-
   return (
     <div className="timeline-container">
       {/* §6.2 ფილტრი ტიპით + დანიშნულებების სწრაფი ჩართვა/გამორთვა */}
@@ -183,9 +151,11 @@ export function TimelineTab({
             return (
               <button
                 key={f.key}
+                aria-pressed={active}
                 type="button"
                 className={`filter-pill ${active ? "is-active" : ""}`}
                 onClick={() => {
+                  setOpenedDocId(null);
                   if (f.key === "დანიშნულება") {
                     setShowOrders(true);
                   }
@@ -207,13 +177,9 @@ export function TimelineTab({
             className={`order-quick-toggle ${showOrders ? "is-on" : "is-off"}`}
             aria-pressed={showOrders}
             onClick={() => {
-              setShowOrders(prev => {
-                const next = !prev;
-                if (!next && selectedCategory === "დანიშნულება") {
-                  setSelectedCategory("all");
-                }
-                return next;
-              });
+              if (showOrders && selectedCategory === "დანიშნულება") setSelectedCategory("all");
+              setOpenedDocId(null);
+              setShowOrders(!showOrders);
             }}
             title="დანიშნულებების ჩვენება / დამალვა ქრონოლოგიაში ერთი დაწკაპებით"
           >
@@ -226,7 +192,7 @@ export function TimelineTab({
               <input
                 type="checkbox"
                 checked={showEmptyOrders}
-                onChange={e => setShowEmptyOrders(e.target.checked)}
+                onChange={e => { setOpenedDocId(null); setShowEmptyOrders(e.target.checked); }}
               />
               <span>ცარიელი დანიშვნების ჩვენება ({emptyOrdersCount})</span>
             </label>
@@ -252,7 +218,7 @@ export function TimelineTab({
           <p>არჩეული ფილტრის პირობებში ჩანაწერი არ არის.</p>
         </div>
       ) : (
-        <div className={`timeline-split ${openedDocId ? "has-viewer" : ""}`}>
+        <div className="timeline-split">
           <div className="timeline-days-list">
             {groupedByDay.map(group => (
               <div key={group.dayKey} className="timeline-day-group">
@@ -281,11 +247,9 @@ export function TimelineTab({
                           } ${mutedNoText ? "is-no-text" : ""} ${
                             doc.isEmptyOrder ? "is-empty-order" : ""
                           }`}
-                          onClick={() =>
-                            setOpenedDocId(prev =>
-                              prev === doc.id ? null : doc.id
-                            )
-                          }
+                          data-doc={doc.id}
+                          aria-pressed={isSelected}
+                          onClick={() => setOpenedDocId(isSelected ? null : doc.id)}
                           title={rowTitle}
                         >
                           <span className="tl-time">
@@ -330,14 +294,6 @@ export function TimelineTab({
             ))}
           </div>
 
-          {openedDocId && documents.some(d => d.id === openedDocId) && (
-            <div className="timeline-viewer-col">
-              <DocumentViewerPane
-                key={openedDocId} documentId={openedDocId}
-                onClose={() => setOpenedDocId(null)}
-              />
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
+import { useDialogFocus } from "../hooks/useDialogFocus.ts";
 import { ReadError } from "./ReadError.tsx";
-import { flagText } from "./labPresentation.ts";
+import { flagText, pointNorm } from "./labPresentation.ts";
 import { useRead } from "../hooks/useRead.ts";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,9 +23,14 @@ export function DocumentViewerPane({
   } | null>(null);
 
   const { data: detail, loading, error, retry } = useRead(useCallback(
-    (signal: AbortSignal) => fetchDocumentDetail(activeDocId!, signal), [activeDocId]
+    async (signal: AbortSignal) => {
+      const response = await fetchDocumentDetail(activeDocId!, signal);
+      if (response.id !== activeDocId) throw new Error("დოკუმენტი არ ემთხვევა");
+      return response;
+    }, [activeDocId]
   ), !!activeDocId);
   const [isExpanded, setIsExpanded] = useState(false);
+  const modalRef = useDialogFocus(isExpanded);
   const [hasWideOverflow, setHasWideOverflow] = useState(false);
 
   const inlineSheetRef = useRef<HTMLDivElement | null>(null);
@@ -203,6 +209,7 @@ export function DocumentViewerPane({
         {(inModal || onClose) && (
           <button
             type="button"
+            data-initial-focus={inModal || undefined}
             className="doc-viewer-close"
             onClick={inModal ? () => setIsExpanded(false) : onClose}
             aria-label={
@@ -293,10 +300,7 @@ export function DocumentViewerPane({
                     <td className="lab-val-cell">{row.value || "—"}</td>
                     <td className="lab-unit-cell">{row.unit || "—"}</td>
                     <td className="lab-norm-cell">
-                      {row.normText ||
-                        (row.min || row.max
-                          ? `${row.min || ""}${row.min && row.max ? " – " : ""}${row.max || ""}`
-                          : "—")}
+                      {pointNorm(row)}
                     </td>
                     <td className="lab-flag-cell">
                       <span className={`lab-flag-badge is-${row.flag}`}>{flagText[row.flag]}</span>
@@ -423,6 +427,7 @@ export function DocumentViewerPane({
         typeof document !== "undefined" &&
         createPortal(
           <div
+            ref={modalRef} tabIndex={-1}
             className="doc-modal-backdrop"
             role="dialog"
             aria-modal="true"

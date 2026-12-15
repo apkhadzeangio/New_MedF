@@ -19,6 +19,10 @@ interface WardScreenProps {
 
 type WardRoomScope = "in-room" | "pre-op" | "all";
 
+function wardKey(p: WardPatientItem) {
+  return `${p.patientId}:${p.episodeId ?? "none"}`;
+}
+
 export function WardScreen({
   departmentId, memory,
   onSelectPatient,
@@ -125,9 +129,14 @@ export function WardScreen({
     return list;
   }, [scopedPatients, selectedRoom, filterText]);
 
+  // Filtering out a row or removing it on refresh also closes its on-demand request.
+  useEffect(() => {
+    if (expanded && !visiblePatients.some(p => wardKey(p) === expanded.key)) setExpanded(null);
+  }, [visiblePatients, expanded]);
+
   function handleOpenPatient(p: WardPatientItem, key: string, target?: PatientTarget) {
     mark(key);
-    onSelectPatient({ id: p.patientId, fullName: p.fullName, cards: [] }, { ...target, episodeId: p.episodeId });
+    onSelectPatient({ id: p.patientId, fullName: p.fullName, cards: [] }, { ...target, episodeId: p.episodeId || null });
   }
 
   return (
@@ -285,7 +294,7 @@ export function WardScreen({
                   </thead>
                   <tbody>
                     {visiblePatients.map(p => {
-                      const key = `${p.patientId}:${p.episodeId ?? "none"}`;
+                      const key = wardKey(p);
                       return <WardRow key={key} patient={p} mode={expanded?.key === key ? expanded.mode : undefined}
                         open={target => handleOpenPatient(p, key, target)}
                         nameRef={el => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }}

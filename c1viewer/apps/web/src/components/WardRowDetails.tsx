@@ -77,13 +77,13 @@ function WardRowDetails({ patient, mode, open, update }: {
           {data.view.rows.some(r => r.flag === "unknown") && <span>ზოგი პასუხის შეფასება უცნობია.</span>}
         </> : data.docs.length ? data.docs.map((d: MedicalDocumentItem) => (
           <button type="button" className="clinical-link preview-document" key={d.id}
-            onClick={() => open({ tab: "timeline", documentId: d.id })}>
+            onClick={() => open({ tab: "documents", documentId: d.id })}>
             {d.templateName} {!d.posted && <span className="draft-badge">დრაფტი</span>}
             <small>დოკუმენტის თარიღი · {d.dateFormatted} {d.timeFormatted} · {d.authorName}{d.posted && " · გატარებული"}</small>
           </button>
         )) : <span>ჩანაწერები არ მოიძებნა.</span>}
       </div>
-      <button type="button" className="secondary-action-btn" onClick={() => open({ tab: data.view ? "labs" : "timeline" })}>
+      <button type="button" className="secondary-action-btn" onClick={() => open({ tab: data.view ? "labs" : "documents" })}>
         {data.view ? "ყველა ანალიზი →" : "ყველა დოკუმენტი →"}
       </button>
     </div>

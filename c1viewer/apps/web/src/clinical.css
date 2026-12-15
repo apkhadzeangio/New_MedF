@@ -123,13 +123,14 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .episode-picker span { flex-shrink: 0; }
   .btn-open-preset-filler { margin-left: 0; }
   .tab-btn { padding: 6px 10px; font-size: 13px; }
-  .tabs-bar { padding: 0; }
+  .tabs-bar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; padding: 0; }
+  .tab-btn.is-active { background: var(--primary-soft); }
   .mobile-label { display: inline; color: var(--text-muted); }
   .recent-labs, .recent-labs tbody, .recent-labs tr:not(.latest-row), .recent-labs td { display: block; }
   .recent-labs thead { display: none; }
   .recent-labs .latest-row { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); padding: 5px; }
   .recent-labs .latest-row > * { width: auto; min-width: 0; padding: 4px; border: 0; overflow-wrap: anywhere; }
-  .latest-row th { grid-column: 1 / -1; }
+  .recent-labs .latest-row th { grid-column: 1 / -1; }
   .latest-time, .latest-norm { grid-column: 1 / -1; }
   .previous-value .lab-values { display: inline-block; }
   .lab-details { padding: 0; }
@@ -175,7 +176,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .recent-doc:last-child { border: none; }
 .recent-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-muted); }
 .recent-doc .clinical-link { font-size: 14px; max-width: 100%; padding-left: 0; overflow-wrap: anywhere; }
-.recent-doc small { display: block; padding: 7px 0; color: var(--text-muted); }
+.recent-doc > small { display: block; padding: 7px 0; color: var(--text-muted); }
 .compact .latest-row th { width: 29%; }
 .compact :is(td,th) { padding: 5px 7px; }
 .compact .lab-stamp { font-size: 12px; display: block; }
@@ -207,7 +208,84 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   .ward-room-pills { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
   .ward-room-pills .filter-pill { flex-shrink: 0; }
 }
-.posted-label { color: var(--text-muted); font-weight: 400; margin-left: 5px; }
+.posted-label { display: inline; color: var(--text-muted); font-size: 12px; font-weight: 400; margin-left: 5px; }
 .system-health { position: relative; }
 .system-health summary { cursor: pointer; }
 .system-health div { position: absolute; right: 0; top: 100%; padding: 12px; width: min(280px,80vw); white-space: normal; color: var(--text); background: white; border: 1px solid var(--border); border-radius: 6px; z-index: 10; }
+
+/* Documents share a single reader. Long clinical text scrolls inside its own panel. */
+.document-modes { display: flex; gap: 6px; margin: 0 0 10px; }
+.document-modes [aria-pressed=true] { background: var(--primary); color: white; border-color: var(--primary); }
+.document-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; align-items: start; }
+.document-layout.with-document { grid-template-columns: minmax(280px,320px) minmax(0,1fr); }
+.document-scroll { overflow: auto; max-height: max(300px,calc(100vh - 278px)); padding: 4px; }
+.document-scroll .protocols-master-detail { display: block; }
+.document-scroll .protocols-list { max-height: none; overflow: visible; }
+.document-scroll :is(.filter-pill, .protocol-list-item, .protocol-item-title, .timeline-row-btn, .tl-title) { overflow-wrap: anywhere; white-space: normal; max-width: 100%; }
+.document-scroll .filter-pills-bar { max-height: none; overflow: visible; }
+.with-document .timeline-row-btn { flex-wrap: wrap; gap: 5px 8px; }
+.with-document .tl-title { flex-basis: 100%; }
+.with-document .filter-pill { padding: 4px 7px; font-size: 12px; }
+.with-document .timeline-order-toggles { flex-wrap: wrap; }
+.document-reader, .doc-viewer-title-group { min-width: 0; overflow-wrap: anywhere; }
+.document-back { display: none; }
+.doc-viewer-card { display: flex; flex-direction: column; max-height: max(350px,calc(100vh - 270px)); }
+.doc-viewer-body, .doc-modal-body { overflow: auto; max-width: 100%; }
+.doc-viewer-body { padding: 12px; }
+.doc-viewer-header { padding: 10px 12px; flex-wrap: wrap; max-height: 45%; overflow: auto; flex-shrink: 0; }
+.doc-viewer-actions { flex-wrap: wrap; }
+.preview-stale { background: var(--attention-bg); color: var(--attention); padding: 6px 12px; }
+.preset-docs-stack[aria-busy=true] { opacity: .58; }
+.preset-modal-header { gap: 8px; padding: 10px 15px; overflow-y: auto; max-height: 45vh; flex-shrink: 0; }
+.preset-doc-card { scroll-margin-top: 110px; }
+.preset-modal-heading { flex-wrap: wrap; }
+.preset-modal-window { min-width: 0; overflow-wrap: anywhere; }
+.preset-doc-card-sub summary { color: var(--primary); }
+@media (max-width: 1140px) {
+  .document-layout.with-document { grid-template-columns: minmax(0,1fr); }
+  .with-document .document-scroll { display: none; }
+  .document-back { display: inline-flex; align-items: center; }
+  .doc-viewer-card { max-height: none; }
+  .doc-viewer-body { max-height: none; }
+  .doc-viewer-header { max-height: none; }
+}
+@media (max-width: 800px) {
+  .timeline-row-btn { flex-wrap: wrap; gap: 5px; }
+  .tl-title { flex-basis: 100%; }
+  .document-scroll { max-height: 75vh; }
+  .preset-modal-backdrop, .doc-modal-backdrop { padding: 4px; }
+  .preset-modal-window, .doc-modal-dialog { max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); width: 100%; }
+  .preset-modal-header, .preset-modal-body, .preset-doc-card-header, .preset-field-row { padding: 8px; }
+  .preset-modal-heading { font-size: 14px; }
+  .preset-modal-header-actions, .preset-modal-title-group, .preset-step-switcher { width: 100%; }
+  .preset-step-tab { flex: 1; white-space: normal; padding: 4px; }
+  .preset-modal-header-actions { justify-content: space-between; }
+  .preset-live-toolbar { position: static; padding: 6px; }
+  .preset-doc-card { scroll-margin-top: 5px; }
+  .preset-row-grid-4, .preset-scenario-grid { grid-template-columns: minmax(0,1fr); }
+  .preset-modal-window :is(input,select,textarea,button) { min-width: 0; max-width: 100%; min-height: 44px; white-space: normal; }
+  .preset-modal-window :is(.preset-field-header,.preset-doc-card-header,.preset-doc-card-title-wrap,.preset-form-footer,.preset-field-actions) { flex-wrap: wrap; }
+  .doc-viewer-header { padding: 8px; gap: 5px; }
+  .doc-viewer-actions button { min-height: 44px; }
+  .doc-modal-body, .doc-viewer-body { padding: 7px; }
+}
+@media (max-width: 640px) {
+  .ward-table .ward-patient-name { min-height: 44px; }
+  .labs-matrix-table .sticky-param-col { min-width: 110px; max-width: 135px; white-space: normal; overflow-wrap: anywhere; }
+  .lab-chart-card { padding: 6px; }
+  .document-reader { scroll-margin-top: 140px; }
+}
+@media (max-height: 540px) {
+  .patient-context, .topbar { position: relative; top: auto; }
+  .preset-modal-header { max-height: 40vh; }
+  .preset-live-toolbar { position: static; }
+}
+.recent-labs td, .recent-labs th { overflow-wrap: anywhere; }
+.recent-labs .clinical-link { max-width: 100%; }
+.lab-svg-wrap { overflow-x: auto; }
+.lab-dynamics-svg { min-width: 680px; }
+.lab-chart-card, .lab-chart-inspect { min-width: 0; }
+.lab-details { scroll-margin-top: 220px; }
+@media (max-width: 640px) { .lab-details { scroll-margin-top: 135px; } }
+.lab-chart-inspect { flex-wrap: wrap; }
+.episode-line, .episode-picker, .patient-banner-row, .patient-banner-main, .ward-diagnosis, .clinical-link { overflow-wrap: anywhere; max-width: 100%; }
