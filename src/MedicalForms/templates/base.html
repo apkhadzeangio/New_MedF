@@ -19,7 +19,8 @@
     <link rel="stylesheet" href="{% static_v 'css/bootstrap.min.css' %}">
     {% block vendor_styles %}{% endblock %}
     <link rel="stylesheet" href="{% static_v 'css/style.css' %}">
-    <link rel="stylesheet" href="{% static_v 'css/theme.css' %}">{% if user.is_authenticated and c1_enabled %}
+    <link rel="stylesheet" href="{% static_v 'css/theme.css' %}">
+    <link rel="stylesheet" href="{% static_v 'css/nav-polish.css' %}">{% if user.is_authenticated and c1_enabled %}
     <link rel="stylesheet" href="{% static_v 'css/c1-bridge.css' %}">{% endif %}
 
     {% block extra_styles %}

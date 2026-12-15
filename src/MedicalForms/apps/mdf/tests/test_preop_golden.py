@@ -42,8 +42,10 @@ PATIENT_TABS = ('q', 's1', 's2', 'doc', 'dos')
 
 # Static files carry a content hash (?v=…): a change to a site-wide script is not pre-op drift.
 _STATIC_VERSION_RE = re.compile(r'\?v=[0-9A-Za-z]+')
-# The site's user menu is navigation chrome, not pre-op content: left out of the comparison so that
-# adding a menu item does not count as clinical drift.
+# The site's top navigation bar and its stylesheet are site-wide chrome, not pre-op content:
+# left out of the comparison so that menu updates do not count as clinical drift.
+_APP_NAV_RE = re.compile(r'<nav class="app-nav d-print-none" aria-label="მთავარი მენიუ">.*?</nav>', re.S)
+_NAV_POLISH_CSS_RE = re.compile(r'\n[ \t]*<link rel="stylesheet" href="/static/css/nav-polish\.css\?v=<V>">')
 _USER_MENU_RE = re.compile(r'<ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDrop">.*?</ul>', re.S)
 _CSRF_RE = re.compile(r'<input type="hidden" name="csrfmiddlewaretoken" value="[^"]+">')
 _PREOP_PK_URL_RE = re.compile(r'/preop/\d+/')
@@ -261,6 +263,10 @@ class PreopGoldenSnapshotTests(TestCase):
                 act_html = (act_item.get('pages') or {}).get(page_key, '')
                 exp_html = _STATIC_VERSION_RE.sub('?v=<V>', exp_html)
                 act_html = _STATIC_VERSION_RE.sub('?v=<V>', act_html)
+                exp_html = _NAV_POLISH_CSS_RE.sub('', exp_html)
+                act_html = _NAV_POLISH_CSS_RE.sub('', act_html)
+                exp_html = _APP_NAV_RE.sub('<!-- APP_NAV -->', exp_html)
+                act_html = _APP_NAV_RE.sub('<!-- APP_NAV -->', act_html)
                 exp_html = _USER_MENU_RE.sub('<!-- USER_MENU -->', exp_html)
                 act_html = _USER_MENU_RE.sub('<!-- USER_MENU -->', act_html)
                 if act_html != exp_html:

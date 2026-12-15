@@ -2,28 +2,33 @@
 <nav class="app-nav d-print-none" aria-label="მთავარი მენიუ">
     <div class="inner">
         <a class="brand" href="{% url 'niv-cover' %}" aria-label="მთავარი"><img src="{% static 'img/logo.jpg' %}" alt=""></a>
-        {% with url_name=request.resolver_match.url_name %}
         <div class="links">
-            <a href="{% url 'niv-cover' %}" class="{% if url_name == 'niv-cover' and not request.GET.t %}active{% endif %}">ახალი დანიშნულება</a>
-            <a href="{% url 'niv-templates' %}" class="{% if url_name == 'niv-templates' %}active{% endif %}">დანიშნულებები</a>
-            <a href="{% url 'rx-templates' %}" class="{% if url_name == 'rx-templates' %}active{% endif %}">შაბლონები</a>
-            <a href="{% url 'rx-analysis' %}" class="{% if url_name == 'rx-analysis' %}active{% endif %}" title="ნოზოლოგიების ანალიზი"><span class="nav-long">ნოზოლოგიების </span>ანალიზი</a>
-            <a href="{% url 'blood-order' %}" class="{% if url_name == 'blood-order' %}active{% endif %}">სისხლის შეკვეთა</a>
-            <a href="{% url 'consent-list' %}" class="{% if url_name|slice:':7' == 'consent' %}active{% endif %}">თანხმობა</a>
-            <a href="{% url 'board' %}" class="{% if url_name|slice:':5' == 'board' %}active{% endif %}" title="პაციენტების დაფა"><span class="nav-long">პაციენტების </span>დაფა</a>
-            <a href="{% url 'roster' %}" class="{% if url_name|slice:':6' == 'roster' %}active{% endif %}">განრიგი</a>
-            <a href="{% url 'cases' %}" class="{% if url_name|slice:':4' == 'case' %}active{% endif %}">ქეისები</a>
-            <a href="{% url 'preop' %}" class="{% if url_name|slice:':5' == 'preop' %}active{% endif %}">წინასაოპერაციო</a>{% if c1_enabled %}
-            <a href="{% url 'c1-viewer' %}" class="{% if url_name|slice:':2' == 'c1' %}active{% endif %}">1C კლინიკა</a>{% endif %}
+            {% for item in nav_primary %}
+            <a href="{{ item.href }}"{% if item.active %} class="active" aria-current="page"{% endif %}>{{ item.label }}</a>
+            {% endfor %}
         </div>
-        {% endwith %}
+        {% if nav_more %}
+        <div class="dropdown nav-more-wrap">
+            <button class="nav-more-btn dropdown-toggle{% if nav_more_active %} active{% endif %}" type="button" id="navMoreDrop" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">მეტი</button>
+            <ul class="dropdown-menu dropdown-menu-end nav-more-menu" aria-labelledby="navMoreDrop">
+                {% for item in nav_more %}
+                <li><a class="dropdown-item{% if item.active %} active{% endif %}" href="{{ item.href }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.label }}</a></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
         {% if request.user.is_authenticated %}
-        <div class="dropdown ms-auto">
+        <div class="dropdown nav-user-wrap ms-auto">
             <a class="user dropdown-toggle" href="#" id="userDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ request.user.profile.display_name|default:request.user.username }}">
                 {% if request.user.profile %}{% include "partials/avatar.html" with profile=request.user.profile size=34 %}{% endif %}
                 <span class="uname">{{ request.user.profile.display_name|default:request.user.get_full_name|default:request.user.username }}</span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDrop">
+                <li class="nav-user-head">
+                    <span class="nav-user-name">{{ request.user.profile.display_name|default:request.user.get_full_name|default:request.user.username }}</span>
+                    <span class="nav-role-badge">{{ user_role_label }}</span>
+                </li>
+                <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="{% url 'my-photo' %}">ჩემი პროფილი (ფოტო, სახელი)</a></li>
                 {% if request.user.is_superuser or request.user.is_staff or request.user.profile.is_doctor %}
                 <li><a class="dropdown-item" href="{% url 'staff' %}">თანამშრომლები (დამატება)</a></li>

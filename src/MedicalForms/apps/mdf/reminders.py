@@ -19,6 +19,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from .models import SiteState
+from .nav import build_nav_context
 
 log = logging.getLogger(__name__)
 
@@ -52,10 +53,11 @@ def web_app_expiry(host):
 
 
 def site_reminders(request):
-    """Context processor: ``reminders`` and ``c1_enabled`` for the page header."""
+    """Context processor: ``reminders``, ``c1_enabled``, and role-based nav for the page header."""
     c1_on = bool(str(getattr(settings, 'C1_ODATA_URL', '') or '').strip()) or bool(getattr(settings, 'C1_PORTAL_ENABLED', False))
+    nav = build_nav_context(request, c1_on)
     if not getattr(request, 'user', None) or not request.user.is_authenticated:
-        return {'c1_enabled': c1_on}
+        return {'c1_enabled': c1_on, **nav}
     today = timezone.localdate()
     month = f'{today:%Y-%m}'
     items = []
@@ -85,4 +87,4 @@ def site_reminders(request):
             'key': f'backup-{month}', 'level': 'info', 'link': 'backup',
             'text': f'შეინახეთ ბაზის ასლი თქვენს კომპიუტერშიც ({when}).',
         })
-    return {'reminders': items, 'c1_enabled': c1_on}
+    return {'reminders': items, 'c1_enabled': c1_on, **nav}

@@ -1,0 +1,105 @@
+/* =====================================================================
+   Role-based simplified navigation & quick-link banner polish.
+   Loaded right after theme.css; theme.css remains untouched.
+   ===================================================================== */
+
+.app-nav .inner { flex-wrap: nowrap; gap: 8px; padding: 10px 20px; }
+.app-nav .brand { flex: 0 0 auto; margin-right: 6px; }
+.app-nav .links {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0;
+}
+.app-nav .links a {
+    padding: 8px 11px; font-size: 14px; font-weight: 500;
+    transition: background .15s ease, color .15s ease;
+}
+.app-nav .nav-more-wrap,
+.app-nav .nav-user-wrap { flex: 0 0 auto; position: relative; }
+
+.app-nav .nav-more-btn {
+    background: transparent; color: #C9CFDC;
+    border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px;
+    padding: 7px 13px; font: inherit; font-size: 14px; font-weight: 500;
+    line-height: 1.3; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.app-nav .nav-more-btn:hover,
+.app-nav .nav-more-btn[aria-expanded="true"] {
+    color: #fff; background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .30);
+}
+.app-nav .nav-more-btn.active {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+}
+
+.app-nav .dropdown-menu {
+    background: #fff; padding: 6px; min-width: 224px; z-index: 1060;
+}
+.app-nav .dropdown-item {
+    color: var(--ink); font-size: 14px; font-weight: 500;
+    border-radius: 8px; padding: 8px 12px;
+}
+.app-nav .dropdown-item:hover,
+.app-nav .dropdown-item:focus { background: var(--page); color: var(--ink); }
+.app-nav .nav-more-menu .dropdown-item.active {
+    background: var(--accent-soft); color: var(--accent-dark); font-weight: 700;
+}
+
+.app-nav .nav-user-head {
+    padding: 8px 12px 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.app-nav .nav-user-name {
+    font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.25;
+}
+.app-nav .nav-role-badge {
+    align-self: flex-start; font-size: 11.5px; font-weight: 600;
+    color: var(--accent-dark); background: var(--accent-soft);
+    border: 1px solid var(--accent-line); border-radius: 999px; padding: 2px 9px;
+}
+
+.app-nav a:focus-visible,
+.app-nav .nav-more-btn:focus-visible { outline: 2px solid #F2B8C9; outline-offset: 2px; }
+.app-nav .dropdown-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (min-width: 1200px) {
+    .app-nav .user .uname { display: inline; }
+}
+@media (max-width: 1199px) and (min-width: 981px) {
+    .app-nav .inner { padding: 10px 14px; gap: 6px; }
+    .app-nav .links a { padding: 7px 9px; font-size: 13.5px; }
+    .app-nav .nav-more-btn { padding: 6px 11px; font-size: 13.5px; }
+}
+@media (max-width: 980px) {
+    .app-nav .inner { flex-wrap: wrap; padding: 8px 12px; gap: 6px 8px; }
+    .app-nav .brand { order: 1; margin-right: 0; }
+    .app-nav .nav-more-wrap { order: 2; margin-left: auto; }
+    .app-nav .nav-user-wrap { order: 3; margin-left: 0 !important; }
+    .app-nav .links {
+        order: 4; flex: 1 0 100%; overflow-x: auto;
+        -webkit-overflow-scrolling: touch; scrollbar-width: none;
+        padding: 6px 0 2px; border-top: 1px solid rgba(255, 255, 255, .10);
+    }
+    .app-nav .links::-webkit-scrollbar { display: none; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+    .app-nav .links a,
+    .app-nav .nav-more-btn,
+    .app-nav .user { min-height: 44px; display: inline-flex; align-items: center; }
+    .app-nav .dropdown-item { min-height: 44px; display: flex; align-items: center; }
+}
+
+.ql-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: var(--radius);
+    background: var(--accent-soft); border: 1px solid var(--accent-line);
+    color: var(--ink); font-size: 14.5px;
+}
+.ql-banner-clear {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: 8px; color: var(--accent-dark);
+    text-decoration: none; font-weight: 700; flex: none;
+}
+.ql-banner-clear:hover { background: rgba(180, 43, 94, .12); color: var(--accent-dark); }
+
+@media print {
+    .app-nav { display: none !important; }
+}
