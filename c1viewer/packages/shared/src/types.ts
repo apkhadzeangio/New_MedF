@@ -264,6 +264,7 @@ export interface PatientDiagnosesResponse {
   episodeId: string | null;
   summary: DiagnosisSummarySnapshot | null;
   items: DiagnosisItem[];
+  fetchedAt?: string;
 }
 
 export * from "./wardTypes.ts";
