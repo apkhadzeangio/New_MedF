@@ -17,6 +17,12 @@ import type {
   ReferenceCache,
 } from "../cache/referenceCache.ts";
 import { stripTrailingIcdCode } from "./diagnoses.ts";
+import {
+  emptyWardDocSummary,
+  emptyWardLabSummary,
+  formatBedDisplay,
+  type WardCardSignals,
+} from "./wardSignals.ts";
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,27 +100,21 @@ export interface RawWardMedDocRow {
   DeletionMark?: boolean;
 }
 
-/**
- * Checks whether a department belongs to the explicit Angiology + Post-Op ICU scope.
- */
 export function resolveScopedDepartment(
   departmentId: string,
   cache: ReferenceCache
 ): ScopedDepartment | null {
   const normId = departmentId.trim().toLowerCase();
   const match = cache.getActiveDepartments().find(d => d.id.toLowerCase() === normId);
-  if (!match) return null;
-  return { id: match.id, name: match.name, physicalBeds: match.physicalBeds ?? null };
+  return match ? { id: match.id, name: match.name, physicalBeds: match.physicalBeds ?? null } : null;
 }
 
 export function isDischargedVirtualRoom(room: CachedRoom | undefined): boolean {
-  if (!room) return false;
-  return room.shortCode.trim().toLowerCase() === "x" || /გაწერილი\s+პაციენტი/i.test(room.name);
+  return Boolean(room && (room.shortCode.trim().toLowerCase() === "x" || /გაწერილი\s+პაციენტი/i.test(room.name)));
 }
 
 export function isPreOpVirtualRoom(room: CachedRoom | undefined): boolean {
-  if (!room) return false;
-  return room.shortCode.trim().toLowerCase() === "p" || /წინასაოპერაციო/i.test(room.name);
+  return Boolean(room && (room.shortCode.trim().toLowerCase() === "p" || /წინასაოპერაციო/i.test(room.name)));
 }
 
 export function extractRoomSortOrder(roomName: string, isPreOpRoom: boolean): number {
@@ -136,32 +136,15 @@ export function mapMovementTypeGe(rawMove: string | undefined): string {
   return MOVEMENT_TYPE_GE[trimmed] ?? (trimmed || "—");
 }
 
-/**
- * Ordered priority list of `<entry1C>` `<Property name="...">` fields carrying the primary/clinical
- * diagnosis across Angiology & Post-Op ICU CDA templates (`docs/angio_fields_2026-12-12.md`).
- */
 const CDA_DIAGNOSIS_PROPERTIES = [
-  "ЗаключениеОСостоянииЗдоровья",
-  "КлиническийДиагноз",
-  "ОсновнойДиагноз",
-  "ОсновноеЗаболевание",
-  "ИнтраоперационныйДиагноз",
-  "Диагноз",
-  "DS",
-  "ICD10",
+  "ЗаключениеОСостоянииЗдоровья", "КлиническийДиагноз", "ОсновнойДиагноз",
+  "ОсновноеЗаболевание", "ИнтраоперационныйДиагноз", "Диагноз", "DS", "ICD10",
 ] as const;
 
 export function cleanWardDiagnosisText(raw: string): string {
-  return raw
-    .replace(/\\\.br\\/gi, "; ")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return raw.replace(/\\\.br\\/gi, "; ").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/**
- * Extracts the clinical diagnosis string from a decoded 1C CDA XML (`<entry1C>` `<Property name="...">`).
- */
 export function extractDiagnosisFromCdaXml(xml: string): string {
   if (!xml) return "";
   const propValues = new Map<string, string>();
@@ -175,11 +158,8 @@ export function extractDiagnosisFromCdaXml(xml: string): string {
     const rawBody = m[3] ?? "";
     if (rawBody.includes("<")) continue;
     const decoded = cleanWardDiagnosisText(decodeXmlEntities(rawBody));
-    if (decoded && !GUID_RE.test(decoded)) {
-      propValues.set(propName, decoded);
-    }
+    if (decoded && !GUID_RE.test(decoded)) propValues.set(propName, decoded);
   }
-
   for (const candidate of CDA_DIAGNOSIS_PROPERTIES) {
     const val = propValues.get(candidate);
     if (val) return val;
@@ -187,10 +167,6 @@ export function extractDiagnosisFromCdaXml(xml: string): string {
   return "";
 }
 
-/**
- * Scores medical document templates so we fetch at most 1–2 diagnostic CDA documents per active episode
- * (skipping daily progress notes `დღიური`, labs, and service orders).
- */
 export function rankDiagnosticTemplate(templateName: string): number {
   const t = templateName.trim();
   if (!t || /დღიური|დანიშვნა|დანიშნულების|ტემპერატურ|სატესტო/i.test(t)) return 0;
@@ -207,9 +183,7 @@ export function formatRegisterDiag(
   icd10ById: Map<string, CachedIcd10>
 ): string {
   const icd =
-    row.Диагноз_Key && row.Диагноз_Key !== EMPTY_GUID
-      ? icd10ById.get(row.Диагноз_Key)
-      : undefined;
+    row.Диагноз_Key && row.Диагноз_Key !== EMPTY_GUID ? icd10ById.get(row.Диагноз_Key) : undefined;
   const code = icd?.code ?? "";
   const rawFree = cleanWardDiagnosisText(row.ДиагнозПроизвольно ?? "");
   const cleanText = rawFree
@@ -222,8 +196,8 @@ export function formatRegisterDiag(
 }
 
 /**
- * Pure builder applying the verified §6.2 active inpatient rule (`docs/odata-findings.md` §6.2)
- * + virtual room `"გაწერილი პაციენტი"` exclusion + room-by-room sorting.
+ * Pure builder applying the verified §6.2 active inpatient rule + virtual room exclusion
+ * + room-by-room sorting + Sprint 1 clinical ward signals (strictly episode-isolated).
  */
 export function buildWardPatientList(params: {
   departmentId: string;
@@ -239,23 +213,15 @@ export function buildWardPatientList(params: {
   dischargeByCardId: Map<string, RawWardDischargeRow>;
   hospDateByCardId: Map<string, string>;
   diagnosisByCardId: Map<string, string>;
+  bedsById?: Map<string, string>;
+  registerDoctorByCardId?: Map<string, string>;
+  signalsByCardId?: Map<string, WardCardSignals>;
   now?: Date;
 }): WardListResponse {
   const {
-    departmentId,
-    departmentName,
-    physicalBeds,
-    movements,
-    patientsById,
-    cardsById,
-    isCardOpen,
-    roomsById,
-    demographicsByPatientId,
-    form066ByCardId,
-    dischargeByCardId,
-    hospDateByCardId,
-    diagnosisByCardId,
-    now = new Date(),
+    departmentId, departmentName, physicalBeds, movements, patientsById, cardsById, isCardOpen,
+    roomsById, demographicsByPatientId, form066ByCardId, dischargeByCardId, hospDateByCardId,
+    diagnosisByCardId, bedsById, registerDoctorByCardId, signalsByCardId, now = new Date(),
   } = params;
 
   const MS_PER_DAY = 86_400_000;
@@ -268,14 +234,10 @@ export function buildWardPatientList(params: {
     if (row.Active === false) continue;
     const moveType = (row.ТипДвижения ?? "").trim();
     if (moveType === "Выписка" || moveType === "ОтказВГоспитализации") continue;
-
     const pid = (row.Пациент_Key ?? "").trim().toLowerCase();
     if (!pid || pid === EMPTY_GUID) continue;
-
     const prev = latestByPatient.get(pid);
-    if (!prev || (row.Period ?? "") > (prev.Period ?? "")) {
-      latestByPatient.set(pid, row);
-    }
+    if (!prev || (row.Period ?? "") > (prev.Period ?? "")) latestByPatient.set(pid, row);
   }
 
   const patients: WardPatientItem[] = [];
@@ -285,9 +247,7 @@ export function buildWardPatientList(params: {
     if (!cachedPat || cachedPat.departed) continue;
 
     const room =
-      move.Палата_Key && move.Палата_Key !== EMPTY_GUID
-        ? roomsById.get(move.Палата_Key)
-        : undefined;
+      move.Палата_Key && move.Палата_Key !== EMPTY_GUID ? roomsById.get(move.Палата_Key) : undefined;
     if (isDischargedVirtualRoom(room)) continue;
 
     const moveMs = Date.parse(move.Period);
@@ -296,10 +256,7 @@ export function buildWardPatientList(params: {
 
     const rawCardId = (move.МедицинскаяКарта_Key ?? "").trim().toLowerCase();
     const hasCard = Boolean(rawCardId && rawCardId !== EMPTY_GUID);
-
-    if (!hasCard ? ageSinceMoveMs > maxCardlessAgeMs : ageSinceMoveMs > maxCardAgeMs) {
-      continue;
-    }
+    if (!hasCard ? ageSinceMoveMs > maxCardlessAgeMs : ageSinceMoveMs > maxCardAgeMs) continue;
 
     let episodeId: string | null = null;
     let episodeNumber = "";
@@ -308,11 +265,9 @@ export function buildWardPatientList(params: {
     if (hasCard) {
       const card = cardsById.get(rawCardId);
       if (!card || !isCardOpen(card)) continue;
-
       const f66 = form066ByCardId.get(rawCardId);
       if (f66?.бит_ОтброшеннаяИстория) continue;
       if (f66?.ДатаВыписки && !isEmpty1cDate(f66.ДатаВыписки)) continue;
-
       const vyp = dischargeByCardId.get(rawCardId);
       if (vyp?.ДатаВыписки && !isEmpty1cDate(vyp.ДатаВыписки)) continue;
 
@@ -337,12 +292,28 @@ export function buildWardPatientList(params: {
     const isPreOpRoom = isPreOpVirtualRoom(room);
     const roomSortOrder = extractRoomSortOrder(roomName, isPreOpRoom);
 
+    const bedKey = (move.Койка_Key ?? "").trim().toLowerCase();
+    const bedName = bedKey && bedKey !== EMPTY_GUID ? bedsById?.get(bedKey) ?? "" : "";
+    const bedDisplay = formatBedDisplay(roomName, bedName);
+
     const primaryDiagnosis = cleanWardDiagnosisText(
       (episodeId ? diagnosisByCardId.get(episodeId) : "") ||
         vyp?.бит_КлиническийДиагноз ||
         f66?.бит_КлиническийДиагноз ||
         ""
     );
+
+    const sig = episodeId ? signalsByCardId?.get(episodeId) : undefined;
+    const regDoctor = episodeId ? registerDoctorByCardId?.get(episodeId) ?? "" : "";
+    const docDoctor = sig?.attendingDocAuthor ?? "";
+    const attendingDoctorName = episodeId ? regDoctor || docDoctor : "";
+    const attendingDoctorSource = !episodeId
+      ? "none"
+      : regDoctor
+        ? "register"
+        : docDoctor
+          ? "document"
+          : "none";
 
     patients.push({
       patientId,
@@ -354,6 +325,8 @@ export function buildWardPatientList(params: {
       roomName,
       roomSortOrder,
       isPreOpRoom,
+      bedName,
+      bedDisplay,
       admissionDate,
       admissionDateFormatted: formatDateGe(admissionDate),
       bedDays,
@@ -361,6 +334,22 @@ export function buildWardPatientList(params: {
       movementDate: move.Period,
       movementType: move.ТипДвижения,
       movementTypeGe: mapMovementTypeGe(move.ТипДвижения),
+      attendingDoctorName,
+      attendingDoctorSource,
+      surgicalPhase: sig?.surgicalPhase ?? (isPreOpRoom ? "pre-op" : "unknown"),
+      hasPreOpSignal: sig?.hasPreOpSignal ?? isPreOpRoom,
+      lastOperationDate: sig?.lastOperationDate ?? null,
+      lastOperationDateFormatted: sig?.lastOperationDateFormatted ?? "",
+      lastOperationTemplate: sig?.lastOperationTemplate ?? "",
+      lastOperationPosted: sig?.lastOperationPosted ?? false,
+      postOpDays: sig?.postOpDays ?? null,
+      operationCount: sig?.operationCount ?? 0,
+      hasDischargePrepDoc: sig?.hasDischargePrepDoc ?? false,
+      dischargePrepDocName: sig?.dischargePrepDocName ?? "",
+      dischargePrepDocDateFormatted: sig?.dischargePrepDocDateFormatted ?? "",
+      dischargePrepDocTimeFormatted: sig?.dischargePrepDocTimeFormatted ?? "",
+      labSummary: sig?.labSummary ?? emptyWardLabSummary(),
+      docSummary: sig?.docSummary ?? emptyWardDocSummary(),
     });
   }
 

@@ -69,7 +69,11 @@ export function buildServer() {
     return { ok: true, loadedAt: cache.loadedAt, counts: cache.counts };
   });
 
-  const { warmTargetWards, demographicsCache } = registerWardRoutes(app, { cache, odata });
+  const { warmTargetWards, demographicsCache } = registerWardRoutes(app, {
+    cache,
+    odata,
+    templateCategories,
+  });
   registerPatientRoutes(app, { cache, odata, demographicsCache });
   registerDocumentRoutes(app, { cache, odata, templateCategories });
   registerLabRoutes(app, { cache, odata });

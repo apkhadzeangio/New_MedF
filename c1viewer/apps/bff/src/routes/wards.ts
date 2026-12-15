@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { TARGET_WARD_DEPARTMENTS, type WardListResponse } from "@1c-to-1r/shared";
 import type { ReferenceCache } from "../cache/referenceCache.ts";
+import type { TemplateCategoryRegistry } from "../config/templateCategoryRegistry.ts";
 import type { ODataClient } from "../odata/odataClient.ts";
 import {
   resolveScopedDepartment,
@@ -54,6 +55,7 @@ export function registerWardRoutes(
   deps: {
     cache: ReferenceCache;
     odata: ODataClient;
+    templateCategories?: TemplateCategoryRegistry;
     demographicsCache?: DemographicsCache;
     wardTtlMs?: number;
     now?: () => number;
@@ -63,10 +65,10 @@ export function registerWardRoutes(
   demographicsCache: DemographicsCache;
   invalidateWardCache: (departmentId?: string) => void;
 } {
-  const { cache, odata, now = () => Date.now() } = deps;
+  const { cache, odata, templateCategories, now = () => Date.now() } = deps;
   const demographicsCache = deps.demographicsCache ?? new DemographicsCache();
   const wardTtlMs = resolveWardTtlMs(deps.wardTtlMs);
-  const loader = createWardLoader({ cache, odata, demographicsCache, now });
+  const loader = createWardLoader({ cache, odata, demographicsCache, templateCategories, now });
 
   // 75s ward response cache + strict concurrent in-flight deduplication
   const wardCache = new Map<string, { expiresAt: number; data: WardListResponse }>();
@@ -96,7 +98,7 @@ export function registerWardRoutes(
     if (existing) return existing;
 
     const promise = loader
-      .loadWardLive(dept)
+      .loadWardLive(dept, forceRefresh)
       .then(data => {
         wardCache.set(key, {
           expiresAt: now() + wardTtlMs,

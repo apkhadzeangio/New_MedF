@@ -40,6 +40,7 @@ export interface RawDocWithLabTabular {
   ПоказателиЗдоровья?: Array<{
     LineNumber: string | number;
     Показатель_Key: string;
+    ЕдиницаИзмерения_Key?: string;
     Значение?: string;
     ЗначениеМинимум?: string;
     ЗначениеМаксимум?: string;
