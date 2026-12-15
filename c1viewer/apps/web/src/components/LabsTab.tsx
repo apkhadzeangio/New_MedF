@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  KEY_BIOMARKERS, resolveDominantCellFlag,
+  encodeCode128B, KEY_BIOMARKERS, resolveDominantCellFlag,
   type EpisodeSummary, type PatientLabsResponse,
 } from "@1c-to-1r/shared";
 import type { ReadResult } from "../hooks/useRead.ts";
@@ -10,11 +10,21 @@ import { LabsTabSkeleton } from "./LoadingStates.tsx";
 import { computePanelFreshness } from "./freshness.ts";
 import { labView, flagText, pointNorm } from "./labPresentation.ts";
 import { pickDefaultLabRowKey } from "./patientSummary.ts";
+import { BokhuaPrintHeader } from "./print/BokhuaLetterhead.tsx";
+import { formatSpacedCardNumber } from "./print/printMappers.ts";
+
+export interface LabsPatientPrintInfo {
+  fullName: string;
+  cardNumber: string;
+  ageSex?: string;
+  department?: string;
+}
 
 interface LabsTabProps {
   result: ReadResult<PatientLabsResponse>;
   episodes: EpisodeSummary[];
   all: boolean;
+  patientPrintInfo?: LabsPatientPrintInfo;
   onShowAllEpisodes?: () => void;
   initialFilter?: Filter;
   initialRow?: string;
@@ -36,7 +46,7 @@ function useIsDesktopSplit(): boolean {
   return desktop;
 }
 
-export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilter, initialRow }: LabsTabProps) {
+export function LabsTab({ result, episodes, all, patientPrintInfo, onShowAllEpisodes, initialFilter, initialRow }: LabsTabProps) {
   const [filter, setFilter] = useState<Filter>(initialFilter ?? "rows");
   const [matrix, setMatrix] = useState(false);
   const [search, setSearch] = useState("");
@@ -98,8 +108,22 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
     setSelectedCell(column);
   }
 
+  const cardBarcode = patientPrintInfo?.cardNumber ? encodeCode128B(patientPrintInfo.cardNumber) : null;
+  const spacedCard = formatSpacedCardNumber(patientPrintInfo?.cardNumber);
+
   return (
     <div className="labs-container">
+      <div className="doc-print-letterhead">
+        <BokhuaPrintHeader barcode={cardBarcode} barcodeLabel={spacedCard || undefined} />
+        {patientPrintInfo && (
+          <div className="doc-print-patient-meta">
+            <strong>{patientPrintInfo.fullName}</strong>
+            {patientPrintInfo.ageSex ? ` · ${patientPrintInfo.ageSex}` : ""}
+            {patientPrintInfo.cardNumber ? ` · ისტ. № ${patientPrintInfo.cardNumber}` : ""}
+            {patientPrintInfo.department ? ` · ${patientPrintInfo.department}` : ""}
+          </div>
+        )}
+      </div>
       <div className="labs-toolbar">
         <div className="clinical-actions" role="group" aria-label="მაჩვენებლების ფილტრი">
           <span className="lab-stamp">მაჩვენებლები</span>
@@ -119,6 +143,9 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
           )}
           <button type="button" className="clinical-link" onClick={() => setMatrix(!matrix)}>
             {matrix ? "ბოლო / დინამიკა" : "ყველა თარიღი"}
+          </button>
+          <button type="button" className="clinical-link print-action-btn" onClick={() => window.print()} title="ლაბორატორიული ანალიზების ბეჭდვა">
+            🖨 ბეჭდვა
           </button>
           <button type="button" className="clinical-link" onClick={result.retry}>↻ განახლება</button>
         </div>

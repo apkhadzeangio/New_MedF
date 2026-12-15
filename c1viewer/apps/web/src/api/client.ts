@@ -3,7 +3,8 @@ import {
   type PatientDiagnosesResponse, type PatientDocumentsResponse, type PatientEpisodesResponse,
   type PatientHeaderResponse, type PatientLabsResponse, type PatientSearchItem,
   type PatientSearchResponse, type PresetDetailResponse, type PresetListItem,
-  type PresetRenderRequest, type PresetRenderResponse, type WardListResponse,
+  type PresetRenderRequest, type PresetRenderResponse, type PrintTemplateLayoutResponse,
+  type PrintTemplateSummary, type TitleSheetResponse, type WardListResponse,
 } from "@1c-to-1r/shared";
 
 const RECENT_PATIENTS_KEY = "1c-1r:recent-patients:v1";
@@ -130,6 +131,44 @@ export function fetchPatientDiagnoses(
 ): Promise<PatientDiagnosesResponse> {
   const qs = buildEpisodeQuery(episodeId, opts);
   return apiGet<PatientDiagnosesResponse>(`api/patients/${encodeURIComponent(patientId)}/diagnoses${qs}`, signal);
+}
+
+export function fetchTitleSheet(
+  patientId: string,
+  episodeId: string,
+  opts?: { refresh?: boolean; signal?: AbortSignal }
+): Promise<TitleSheetResponse> {
+  const qs = opts?.refresh === true ? "?refresh=1" : "";
+  return apiGet<TitleSheetResponse>(
+    `api/patients/${encodeURIComponent(patientId)}/episodes/${encodeURIComponent(episodeId)}/title-sheet${qs}`,
+    opts?.signal
+  );
+}
+
+export async function fetchPrintTemplates(
+  opts?: { signal?: AbortSignal }
+): Promise<{ templates: PrintTemplateSummary[] }> {
+  const data = await apiGet<{ items?: PrintTemplateSummary[]; templates?: PrintTemplateSummary[] }>(
+    "api/print/templates",
+    opts?.signal
+  );
+  const templates = Array.isArray(data.templates)
+    ? data.templates
+    : Array.isArray(data.items)
+      ? data.items
+      : [];
+  return { templates };
+}
+
+export function fetchPrintTemplateLayout(
+  slugOrKey: string,
+  opts?: { refresh?: boolean; signal?: AbortSignal }
+): Promise<PrintTemplateLayoutResponse> {
+  const qs = opts?.refresh === true ? "?refresh=1" : "";
+  return apiGet<PrintTemplateLayoutResponse>(
+    `api/print/templates/${encodeURIComponent(slugOrKey)}${qs}`,
+    opts?.signal
+  );
 }
 
 export function fetchScopedDepartments(signal?: AbortSignal): Promise<{ items: DepartmentItem[] }> {

@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
+import { encodeCode128B } from "@1c-to-1r/shared";
 import { fetchDocumentDetail } from "../api/client.ts";
 import { useDialogFocus } from "../hooks/useDialogFocus.ts";
 import { useRead } from "../hooks/useRead.ts";
 import { DocumentDetailBody } from "./DocumentDetailBody.tsx";
 import { ReadError } from "./ReadError.tsx";
+import { BokhuaPrintHeader } from "./print/BokhuaLetterhead.tsx";
+import { formatSpacedCardNumber } from "./print/printMappers.ts";
 
 interface DocumentViewerPaneProps {
   documentId: string | null;
   patientPrintLabel?: string;
+  cardNumber?: string;
+  patientName?: string;
+  documentNumber?: string;
   onClose?: () => void;
 }
 
 export function DocumentViewerPane({
   documentId,
   patientPrintLabel,
+  cardNumber,
+  patientName,
+  documentNumber,
   onClose,
 }: DocumentViewerPaneProps) {
   const [activeDocId, setActiveDocId] = useState<string | null>(documentId);
@@ -61,6 +70,8 @@ export function DocumentViewerPane({
     if (!detail?.html) return "";
     return DOMPurify.sanitize(detail.html, { USE_PROFILES: { html: true } });
   }, [detail?.html]);
+  const cardBarcode = useMemo(() => (cardNumber ? encodeCode128B(cardNumber) : null), [cardNumber]);
+  const spacedCard = useMemo(() => formatSpacedCardNumber(cardNumber), [cardNumber]);
 
   // Auto-detect when any `.cda-table-wrap` overflows inline panel (`scrollWidth > clientWidth`)
   useEffect(() => {
@@ -243,9 +254,23 @@ export function DocumentViewerPane({
     );
   };
 
+  const printPatientLine =
+    patientPrintLabel || [patientName, cardNumber ? `ისტ. № ${cardNumber}` : ""].filter(Boolean).join(" · ");
+  const renderPrintLetterhead = () => (
+    <div className="doc-print-letterhead">
+      <BokhuaPrintHeader
+        barcode={cardBarcode}
+        barcodeLabel={spacedCard || undefined}
+        documentNumber={originOrder ? undefined : documentNumber}
+      />
+      {printPatientLine && <div className="doc-print-patient-meta">{printPatientLine}</div>}
+    </div>
+  );
+
   return (
     <>
       <div className="doc-viewer-card">
+        {renderPrintLetterhead()}
         {renderHeaderContent(false)}
         <div className="doc-viewer-body">{renderDocumentBody(false)}</div>
       </div>
@@ -266,6 +291,7 @@ export function DocumentViewerPane({
             }}
           >
             <div className="doc-modal-dialog">
+              {renderPrintLetterhead()}
               {patientPrintLabel && <div className="print-only-patient-bar">{patientPrintLabel}</div>}
               {renderHeaderContent(true)}
               <div className="doc-modal-body">{renderDocumentBody(true)}</div>

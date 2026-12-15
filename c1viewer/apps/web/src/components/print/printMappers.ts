@@ -1,0 +1,185 @@
+import type {
+  EpisodeSummary,
+  MedicalDocumentItem,
+  MxlFieldValues,
+  PatientHeaderResponse,
+  TitleSheetResponse,
+} from "@1c-to-1r/shared";
+import { formatTbilisiDateTime } from "../freshness.ts";
+
+const STUDY_EXCLUDE_RE = /ანესთეზ|анестез|(?:^|[^\d])066(?:$|[^\d])/i;
+const STUDY_NAME_RE =
+  /დუპლექსსკანირება|დუპლექს|დოპლეროგრაფია|დოპლერ|ექოკარდიოგრაფია|ექოკარდიო|რენტგენოგრაფია|რენტგენ|ელექტროკარდიოგრაფია|ანგიოგრაფია|კომპიუტერული\s*ტომოგრაფია|ულტრაბგერ|(?:^|[\s.,;:()/\-])(?:ეკგ|კტ|მრტ)(?:$|[\s.,;:()/\-])/i;
+const STUDY_CATEGORIES = new Set(["ინსტრუმენტული კვლევა", "კვლევა", "დიაგნოსტიკა"]);
+
+const ANGIOLOGY_SLUG_PREFIXES: Record<string, string> = {
+  mkurnali: "7e669975",
+  preop: "05766c81",
+  catlab2: "7b796165",
+  opnew: "1eb75733",
+  diary: "ffc257c8",
+  f100a: "1eb34062",
+};
+
+const CLINIC_ORG_GE = "აკად. ნ. ბოხუას სახელობის კარდიოვასკულარული ცენტრი";
+
+/** Formats a card number into evenly spaced characters (`"1001/26"` -> `"1 0 0 1 / 2 6"`). */
+export function formatSpacedCardNumber(cardNumber: string | null | undefined): string {
+  const compact = String(cardNumber ?? "").replace(/\s+/g, "").trim();
+  return compact ? compact.split("").join(" ") : "";
+}
+
+function formatSexLong(sex: string | null | undefined): string {
+  const s = (sex ?? "").trim();
+  if (s === "მ") return "მამრობითი";
+  if (s === "ჟ") return "მდედრობითი";
+  return s;
+}
+
+/**
+ * Merges auto-filled 1C MOXCEL demographic/episode parameters with `full1cFields`.
+ * Saved document clinical content takes precedence, while empty identity fields fall back to demographics.
+ */
+export function buildMxlDefaultValues(
+  patient: PatientHeaderResponse | null | undefined,
+  episode: EpisodeSummary | null | undefined,
+  titleSheet?: TitleSheetResponse | null,
+  full1cFields?: MxlFieldValues | null,
+  now: Date = new Date()
+): MxlFieldValues {
+  const dtNow = formatTbilisiDateTime(now.toISOString());
+  const dateOnly = dtNow.split(" ")[0] ?? "";
+  const fullName = titleSheet?.fullName || patient?.fullName || "";
+  const cardNumber = titleSheet?.cardNumber || episode?.number || "";
+  const ageYears = titleSheet?.ageYears ?? patient?.ageYears;
+  const ageStr = ageYears != null ? String(ageYears) : "";
+  const sex = titleSheet?.sex || formatSexLong(patient?.sex);
+  const birthDate = titleSheet?.birthDateFormatted || patient?.birthDateFormatted || "";
+  const admission = titleSheet?.admissionDateTime || episode?.admissionDateFormatted || episode?.openedDateFormatted || "";
+  const discharge = titleSheet?.dischargeDateTime || episode?.dischargeDateFormatted || episode?.closedDateFormatted || "";
+  const diagnosis = titleSheet?.clinicalDiagnosis || episode?.clinicalDiagnosis || "";
+
+  const defaults: Record<string, string> = {
+    ФИОПациента: fullName,
+    Пациент: fullName,
+    ФИО: fullName,
+    НомерМК: cardNumber,
+    НомерКарты: cardNumber,
+    НомерИстории: cardNumber,
+    Возраст: ageStr,
+    Пол: sex,
+    ДатаРождения: birthDate,
+    ЛичныйНомер: titleSheet?.personalId || "",
+    Адрес: titleSheet?.address || "",
+    Телефон: titleSheet?.phone || "",
+    МестоРаботы: titleSheet?.occupation || "",
+    Отделение: titleSheet?.departmentName || "",
+    Подразделение: titleSheet?.departmentName || "",
+    Палата: titleSheet?.roomName || "",
+    ДатаПоступления: admission,
+    ДатаВыписки: discharge,
+    ЛечащийВрач: titleSheet?.attendingDoctor || "",
+    Врач: titleSheet?.attendingDoctor || "",
+    ЗаведующийОтделением: titleSheet?.departmentHead || "",
+    Диагноз: diagnosis,
+    КлиническийДиагноз: diagnosis,
+    Дата: dateOnly,
+    ДатаВремя: dtNow,
+    Организация: CLINIC_ORG_GE,
+  };
+
+  const out: MxlFieldValues = {};
+  const lowerKeyMap = new Map<string, string>();
+  for (const [k, v] of Object.entries(defaults)) {
+    if (v) {
+      out[k] = v;
+      lowerKeyMap.set(k.toLowerCase(), k);
+    }
+  }
+
+  if (full1cFields) {
+    for (const [k, v] of Object.entries(full1cFields)) {
+      const existingKey = lowerKeyMap.get(k.toLowerCase());
+      const isEmptyString = typeof v === "string" && v.trim() === "";
+      const isEmptyArray = Array.isArray(v) && v.length === 0;
+      if ((isEmptyString || isEmptyArray) && existingKey && out[existingKey]) continue;
+      out[k] = v;
+      lowerKeyMap.set(k.toLowerCase(), k);
+    }
+  }
+  return out;
+}
+
+/** Identifies printable instrumental diagnostic studies while excluding anesthesia protocols and Form 066. */
+export function isPrintableStudyDoc(
+  doc: Pick<MedicalDocumentItem, "templateName" | "category" | "isLab" | "isOrder">
+): boolean {
+  if (doc.isLab || doc.isOrder) return false;
+  const name = (doc.templateName ?? "").trim();
+  if (!name || STUDY_EXCLUDE_RE.test(name)) return false;
+  if (STUDY_NAME_RE.test(name)) return true;
+  return STUDY_CATEGORIES.has((doc.category ?? "").trim());
+}
+
+/** Matches the patient's newest saved document for an Angiology EPF template by ID/prefix or title hint. */
+export function findLatestDocForTemplate(
+  docs: readonly MedicalDocumentItem[],
+  templateId: string,
+  titleHint: string,
+  slug?: string
+): MedicalDocumentItem | null {
+  const candidates = docs.filter(d => !d.isLab && !d.isOrder);
+  if (candidates.length === 0) return null;
+
+  const sortNewest = (list: MedicalDocumentItem[]) =>
+    [...list].sort((a, b) => {
+      const cmp = (b.date ?? "").localeCompare(a.date ?? "");
+      if (cmp !== 0) return cmp;
+      return Number(b.hasCda || b.hasText) - Number(a.hasCda || a.hasText);
+    });
+
+  const cleanId = templateId.trim().toLowerCase();
+  const prefix = cleanId.length >= 8 ? cleanId.slice(0, 8) : (slug ? ANGIOLOGY_SLUG_PREFIXES[slug] ?? "" : "");
+
+  if (cleanId) {
+    const exact = candidates.filter(d => d.templateId.trim().toLowerCase() === cleanId);
+    if (exact.length > 0) return sortNewest(exact)[0]!;
+  }
+  if (prefix) {
+    const byPrefix = candidates.filter(d => d.templateId.trim().toLowerCase().startsWith(prefix));
+    if (byPrefix.length > 0) return sortNewest(byPrefix)[0]!;
+  }
+  const cleanTitle = titleHint.trim().toLowerCase();
+  if (cleanTitle) {
+    const byTitle = candidates.filter(d => d.templateName.trim().toLowerCase().includes(cleanTitle));
+    if (byTitle.length > 0) return sortNewest(byTitle)[0]!;
+  }
+  return null;
+}
+
+/**
+ * Prevents duplicate `НомерДокумента` on Form 100/a (`f100a`), whose MOXCEL row 0 already
+ * renders the document number directly above the Ministry N 338/ნ decree.
+ */
+export function withTemplateDocumentNumber(
+  values: MxlFieldValues,
+  slug?: string,
+  documentNumber?: string
+): { values: MxlFieldValues; headerDocumentNumber?: string } {
+  const cleanNum = documentNumber?.trim() || undefined;
+  if (slug !== "f100a") {
+    return { values, headerDocumentNumber: cleanNum };
+  }
+  const existingKey = Object.keys(values).find(k => k.toLowerCase() === "номердокумента");
+  const hasExisting =
+    existingKey !== undefined &&
+    typeof values[existingKey] === "string" &&
+    (values[existingKey] as string).trim() !== "";
+  if (!cleanNum || hasExisting) {
+    return { values, headerDocumentNumber: undefined };
+  }
+  return {
+    values: { ...values, НомерДокумента: cleanNum },
+    headerDocumentNumber: undefined,
+  };
+}

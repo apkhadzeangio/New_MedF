@@ -1,12 +1,14 @@
 /* Sprint 4: Dedicated multi-page clinical print stylesheet for Ward, Overview, CDA Docs, and Labs. */
 @media print {
-  @page { margin: 10mm; }
+  @page { size: A4 portrait; margin: 10mm 11mm; }
 
   html, body {
     background: #ffffff !important;
     color: #111111 !important;
     font-size: 10pt !important;
     line-height: 1.38 !important;
+    overflow: visible !important;
+    height: auto !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -27,6 +29,7 @@
   .back-to-ward-btn,
   .episode-picker,
   .btn-open-preset-filler,
+  .btn-open-print-studio,
   .preset-modal-backdrop,
   .document-modes,
   .doc-groups-toolbar,
@@ -122,8 +125,10 @@
     max-width: none !important;
   }
 
-  /* Expanded CDA document modal prints full-width with patient identity bar across pages */
-  body:has(.doc-modal-backdrop) #root {
+  /* Expanded CDA document modal prints full-width; Print Studio takes priority when open */
+  body:has(.doc-modal-backdrop) #root,
+  body:has(.print-studio-backdrop) #root,
+  body:has(.print-studio-backdrop) .doc-modal-backdrop {
     display: none !important;
   }
   .doc-modal-backdrop {
@@ -146,6 +151,24 @@
     margin-bottom: 8px;
     border-bottom: 1.5px solid #222222;
     color: #111111;
+  }
+  :is(.doc-viewer-card, .doc-modal-dialog):has(.doc-print-letterhead) .print-only-patient-bar,
+  .patient-card-shell:has(.doc-print-letterhead) .patient-context {
+    display: none !important;
+  }
+  .doc-print-letterhead .bokhua-print-header {
+    margin-bottom: 6px !important;
+  }
+  .doc-print-patient-meta {
+    font-size: 9.5pt;
+    padding: 3px 0 6px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #111111;
+    color: #000000;
+  }
+  .doc-viewer-card .lab-doc-table th,
+  .doc-viewer-card .lab-doc-table td {
+    border: 1px solid #000000 !important;
   }
 
   /* Single-column clean overview & labs print layout */

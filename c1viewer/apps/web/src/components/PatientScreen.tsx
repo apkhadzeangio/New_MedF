@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { EpisodeSummary, PatientSearchItem } from "@1c-to-1r/shared";
+import type { EpisodeSummary, PatientHeaderResponse, PatientSearchItem } from "@1c-to-1r/shared";
 import {
   fetchPatientDiagnoses, fetchPatientDocuments, fetchPatientEpisodes,
   fetchPatientHeader, fetchPatientLabs,
@@ -17,6 +17,8 @@ import { DocumentsTabSkeleton, LabsTabSkeleton, OverviewDocsSkeleton, OverviewLa
 import { isAuthErrorMessage } from "./freshness.ts";
 import { PatientQuickActions } from "./PatientQuickActions.tsx";
 import { isBehindSite } from "./siteLinks.ts";
+import { PrintStudioModal } from "./print/PrintStudioModal.tsx";
+import { formatPrintAgeSex } from "./print/printHelpers.ts";
 
 const TABS = { overview: "მიმოხილვა", labs: "ანალიზები", documents: "დოკუმენტები", diagnoses: "დიაგნოზები" };
 export type PatientTabKey = keyof typeof TABS;
@@ -44,6 +46,7 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
   const [picked, setPicked] = useState<string | null | undefined>(initial.episodeId);
   const [activeTab, setActiveTab] = useState<PatientTabKey>(initial.tab ?? "overview");
   const [preset, setPreset] = useState(false);
+  const [printStudio, setPrintStudio] = useState(false);
   const [requestedDoc, setRequestedDoc] = useState({ id: initial.documentId, revision: 0 });
   const [labTarget, setLabTarget] = useState<{ filter?: "recent"; row?: string }>({});
 
@@ -72,6 +75,7 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
     setPicked(id);
     onPick(id);
     setPreset(false);
+    setPrintStudio(false);
     setRequestedDoc({ id: undefined, revision: 0 });
     setLabTarget({});
     window.scrollTo(0, 0);
@@ -127,6 +131,11 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
                   </span>
                 ) : selected === "all" && <strong className="scope-note">ყველა ისტორია</strong>}
                 <EpisodePicker episodes={episodes} selected={selected} onPick={choose} />
+                {episode && (
+                  <button type="button" className="btn-open-print-studio" onClick={() => setPrintStudio(true)}>
+                    🖨 ფორმები / თავფურცელი
+                  </button>
+                )}
                 {episode?.isStationary && (
                   <button type="button" className="btn-open-preset-filler" onClick={() => setPreset(true)}>ტექსტის მომზადება</button>
                 )}
@@ -192,10 +201,11 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
       )}
 
       {hasIdentity && selected && validPatient && (
-        <EpisodeView key={selected} patientId={patientId} episodeId={selected === "all" ? null : selected}
+        <EpisodeView key={selected} patientId={patientId} patient={validPatient} episodeId={selected === "all" ? null : selected}
           patientPrintLabel={[validPatient.fullName, validPatient.birthDateFormatted, episode ? `ისტ. ${episode.number}` : ""].filter(Boolean).join(" · ")}
           activeEpisode={episode} episodes={episodes} activeTab={activeTab} onShowAll={() => choose("all")}
           requestedDoc={requestedDoc} labTarget={labTarget}
+          printStudio={printStudio} onClosePrintStudio={() => setPrintStudio(false)}
           showLabs={(filter, row) => { setLabTarget({ filter, row }); setActiveTab("labs"); }}
           showDiagnoses={() => setActiveTab("diagnoses")}
           open={id => { setRequestedDoc(prev => ({ id, revision: prev.revision + 1 })); setActiveTab("documents"); }} />
@@ -253,6 +263,7 @@ function EpisodeLine({ episode: e }: { episode: EpisodeSummary }) {
 
 interface EpisodeViewProps {
   patientId: string;
+  patient: PatientHeaderResponse;
   episodeId: string | null;
   patientPrintLabel: string;
   activeEpisode?: EpisodeSummary;
@@ -260,6 +271,8 @@ interface EpisodeViewProps {
   activeTab: PatientTabKey;
   onShowAll: () => void;
   requestedDoc: { id?: string; revision: number };
+  printStudio: boolean;
+  onClosePrintStudio: () => void;
   showLabs: (filter?: "recent", row?: string) => void;
   showDiagnoses: () => void;
   labTarget: { filter?: "recent"; row?: string };
@@ -267,8 +280,8 @@ interface EpisodeViewProps {
 }
 
 function EpisodeView({
-  patientId, episodeId, patientPrintLabel, activeEpisode, episodes, activeTab, onShowAll,
-  requestedDoc, labTarget, showLabs, showDiagnoses, open,
+  patientId, patient, episodeId, patientPrintLabel, activeEpisode, episodes, activeTab, onShowAll,
+  requestedDoc, printStudio, onClosePrintStudio, labTarget, showLabs, showDiagnoses, open,
 }: EpisodeViewProps) {
   const needsSummaryDocs = activeTab === "overview" || activeTab === "diagnoses";
   const needsSummaryLabs = activeTab === "overview";
@@ -325,6 +338,12 @@ function EpisodeView({
   }, [fullDocs.data, fullDocs.retry, open]);
   const onShowAllEpisodes = episodeId && episodes.length > 1 ? onShowAll : undefined;
 
+  const patientPrintInfo = useMemo(() => ({
+    fullName: patient.fullName,
+    cardNumber: activeEpisode?.number ?? "",
+    ageSex: formatPrintAgeSex(patient.ageYears, patient.sex),
+  }), [patient.fullName, patient.ageYears, patient.sex, activeEpisode?.number]);
+
   return (
     <div className="tab-content-area" role="tabpanel" id="patient-tabpanel" aria-labelledby={`patient-tab-${activeTab}`}>
       {activeTab === "overview" ? (
@@ -332,7 +351,8 @@ function EpisodeView({
           episodes={episodes} episode={activeEpisode} all={!episodeId}
           open={handleOpenDoc} showLabs={showLabs} showDiagnoses={showDiagnoses} />
       ) : activeTab === "labs" ? (
-        <LabsTab initialFilter={labTarget.filter} initialRow={labTarget.row} result={labsForTab} episodes={episodes} all={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
+        <LabsTab initialFilter={labTarget.filter} initialRow={labTarget.row} result={labsForTab} episodes={episodes}
+          all={!episodeId} patientPrintInfo={patientPrintInfo} onShowAllEpisodes={onShowAllEpisodes} />
       ) : activeTab === "diagnoses" ? (
         <>
           {episodeId && <LatestDocuments docs={overviewDocs} all={false} open={handleOpenDoc} dischargeOnly />}
@@ -342,7 +362,18 @@ function EpisodeView({
       ) : null}
       <DocumentsTab key={requestedDoc.revision} initialDoc={requestedDoc.id} active={activeTab === "documents"}
         docs={fullDocs} previewDocs={summaryDocs.data?.documents} patientPrintLabel={patientPrintLabel}
+        cardNumber={activeEpisode?.number} patientName={patient.fullName}
         showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
+      {printStudio && activeEpisode && (
+        <PrintStudioModal
+          key={`print-${activeEpisode.id}`}
+          patient={patient}
+          episode={activeEpisode}
+          initialDocs={fullDocs.data?.documents}
+          initialLabs={labsForTab.data?.isComplete !== false ? labsForTab.data?.points : undefined}
+          onClose={onClosePrintStudio}
+        />
+      )}
     </div>
   );
 }

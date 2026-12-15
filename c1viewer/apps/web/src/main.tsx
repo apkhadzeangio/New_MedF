@@ -7,6 +7,7 @@ import "./loading.css";
 import "./ward.css";
 import "./patient.css";
 import "./unified.css";
+import "./print-forms.css";
 import "./print.css";
 
 const rootEl = document.getElementById("root");
