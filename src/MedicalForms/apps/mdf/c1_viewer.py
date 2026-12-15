@@ -1,23 +1,104 @@
-"""ramaz.ge/1c/ — the 1C patient screen (c1viewer/, a separate Node service) behind the site login.
+"""ramaz.ge/1c/ — the 1C patient screen (c1viewer/, a separate Node service) behind two logins.
 
 The Node service listens only on 127.0.0.1 and has no login of its own, so every request goes
-through this view: a signed-in user is required, the service's local-only `/internal/` routes are
-never forwarded, and the only POST allowed is the template preview (it writes nothing to 1C).
+through this view: a signed-in site user is required, and then the user's own 1C account
+(checked against 1C once, at /1c-login/; the password is not kept). The service's local-only
+`/internal/` routes are never forwarded, and the only POST allowed is the template preview
+(it writes nothing to 1C). Data itself is read by the service with its shared read-only account.
 """
+import logging
 import re
+import time
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
-from django.shortcuts import render
+from django.core.cache import cache
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import redirect, render
 from django.utils.encoding import escape_uri_path
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 
 _POST_ALLOWED = re.compile(r'^api/presets/[^/]+/render$')
 _PASS_HEADERS = ('Content-Type', 'Cache-Control')
 _MAX_BODY = 2 * 1024 * 1024
+
+SESSION_KEY = 'c1_viewer_login'      # {'user': <1C user name>, 'at': <unix time>}
+LOGIN_HOURS = 12                     # a 1C login lasts one working shift
+MAX_FAILS = 5                        # wrong 1C passwords per site user ...
+FAIL_WINDOW = 15 * 60                # ... within 15 minutes, then a pause
+
+log = logging.getLogger('mdf.c1viewer')
+
+
+def c1_user(request):
+    """The verified 1C user name for this session, or '' (none yet, or older than LOGIN_HOURS)."""
+    data = request.session.get(SESSION_KEY) or {}
+    if data.get('user') and time.time() - float(data.get('at') or 0) < LOGIN_HOURS * 3600:
+        return data['user']
+    return ''
+
+
+def _fails_key(request):
+    return f'c1v-login-fails:{request.user.pk}'
+
+
+def _verify(username, password):
+    """('', None) when 1C accepts the account, else (error text, http status)."""
+    from .c1_bridge import _odata_url
+    from .c1_client import C1ODataError, C1ReadOnlyClient
+
+    url = _odata_url()
+    if not url:
+        return '1C სერვერი საიტზე არ არის მითითებული (C1_ODATA_URL)', 503
+    try:
+        C1ReadOnlyClient(url, username, password, timeout=15).verify_connection()
+    except C1ODataError as exc:
+        if exc.status == 401:
+            return 'მომხმარებელი ან პაროლი არასწორია', 401
+        return f'1C არ პასუხობს: {exc.message}', 502
+    return '', None
+
+
+@login_required
+def login_view(request):
+    """/1c-login/ — the user's own 1C account opens the 1C screen."""
+    nxt = request.POST.get('next') or request.GET.get('next') or '/1c/'
+    if not nxt.startswith('/1c/') or not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        nxt = '/1c/'
+    error, username = '', ''
+    if request.method == 'POST':
+        username = (request.POST.get('username') or '').strip()
+        password = request.POST.get('password') or ''
+        fails = cache.get(_fails_key(request), 0)
+        if fails >= MAX_FAILS:
+            error = 'ძალიან ბევრი არასწორი მცდელობა. სცადეთ 15 წუთში.'
+        elif not username or not password:
+            error = 'შეიყვანეთ 1C-ის მომხმარებელი და პაროლი'
+        else:
+            error, _status = _verify(username, password)
+            if not error:
+                cache.delete(_fails_key(request))
+                request.session[SESSION_KEY] = {'user': username, 'at': time.time()}
+                log.info('1C screen login: site user %s as 1C user %s', request.user.username, username)
+                return redirect(nxt)
+            if _status == 401:
+                cache.set(_fails_key(request), fails + 1, FAIL_WINDOW)
+                log.warning('1C screen login failed: site user %s as 1C user %s',
+                            request.user.username, username)
+    return render(request, 'mdf/c1_login.html', {
+        'error': error, 'username': username, 'next': nxt,
+    }, status=429 if error.startswith('ძალიან') else 200)
+
+
+@login_required
+def logout_view(request):
+    """/1c-logout/ — forget the 1C login (the site login stays)."""
+    request.session.pop(SESSION_KEY, None)
+    return redirect('/')
 
 
 def _upstream():
@@ -38,6 +119,10 @@ def _unavailable(request, rest):
 def proxy(request, rest=''):
     if rest.startswith('internal') or '..' in rest:
         return HttpResponse(status=404)
+    if not c1_user(request) and not rest.startswith('assets/'):
+        if rest.startswith('api/'):
+            return JsonResponse({'error': 'საჭიროა 1C-ში შესვლა — განაახლეთ გვერდი'}, status=401)
+        return redirect('/1c-login/?next=' + quote(request.get_full_path(), safe='/'))
     if request.method == 'POST':
         if not _POST_ALLOWED.match(rest):
             return HttpResponse(status=405)

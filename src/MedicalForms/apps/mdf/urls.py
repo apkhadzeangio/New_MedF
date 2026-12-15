@@ -237,6 +237,8 @@ urlpatterns = [
     *API_URLS,
     # ramaz.ge/1c/ — the new 1C patient screen (c1viewer). Keep last: the 1c/doc/, 1c/order/ and
     # 1c/batch-print/ routes above are matched first.
+    path('1c-login/', c1_viewer.login_view, name='c1-viewer-login'),
+    path('1c-logout/', c1_viewer.logout_view, name='c1-viewer-logout'),
     path('1c/', c1_viewer.proxy, name='c1-viewer'),
     path('1c/<path:rest>', c1_viewer.proxy, name='c1-viewer-sub'),
 ]
