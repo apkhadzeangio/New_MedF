@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   POSTOP_ICU_DEPARTMENT_ID, TARGET_WARD_DEPARTMENTS,
-  type PatientSearchItem, type WardListResponse, type WardPatientItem,
+  type PatientSearchItem, type WardListResponse, type WardMovementTabKind, type WardPatientItem,
 } from "@1c-to-1r/shared";
 import type { PatientTarget } from "./PatientScreen.tsx";
 import { useWardViewState, type WardView } from "../hooks/useWardViewState.ts";
@@ -9,6 +9,7 @@ import { useWardKeyboard } from "../hooks/useWardKeyboard.ts";
 import { WardRow } from "./WardRow.tsx";
 import type { PreviewMode } from "./WardRowDetails.tsx";
 import { WardToolbar, type WardRoomScope } from "./WardToolbar.tsx";
+import { WardMovementsView } from "./WardMovementsView.tsx";
 import { ReadError } from "./ReadError.tsx";
 import { WardTableSkeleton } from "./LoadingStates.tsx";
 import { computeWardFreshness, isAuthErrorMessage } from "./freshness.ts";
@@ -19,6 +20,7 @@ import {
   saveMyDoctor, toggleDischargeMarked, togglePinnedPatient, type WardClinicalFilter,
 } from "./wardFilters.ts";
 
+type WardMode = "active" | WardMovementTabKind;
 interface WardScreenProps {
   departmentId: string;
   memory: Map<string, WardView>;
@@ -29,6 +31,7 @@ const wardKey = (p: WardPatientItem) => `${p.patientId}:${p.episodeId ?? "none"}
 const rowDomId = (key: string) => `ward-row-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
 export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreenProps) {
+  const [wardMode, setWardMode] = useState<WardMode>("active");
   const [ward, setWard] = useState<WardListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -41,6 +44,7 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
   const [selectedDoctor, setSelectedDoctor] = useState<string>(() => loadMyDoctor());
   const [dischargeIds, setDischargeIds] = useState<Set<string>>(() => loadDischargeMarked());
   const dischargeDayRef = useRef(getTbilisiDayKey());
+  useEffect(() => { setWardMode("active"); }, [departmentId]);
 
   const {
     roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
@@ -242,7 +246,7 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
     selectedViaArrows, searchInputRef, expanded: Boolean(expanded), closeExpanded,
     roomsOpen, closeRooms, filterText, clearFilterText,
     hasActiveFilters: onlyMine || clinicalFilter !== "all" || selectedRoom !== "ALL" || effectiveScope === "pre-op",
-    resetFilters, onOpenPatient: handleOpenPatient,
+    resetFilters, onOpenPatient: handleOpenPatient, enabled: wardMode === "active",
   });
 
   const freshness = computeWardFreshness({
@@ -256,12 +260,14 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
       <div className="ward-card-shell">
         <header className="ward-header">
           <h1>{TARGET_WARD_DEPARTMENTS.find(d => d.id === departmentId)?.name}</h1>
-          <span className={`ward-freshness-pill is-${freshness.state}`} title={freshness.title} role="status">
-            <span className="freshness-dot" aria-hidden="true" />
-            {freshness.label}
-          </span>
+          {wardMode === "active" && (
+            <span className={`ward-freshness-pill is-${freshness.state}`} title={freshness.title} role="status">
+              <span className="freshness-dot" aria-hidden="true" />
+              {freshness.label}
+            </span>
+          )}
           <div className="ward-header-actions">
-            {ward && !loading && (
+            {wardMode === "active" && ward && !loading && (
               <div className="ward-summary-badges">
                 <span className="ward-stat-pill is-beds">
                   პალატებში: <b>{ward.inRoomCount}</b>
@@ -273,13 +279,29 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
               onClick={() => window.print()} title="განყოფილების სიის ბეჭდვა">
               🖨 ბეჭდვა
             </button>
-            <button type="button" className="ward-refresh-btn" disabled={loading || refreshing || authExpired}
-              onClick={() => refresh.current()} title="განყოფილების სიის განახლება 1C-დან">
-              {refreshing ? "განახლება…" : "↻ განახლება"}
-            </button>
+            {wardMode === "active" && (
+              <button type="button" className="ward-refresh-btn" disabled={loading || refreshing || authExpired}
+                onClick={() => refresh.current()} title="განყოფილების სიის განახლება 1C-დან">
+                {refreshing ? "განახლება…" : "↻ განახლება"}
+              </button>
+            )}
           </div>
         </header>
 
+        <div className="ward-mode-strip" role="tablist" aria-label="განყოფილების ხედი">
+          {(["active", "discharged", "transferred"] as const).map(mode => (
+            <button key={mode} type="button" role="tab" aria-selected={wardMode === mode}
+              className={`ward-mode-tab ${wardMode === mode ? "is-active" : ""}`}
+              onClick={() => setWardMode(mode)}>
+              {mode === "active" ? "განყოფილებაში" : mode === "discharged" ? "გაწერილი (14 დღე)" : "გადაყვანილი (14 დღე)"}
+            </button>
+          ))}
+        </div>
+
+        {wardMode !== "active" ? (
+          <WardMovementsView key={`${departmentId}:${wardMode}`} departmentId={departmentId} kind={wardMode} onSelectPatient={onSelectPatient} />
+        ) : (
+        <>
         {refreshing && <div className="refresh-progress-bar" role="progressbar" aria-label="სია ახლდება" />}
 
         {ward && (authExpired || error) && (
@@ -369,6 +391,7 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
             </footer>
           </div>
         ) : null}
+        </>)}
       </div>
     </section>
   );

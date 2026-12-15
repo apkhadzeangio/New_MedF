@@ -30,9 +30,11 @@ import {
   formatSpacedCardNumber,
   isPrintableStudyDoc,
 } from "./printMappers.ts";
+import { BatchPrintView } from "./BatchPrintView.tsx";
 import { TitleSheetDocument } from "./TitleSheetDocument.tsx";
 
 type StudioSelection =
+  | { kind: "batch" }
   | { kind: "title-sheet" }
   | { kind: "template"; slug: PrintTemplateSlug; templateId: string; title: string }
   | { kind: "labs" }
@@ -52,6 +54,7 @@ export function PrintStudioModal({
   const modalRef = useDialogFocus(true);
   const [selected, setSelected] = useState<StudioSelection>({ kind: "title-sheet" });
   const [templateMode, setTemplateMode] = useState<"doc" | "blank">("doc");
+  const [batchReady, setBatchReady] = useState(false);
 
   useEffect(() => {
     function onKeyDownCapture(e: KeyboardEvent) {
@@ -83,7 +86,7 @@ export function PrintStudioModal({
     (signal: AbortSignal, attempt: number) =>
       forEpisode(fetchPatientLabs(patient.id, episode.id, signal, { mode: "full", refresh: attempt > 0 }), patient.id, episode.id),
     [patient.id, episode.id]
-  ), selected.kind === "labs" && !initialLabs);
+  ), (selected.kind === "labs" || selected.kind === "batch") && !initialLabs);
 
   const allDocs = initialDocs ?? docsRead.data?.documents ?? [];
   const studyDocs = useMemo(() => allDocs.filter(isPrintableStudyDoc), [allDocs]);
@@ -139,22 +142,25 @@ export function PrintStudioModal({
   }, [selected.kind, docDetailRead.data?.html]);
 
   const activeTitle =
-    selected.kind === "title-sheet" ? "სამედიცინო ბარათის თავფურცელი (108/ნ)"
-      : selected.kind === "template" ? selected.title
-        : selected.kind === "labs" ? "ლაბორატორიული ანალიზები (A4)"
-          : selected.doc.templateName;
+    selected.kind === "batch" ? "ბარათის პაკეტი — პაკეტური ბეჭდვა"
+      : selected.kind === "title-sheet" ? "სამედიცინო ბარათის თავფურცელი (108/ნ)"
+        : selected.kind === "template" ? selected.title
+          : selected.kind === "labs" ? "ლაბორატორიული ანალიზები (A4)"
+            : selected.doc.templateName;
 
   const templateDocsBusy = selected.kind === "template" && templateMode === "doc" && !initialDocs && docsRead.loading;
   const templateDocBusy = selected.kind === "template" && templateMode === "doc" && Boolean(activeDocId) && docDetailRead.loading;
   const templateDocErr = selected.kind === "template" && templateMode === "doc" && Boolean(activeDocId) && Boolean(docDetailRead.error);
   const isPreviewBusyOrError =
-    selected.kind === "title-sheet"
-      ? titleSheetRead.loading || Boolean(titleSheetRead.error) || !titleSheetRead.data
-      : selected.kind === "template"
-        ? layoutRead.loading || templateDocsBusy || templateDocBusy || Boolean(layoutRead.error) || !layoutRead.data || templateDocErr
-        : selected.kind === "labs"
-          ? !initialLabs && (labsRead.loading || Boolean(labsRead.error))
-          : docDetailRead.loading || Boolean(docDetailRead.error) || !docDetailRead.data;
+    selected.kind === "batch"
+      ? !batchReady
+      : selected.kind === "title-sheet"
+        ? titleSheetRead.loading || Boolean(titleSheetRead.error) || !titleSheetRead.data
+        : selected.kind === "template"
+          ? layoutRead.loading || templateDocsBusy || templateDocBusy || Boolean(layoutRead.error) || !layoutRead.data || templateDocErr
+          : selected.kind === "labs"
+            ? !initialLabs && (labsRead.loading || Boolean(labsRead.error))
+            : docDetailRead.loading || Boolean(docDetailRead.error) || !docDetailRead.data;
 
   if (typeof document === "undefined") return null;
 
@@ -223,6 +229,11 @@ export function PrintStudioModal({
 
         <div className="print-studio-body">
           <aside className="print-studio-sidebar" aria-label="ბეჭდვის ფორმების სია">
+            <button type="button" aria-current={selected.kind === "batch" ? "true" : undefined}
+              className={`print-studio-item print-studio-batch-btn ${selected.kind === "batch" ? "is-active" : ""}`}
+              onClick={() => setSelected({ kind: "batch" })}>
+              <span>📦 პაკეტური ბეჭდვა</span>
+            </button>
             <div className="print-studio-section-title">თავფურცელი</div>
             <button
               type="button"
@@ -291,7 +302,20 @@ export function PrintStudioModal({
           </aside>
 
           <div className="print-studio-preview">
-            {selected.kind === "title-sheet" ? (
+            {selected.kind === "batch" ? (
+              <BatchPrintView
+                key={`${patient.id}:${episode.id}`}
+                patient={patient} episode={episode} titleSheetRead={titleSheetRead}
+                templates={templates} templatesLoading={templatesRead.loading}
+                templatesError={templatesRead.error} templatesErrorStatus={templatesRead.errorStatus} onRetryTemplates={templatesRead.retry}
+                allDocs={allDocs} docsLoading={!initialDocs && docsRead.loading} studyDocs={studyDocs}
+                docsError={!initialDocs ? docsRead.error : null} docsErrorStatus={!initialDocs ? docsRead.errorStatus : null} onRetryDocs={docsRead.retry}
+                labsLoading={!initialLabs && labsRead.loading} labsError={!initialLabs ? labsRead.error : null}
+                labsErrorStatus={!initialLabs ? labsRead.errorStatus : null} onRetryLabs={labsRead.retry}
+                labRows={labRows} cardNumber={cardNumber} cardBarcode={cardBarcode}
+                spacedCard={spacedCard} onReadyChange={setBatchReady}
+              />
+            ) : selected.kind === "title-sheet" ? (
               titleSheetRead.loading ? (
                 <div className="print-studio-status">იტვირთება თავფურცელი (108/ნ)…</div>
               ) : titleSheetRead.error || !titleSheetRead.data ? (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
-  DocumentCategoryGe, EpisodeSummary, MedicalDocumentItem,
+  DocumentCategoryGe, EpisodeSummary, MedicalDocumentItem, PatientClinicalStatusResponse,
   PatientDiagnosesResponse, PatientDocumentsResponse, PatientLabsResponse,
 } from "@1c-to-1r/shared";
 import type { ReadResult } from "../hooks/useRead.ts";
@@ -11,6 +11,7 @@ import { OverviewDocsSkeleton, OverviewLabsSkeleton } from "./LoadingStates.tsx"
 import { computePanelFreshness, isAuthErrorMessage } from "./freshness.ts";
 import { getSummaryCompleteRowKeys, selectOverviewLabRows } from "./patientSummary.ts";
 import { OverviewDiagnosesCard, OverviewProceduresCard, OverviewRecentDocsCard } from "./OverviewCards.tsx";
+import { ClinicalStatusStrip } from "./ClinicalStatusStrip.tsx";
 import { shouldMuteMissingText } from "./TimelineTab.tsx";
 
 const categories: DocumentCategoryGe[] = [
@@ -57,13 +58,17 @@ function DocumentLink({ doc, open }: { doc: MedicalDocumentItem; open: (id: stri
 interface OverviewProps extends SummaryProps {
   labs: ReadResult<PatientLabsResponse>;
   diagnoses: ReadResult<PatientDiagnosesResponse>;
+  clinicalStatus?: ReadResult<PatientClinicalStatusResponse>;
   episodes: EpisodeSummary[];
   episode?: EpisodeSummary;
   showLabs: (filter?: "recent", row?: string) => void;
   showDiagnoses: () => void;
+  showOrders?: () => void;
 }
 
-export function OverviewTab({ docs, labs, diagnoses, all, episodes, episode, open, showLabs, showDiagnoses }: OverviewProps) {
+export function OverviewTab({
+  docs, labs, diagnoses, clinicalStatus, all, episodes, episode, open, showLabs, showDiagnoses, showOrders,
+}: OverviewProps) {
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
@@ -80,12 +85,13 @@ export function OverviewTab({ docs, labs, diagnoses, all, episodes, episode, ope
   const now = useMemo(() => new Date(nowTick), [nowTick]);
   const labFreshness = computePanelFreshness(labs.data?.fetchedAt, now);
 
-  const authFailure = [diagnoses, docs, labs].find(r => r.errorStatus === 401 || isAuthErrorMessage(r.error));
+  const authReads = clinicalStatus ? [diagnoses, docs, labs, clinicalStatus] : [diagnoses, docs, labs];
+  const authFailure = authReads.find(r => r.errorStatus === 401 || isAuthErrorMessage(r.error));
   if (authFailure) {
     return (
       <ReadError
         label="პაციენტის მონაცემები"
-        retry={() => { diagnoses.retry(); docs.retry(); labs.retry(); }}
+        retry={() => { diagnoses.retry(); docs.retry(); labs.retry(); clinicalStatus?.retry(); }}
         reason={authFailure.error}
         status={401}
         variant="banner"
@@ -94,9 +100,13 @@ export function OverviewTab({ docs, labs, diagnoses, all, episodes, episode, ope
   }
 
   return (
-    <div className="overview-grid">
-      <OverviewDiagnosesCard diagnoses={diagnoses} episode={all ? undefined : episode} now={now} onShowAll={showDiagnoses} />
-      <OverviewProceduresCard docs={docs} episode={episode} all={all} now={now} open={open} />
+    <>
+      {!all && clinicalStatus && showOrders && (
+        <ClinicalStatusStrip result={clinicalStatus} openDoc={open} showOrders={showOrders} />
+      )}
+      <div className="overview-grid">
+        <OverviewDiagnosesCard diagnoses={diagnoses} episode={all ? undefined : episode} now={now} onShowAll={showDiagnoses} />
+        <OverviewProceduresCard docs={docs} episode={episode} all={all} now={now} open={open} />
 
       <section className="summary-panel overview-area-labs" aria-label="ბოლო ანალიზები">
         <header>
@@ -151,6 +161,7 @@ export function OverviewTab({ docs, labs, diagnoses, all, episodes, episode, ope
       </section>
 
       <OverviewRecentDocsCard docs={docs} all={all} now={now} open={open} />
-    </div>
+      </div>
+    </>
   );
 }

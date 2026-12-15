@@ -1,10 +1,11 @@
 import {
   EMPTY_GUID, type BffHealthResponse, type DepartmentItem, type DocumentDetailResponse,
-  type PatientDiagnosesResponse, type PatientDocumentsResponse, type PatientEpisodesResponse,
-  type PatientHeaderResponse, type PatientLabsResponse, type PatientSearchItem,
-  type PatientSearchResponse, type PresetDetailResponse, type PresetListItem,
+  type PatientClinicalStatusResponse, type PatientDiagnosesResponse, type PatientDocumentsResponse,
+  type PatientEpisodesResponse, type PatientHeaderResponse, type PatientLabsResponse,
+  type PatientSearchItem, type PatientSearchResponse, type PresetDetailResponse, type PresetListItem,
   type PresetRenderRequest, type PresetRenderResponse, type PrintTemplateLayoutResponse,
   type PrintTemplateSummary, type TitleSheetResponse, type WardListResponse,
+  type WardMovementsResponse, type WardMovementTabKind,
 } from "@1c-to-1r/shared";
 
 const RECENT_PATIENTS_KEY = "1c-1r:recent-patients:v1";
@@ -181,6 +182,31 @@ export function fetchWardPatients(
 ): Promise<WardListResponse> {
   const qs = opts?.refresh === true ? "?refresh=1" : "";
   return apiGet<WardListResponse>(`api/wards/${encodeURIComponent(departmentId)}${qs}`, opts?.signal);
+}
+
+export function fetchClinicalStatus(
+  patientId: string,
+  episodeId: string,
+  opts?: { refresh?: boolean; signal?: AbortSignal }
+): Promise<PatientClinicalStatusResponse> {
+  const qs = opts?.refresh === true ? "?refresh=1" : "";
+  return apiGet<PatientClinicalStatusResponse>(
+    `api/patients/${encodeURIComponent(patientId)}/episodes/${encodeURIComponent(episodeId)}/clinical-status${qs}`,
+    opts?.signal
+  );
+}
+
+export function fetchWardMovements(
+  departmentId: string,
+  kind: WardMovementTabKind,
+  opts?: { days?: number; refresh?: boolean; signal?: AbortSignal }
+): Promise<WardMovementsResponse> {
+  const params = new URLSearchParams({ kind, days: String(opts?.days ?? 14) });
+  if (opts?.refresh === true) params.set("refresh", "1");
+  return apiGet<WardMovementsResponse>(
+    `api/wards/${encodeURIComponent(departmentId)}/movements?${params.toString()}`,
+    opts?.signal
+  );
 }
 
 export class PresetApiError extends Error {

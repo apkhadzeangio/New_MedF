@@ -20,16 +20,18 @@ interface UseWardKeyboardParams {
   hasActiveFilters: boolean;
   resetFilters: () => void;
   onOpenPatient: (p: WardPatientItem, key: string) => void;
+  enabled?: boolean;
 }
 
 export function useWardKeyboard(opts: UseWardKeyboardParams) {
   const {
     visibleKeys, visiblePatients, wardKey, rowDomId, selectedKey, setSelectedKey,
     selectedViaArrows, searchInputRef, expanded, closeExpanded, roomsOpen, closeRooms,
-    filterText, clearFilterText, hasActiveFilters, resetFilters, onOpenPatient,
+    filterText, clearFilterText, hasActiveFilters, resetFilters, onOpenPatient, enabled = true,
   } = opts;
 
   useEffect(() => {
+    if (!enabled) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
@@ -91,6 +93,6 @@ export function useWardKeyboard(opts: UseWardKeyboardParams) {
   }, [
     visibleKeys, visiblePatients, wardKey, rowDomId, selectedKey, setSelectedKey,
     selectedViaArrows, searchInputRef, expanded, closeExpanded, roomsOpen, closeRooms,
-    filterText, clearFilterText, hasActiveFilters, resetFilters, onOpenPatient,
+    filterText, clearFilterText, hasActiveFilters, resetFilters, onOpenPatient, enabled,
   ]);
 }

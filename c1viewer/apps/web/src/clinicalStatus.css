@@ -1,0 +1,193 @@
+/* Sprint 6: Ward Discharged/Transferred tabs, Clinical Status Strip, Orders/Meds Tab & Batch A4 Print */
+
+/* 1. Ward Mode Strip & Discharged/Transferred Movements View */
+.ward-mode-strip {
+  display: flex; align-items: center; gap: 4px; padding: 4px 12px 0;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: thin;
+}
+.ward-mode-tab {
+  min-height: 32px; padding: 5px 12px; border: 0; border-bottom: 2.5px solid transparent;
+  background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 600;
+  white-space: nowrap; flex-shrink: 0;
+}
+.ward-mode-tab:hover { color: var(--text); background: var(--surface-subtle); }
+.ward-mode-tab.is-active {
+  color: var(--primary); border-bottom-color: var(--primary);
+  background: var(--primary-soft); border-radius: 5px 5px 0 0;
+}
+
+.ward-movements-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ward-movements-search { margin-left: 0; max-width: 340px; }
+.ward-movements-count { font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+.ward-movements-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ward-movements-table thead th {
+  padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--text-muted);
+  text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.ward-movements-table tbody td {
+  padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); font-size: 13px; vertical-align: middle;
+}
+.wm-row { cursor: pointer; }
+.wm-row:hover > td { background: var(--surface-subtle); }
+.wm-col-date { width: 15%; }
+.wm-col-name { width: 31%; }
+.wm-col-card { width: 15%; }
+.wm-col-dest { width: 39%; }
+.wm-date { font-weight: 600; color: var(--text); margin-right: 6px; }
+.wm-time { color: var(--text-muted); font-size: 11.5px; }
+.wm-dest-dept { margin-left: 6px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+
+/* 2. Clinical Status Strip (Overview top bar) */
+.clinical-status-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 7px 10px; margin-bottom: 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.clinical-status-strip.is-loading { min-height: 40px; }
+.cs-sk-pill { display: inline-block; height: 22px; border-radius: 5px; }
+.cs-strip-error {
+  justify-content: space-between; font-size: 12.5px;
+  color: var(--attention); background: var(--attention-bg); border-color: var(--attention-border);
+}
+.cs-inline-retry { min-height: 28px; font-size: 12.5px; padding: 2px 6px; }
+.cs-strip-spacer { flex: 1 1 auto; }
+
+/* Shared semantic clinical chips */
+.cs-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px;
+  border: 1px solid var(--border-subtle); background: var(--neutral-bg); color: var(--text);
+  font-size: 12px; font-weight: 600; line-height: 1.35; max-width: 100%;
+}
+.cs-chip.is-ok { background: var(--normal-bg); color: var(--normal); border-color: var(--normal-border); }
+.cs-chip.is-warn { background: var(--attention-bg); color: var(--attention); border-color: var(--attention-border); }
+.cs-chip.is-danger { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+.cs-chip.is-info { background: var(--info-bg); color: var(--info); border-color: var(--info-border); }
+.cs-chip.is-muted { background: var(--neutral-bg); color: var(--text-muted); border-color: var(--border-subtle); }
+.cs-chip.is-nav { background: var(--primary-soft); color: var(--primary); border-color: var(--info-border); }
+.cs-chip.is-clickable { cursor: pointer; }
+.cs-chip.is-clickable:hover { filter: brightness(0.95); }
+
+/* 3. Orders & Medications Tab */
+.orders-tab { display: flex; flex-direction: column; gap: 10px; }
+.orders-tab-topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.orders-tab-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.orders-filter-bar { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.orders-empty-msg { padding: 10px 12px; margin: 0; }
+
+.cs-table-wrap { width: 100%; overflow-x: auto; }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cs-table thead th {
+  padding: 6px 10px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted);
+  background: var(--surface-subtle); border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.cs-table tbody td {
+  padding: 6px 10px; border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top; overflow-wrap: anywhere;
+}
+.cs-table tbody tr:last-child td { border-bottom: 0; }
+.cs-table tbody tr.is-muted-row { opacity: 0.72; }
+.cs-table-compact tbody td { padding: 5px 8px; }
+.cs-nowrap { white-space: nowrap; }
+.cs-order-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.cs-cito-pill {
+  display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--danger);
+  color: #ffffff; font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; flex-shrink: 0;
+}
+.cs-terralab-cell { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.cs-barcode-code { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); }
+.cs-doc-btn { min-height: 26px; padding: 1px 4px; font-size: 12.5px; }
+.cs-med-name { color: var(--text); font-weight: 600; }
+.cs-med-mnn { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+.cs-inline-tag { margin-left: 6px; }
+
+.cs-ehr-error-box {
+  padding: 8px 10px; border-radius: 6px; font-size: 12.5px;
+  background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger);
+}
+.cs-ehr-error-box p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cs-status-item {
+  padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle); display: flex; flex-direction: column; gap: 4px;
+}
+.cs-status-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.cs-status-val { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.cs-meta-inline { font-size: 12px; color: var(--text-muted); }
+
+.cs-sub-section { border-top: 1px solid var(--border-subtle); padding-top: 8px; margin-top: 4px; }
+.cs-sub-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.cs-sub-header h3 { margin: 0; font-size: 13.5px; color: var(--text); }
+.cs-transfer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.cs-transfer-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.cs-warnings-footer {
+  padding: 6px 10px; border-radius: 6px; font-size: 12px;
+  background: var(--attention-bg); border: 1px solid var(--attention-border); color: var(--attention);
+}
+
+/* 4. Batch Print Studio */
+.print-studio-item.print-studio-batch-btn {
+  background: var(--primary-soft); border-color: var(--info-border);
+  color: var(--primary); font-weight: 700;
+}
+.print-studio-item.print-studio-batch-btn.is-active {
+  background: var(--primary); border-color: var(--primary); color: #ffffff;
+}
+.batch-print-controls {
+  width: min(210mm, 100%); margin: 0 auto 14px; padding: 10px 12px;
+  background: #ffffff; border: 1px solid var(--border); border-radius: 8px;
+}
+.batch-print-controls-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.batch-print-summary, .batch-print-progress { font-size: 12.5px; color: var(--text-muted); }
+.batch-print-progress { color: var(--primary); font-weight: 600; }
+.batch-print-err-note { font-size: 12.5px; color: var(--danger); font-weight: 600; }
+.batch-print-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.batch-print-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+.batch-print-check {
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+  border-radius: 5px; font-size: 12.5px; cursor: pointer;
+}
+.batch-print-check:hover { background: var(--surface-subtle); }
+.batch-check-tag {
+  margin-left: auto; padding: 1px 5px; border-radius: 4px; font-size: 11px;
+  background: var(--neutral-bg); color: var(--text-muted); white-space: nowrap;
+}
+.batch-check-tag.is-saved { background: var(--normal-bg); color: var(--normal); }
+.batch-print-item-error { width: min(210mm, 100%); margin: 0 auto 12px; }
+
+/* Responsive mobile (<= 800px & 360px) */
+@media (max-width: 900px) {
+  .cs-status-grid, .batch-print-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .ward-movements-table, .ward-movements-table tbody, .ward-movements-table tr, .ward-movements-table td,
+  .cs-table, .cs-table tbody, .cs-table tr, .cs-table td { display: block; }
+  .ward-movements-table thead, .cs-table thead { display: none; }
+  .wm-row, .cs-table tbody tr { padding: 8px; border-bottom: 1px solid var(--border); }
+  .ward-movements-table tbody td, .cs-table tbody td { padding: 2px 0; border: 0; white-space: normal; }
+  .cs-table tbody td[data-label]::before {
+    content: attr(data-label) ": "; font-weight: 600; color: var(--text-muted); font-size: 11.5px;
+  }
+  .ward-movements-search { max-width: none; width: 100%; }
+  .ward-movements-count { margin-left: 0; }
+  .cs-strip-spacer { display: none; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .ward-mode-tab, .cs-chip.is-clickable, .cs-doc-btn, .batch-print-check { min-height: 44px; }
+}
+
+/* Print rules */
+@media print {
+  .ward-mode-strip, .ward-movements-toolbar, .orders-tab-topbar, .orders-filter-bar,
+  .batch-print-controls, .batch-print-item-error,
+  .batch-print-section:has(.batch-print-item-error, .read-error) { display: none !important; }
+  .orders-tab { display: block !important; }
+  .cs-table-wrap { overflow: visible !important; }
+  .batch-print-section { break-after: page; page-break-after: always; }
+  .batch-print-section:last-child { break-after: auto; page-break-after: auto; }
+  .cs-chip, .cs-cito-pill { border: 1px solid #333333 !important; }
+  .cs-table tr, .wm-row { break-inside: avoid; page-break-inside: avoid; }
+}
