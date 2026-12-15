@@ -4,12 +4,14 @@ import {
   cdaXmlToHtml,
   cleanLabParameterDisplayName,
   decode1cCdaBody,
+  extractFull1CData,
   formatDateGe,
   formatTimeGe,
   isEmpty1cDate,
   resolveLabFlag,
   type DocumentDetailResponse,
   type LabRowDetail,
+  type MxlFieldValues,
 } from "@1c-to-1r/shared";
 import type { ReferenceCache } from "../cache/referenceCache.ts";
 import type { ODataClient } from "../odata/odataClient.ts";
@@ -113,15 +115,15 @@ export function registerDocumentDetailRoute(
   }
 ): void {
   const { cache, odata, templateCategories, getPatientServiceStatuses } = deps;
-  const cdaHtmlCache = new Map<string, string>();
+  const cdaHtmlCache = new Map<string, { html: string; full1cFields?: MxlFieldValues }>();
   const MAX_CDA_CACHE = 150;
 
-  function putCdaCache(key: string, html: string): void {
+  function putCdaCache(key: string, entry: { html: string; full1cFields?: MxlFieldValues }): void {
     if (cdaHtmlCache.size >= MAX_CDA_CACHE) {
       const oldest = cdaHtmlCache.keys().next().value;
       if (oldest) cdaHtmlCache.delete(oldest);
     }
-    cdaHtmlCache.set(key, html);
+    cdaHtmlCache.set(key, entry);
   }
 
   app.get<{ Params: { id: string } }>("/api/documents/:id", async (req, reply) => {
@@ -192,6 +194,16 @@ export function registerDocumentDetailRoute(
       });
     }
 
+    const safeExtractFull1CFields = (xml: string): MxlFieldValues | undefined => {
+      try {
+        const extracted = extractFull1CData(xml);
+        return Object.keys(extracted).length > 0 ? extracted : undefined;
+      } catch {
+        console.warn("[DocDetail] Optional Full1CData extraction skipped");
+        return undefined;
+      }
+    };
+
     // 1. Primary CDA protocol (`Catalog_CDAДокументы`)
     if (doc.CDAДокумент_Key && doc.CDAДокумент_Key !== EMPTY_GUID) {
       const cdaEntity = await odata.getEntityByGuid<RawCdaEntity>(
@@ -202,15 +214,19 @@ export function registerDocumentDetailRoute(
 
       if (cdaEntity && !cdaEntity.DeletionMark && cdaEntity.ТелоДокумента_Base64Data) {
         const cacheKey = `${cdaEntity.Ref_Key}:${cdaEntity.DataVersion ?? ""}`;
-        let html = cdaHtmlCache.get(cacheKey);
-        if (!html) {
+        let cached = cdaHtmlCache.get(cacheKey);
+        if (!cached) {
           const decoded = decode1cCdaBody(cdaEntity.ТелоДокумента_Base64Data);
-          html = cdaXmlToHtml(decoded.xml).html;
-          putCdaCache(cacheKey, html);
+          cached = {
+            html: cdaXmlToHtml(decoded.xml).html,
+            full1cFields: safeExtractFull1CFields(decoded.xml),
+          };
+          putCdaCache(cacheKey, cached);
         }
         const resp: DocumentDetailResponse = {
           id: docId, kind: "cda", date: doc.Date, dateFormatted,
-          templateName, authorName, posted, note, html,
+          templateName, authorName, posted, note, html: cached.html,
+          ...(cached.full1cFields ? { full1cFields: cached.full1cFields } : {}),
         };
         return resp;
       }
@@ -220,10 +236,12 @@ export function registerDocumentDetailRoute(
     if (doc.ТелоМедицинскогоДокумента_удалить_Base64Data) {
       const decoded = decode1cCdaBody(doc.ТелоМедицинскогоДокумента_удалить_Base64Data);
       if (decoded.xml) {
+        const full1cFields = safeExtractFull1CFields(decoded.xml);
         const resp: DocumentDetailResponse = {
           id: docId, kind: "cda", date: doc.Date, dateFormatted,
           templateName, authorName, posted, note,
           html: cdaXmlToHtml(decoded.xml).html,
+          ...(full1cFields ? { full1cFields } : {}),
         };
         return resp;
       }
