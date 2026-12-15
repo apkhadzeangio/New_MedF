@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EpisodeSummary, PatientSearchItem } from "@1c-to-1r/shared";
-import { fetchPatientDocuments, fetchPatientEpisodes, fetchPatientHeader, fetchPatientLabs } from "../api/client.ts";
+import {
+  fetchPatientDiagnoses, fetchPatientDocuments, fetchPatientEpisodes,
+  fetchPatientHeader, fetchPatientLabs,
+} from "../api/client.ts";
 import { forEpisode, useRead } from "../hooks/useRead.ts";
 import { ReadError } from "./ReadError.tsx";
 import { OverviewTab, LatestDocuments } from "./OverviewTab.tsx";
@@ -174,9 +177,10 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
 
       {hasIdentity && selected && (
         <EpisodeView key={selected} patientId={patientId} episodeId={selected === "all" ? null : selected}
-          episodes={episodes} activeTab={activeTab} onShowAll={() => choose("all")} requestedDoc={requestedDoc}
-          labTarget={labTarget}
+          activeEpisode={episode} episodes={episodes} activeTab={activeTab} onShowAll={() => choose("all")}
+          requestedDoc={requestedDoc} labTarget={labTarget}
           showLabs={(filter, row) => { setLabTarget({ filter, row }); setActiveTab("labs"); }}
+          showDiagnoses={() => setActiveTab("diagnoses")}
           open={id => { setRequestedDoc(prev => ({ id, revision: prev.revision + 1 })); setActiveTab("documents"); }} />
       )}
 
@@ -190,13 +194,27 @@ function PatientStageSkeleton({ activeTab, onRetry }: { activeTab: PatientTabKey
   return (
     <div className="tab-content-area">
       {activeTab === "overview" ? (
-        <div className="clinical-overview">
-          <section className="summary-panel">
+        <div className="overview-grid">
+          <section className="summary-panel overview-area-diag">
+            <header><h2>დიაგნოზი</h2></header>
+            <div className="overview-card-body" aria-busy="true">
+              <span className="sk-bar" style={{ width: "80%" }} aria-hidden="true" />
+              <span className="sk-bar sk-bar-sm" style={{ width: "54%" }} aria-hidden="true" />
+            </div>
+          </section>
+          <section className="summary-panel overview-area-proc">
+            <header><h2>ოპერაციები / პროცედურები</h2></header>
+            <div className="overview-card-body" aria-busy="true">
+              <span className="sk-bar" style={{ width: "74%" }} aria-hidden="true" />
+              <span className="sk-bar sk-bar-sm" style={{ width: "48%" }} aria-hidden="true" />
+            </div>
+          </section>
+          <section className="summary-panel overview-area-labs">
             <header><div className="summary-heading-group"><h2>ბოლო ანალიზები</h2><span className="summary-scope-badge">სწრაფი შეჯამება</span></div></header>
             <OverviewLabsSkeleton onRetry={onRetry} />
           </section>
-          <section className="summary-panel">
-            <header><div className="summary-heading-group"><h2>ბოლო დოკუმენტები</h2><span className="summary-scope-badge">კატეგორიის ბოლო</span></div></header>
+          <section className="summary-panel overview-area-docs">
+            <header><div className="summary-heading-group"><h2>ბოლო დოკუმენტები</h2><span className="summary-scope-badge">კლინიკური</span></div></header>
             <OverviewDocsSkeleton onRetry={onRetry} />
           </section>
         </div>
@@ -211,7 +229,7 @@ function EpisodeLine({ episode: e }: { episode: EpisodeSummary }) {
   return (
     <div className="episode-line">
       <span>{[e.type, from, until, e.bedDays != null ? `${e.bedDays} საწოლ-დღე` : "", e.outcome].filter(Boolean).join(" · ")}</span>
-      {e.clinicalDiagnosis && <strong>{e.clinicalDiagnosis}</strong>}
+      {e.clinicalDiagnosis && <strong title={e.clinicalDiagnosis}>{e.clinicalDiagnosis}</strong>}
     </div>
   );
 }
@@ -219,25 +237,33 @@ function EpisodeLine({ episode: e }: { episode: EpisodeSummary }) {
 interface EpisodeViewProps {
   patientId: string;
   episodeId: string | null;
+  activeEpisode?: EpisodeSummary;
   episodes: EpisodeSummary[];
   activeTab: PatientTabKey;
   onShowAll: () => void;
   requestedDoc: { id?: string; revision: number };
   showLabs: (filter?: "recent", row?: string) => void;
+  showDiagnoses: () => void;
   labTarget: { filter?: "recent"; row?: string };
   open: (id?: string) => void;
 }
 
-function EpisodeView({ patientId, episodeId, episodes, activeTab, onShowAll, requestedDoc, labTarget, showLabs, open }: EpisodeViewProps) {
+function EpisodeView({
+  patientId, episodeId, activeEpisode, episodes, activeTab, onShowAll,
+  requestedDoc, labTarget, showLabs, showDiagnoses, open,
+}: EpisodeViewProps) {
   const needsSummaryDocs = activeTab === "overview" || activeTab === "diagnoses";
   const needsSummaryLabs = activeTab === "overview";
+  const needsDiagnoses = activeTab === "overview" || activeTab === "diagnoses";
   const [seenSummaryDocs, setSeenSummaryDocs] = useState(needsSummaryDocs);
   const [seenSummaryLabs, setSeenSummaryLabs] = useState(needsSummaryLabs);
+  const [seenDiagnoses, setSeenDiagnoses] = useState(needsDiagnoses);
   const [seenDocs, setSeenDocs] = useState(activeTab === "documents");
   const [forceFullLabs, setForceFullLabs] = useState(false);
 
   useEffect(() => { if (needsSummaryDocs) setSeenSummaryDocs(true); }, [needsSummaryDocs]);
   useEffect(() => { if (needsSummaryLabs) setSeenSummaryLabs(true); }, [needsSummaryLabs]);
+  useEffect(() => { if (needsDiagnoses) setSeenDiagnoses(true); }, [needsDiagnoses]);
   useEffect(() => { if (activeTab === "documents") setSeenDocs(true); }, [activeTab]);
 
   const summaryDocs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
@@ -246,6 +272,9 @@ function EpisodeView({ patientId, episodeId, episodes, activeTab, onShowAll, req
   const summaryLabs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
     forEpisode(fetchPatientLabs(patientId, episodeId, signal, { mode: "summary", refresh: attempt > 0 }), patientId, episodeId),
   [patientId, episodeId]), seenSummaryLabs || needsSummaryLabs);
+  const diagnoses = useRead(useCallback((signal: AbortSignal, attempt: number) =>
+    forEpisode(fetchPatientDiagnoses(patientId, episodeId, signal, { refresh: attempt > 0 }), patientId, episodeId),
+  [patientId, episodeId]), seenDiagnoses || needsDiagnoses);
   const fullDocs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
     forEpisode(fetchPatientDocuments(patientId, episodeId, signal, { mode: "full", refresh: attempt > 0 }), patientId, episodeId),
   [patientId, episodeId]), seenDocs || activeTab === "documents");
@@ -281,13 +310,15 @@ function EpisodeView({ patientId, episodeId, episodes, activeTab, onShowAll, req
   return (
     <div className="tab-content-area">
       {activeTab === "overview" ? (
-        <OverviewTab docs={overviewDocs} labs={overviewLabs} episodes={episodes} all={!episodeId} open={handleOpenDoc} showLabs={showLabs} />
+        <OverviewTab docs={overviewDocs} labs={overviewLabs} diagnoses={diagnoses}
+          episodes={episodes} episode={activeEpisode} all={!episodeId}
+          open={handleOpenDoc} showLabs={showLabs} showDiagnoses={showDiagnoses} />
       ) : activeTab === "labs" ? (
         <LabsTab initialFilter={labTarget.filter} initialRow={labTarget.row} result={labsForTab} episodes={episodes} all={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
       ) : activeTab === "diagnoses" ? (
         <>
           {episodeId && <LatestDocuments docs={overviewDocs} all={false} open={handleOpenDoc} dischargeOnly />}
-          <DiagnosesTab patientId={patientId} episodeId={episodeId} hasMultipleEpisodes={episodes.length > 1}
+          <DiagnosesTab result={diagnoses} episodeId={episodeId} hasMultipleEpisodes={episodes.length > 1}
             showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
         </>
       ) : null}

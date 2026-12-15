@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import type { DocumentCategoryGe, EpisodeSummary, MedicalDocumentItem, PatientDocumentsResponse, PatientLabsResponse } from "@1c-to-1r/shared";
+import type {
+  DocumentCategoryGe, EpisodeSummary, MedicalDocumentItem,
+  PatientDiagnosesResponse, PatientDocumentsResponse, PatientLabsResponse,
+} from "@1c-to-1r/shared";
 import type { ReadResult } from "../hooks/useRead.ts";
 import { labView } from "./labPresentation.ts";
 import { LatestLabRows } from "./LatestLabRows.tsx";
 import { ReadError } from "./ReadError.tsx";
 import { OverviewDocsSkeleton, OverviewLabsSkeleton } from "./LoadingStates.tsx";
-import { computePanelFreshness } from "./freshness.ts";
+import { computePanelFreshness, isAuthErrorMessage } from "./freshness.ts";
+import { getSummaryCompleteRowKeys, selectOverviewLabRows } from "./patientSummary.ts";
+import { OverviewDiagnosesCard, OverviewProceduresCard, OverviewRecentDocsCard } from "./OverviewCards.tsx";
 import { shouldMuteMissingText } from "./TimelineTab.tsx";
 
-const categories: DocumentCategoryGe[] = ["ექიმის ჩანაწერი", "კვლევა", "ოპერაცია და ანესთეზია", "კონსულტაცია", "ეპიკრიზი და გაწერა"];
+const categories: DocumentCategoryGe[] = [
+  "ექიმის ჩანაწერი", "კვლევა", "ოპერაცია და ანესთეზია", "კონსულტაცია", "ეპიკრიზი და გაწერა",
+];
 
 interface SummaryProps {
   docs: ReadResult<PatientDocumentsResponse>;
@@ -49,11 +56,14 @@ function DocumentLink({ doc, open }: { doc: MedicalDocumentItem; open: (id: stri
 
 interface OverviewProps extends SummaryProps {
   labs: ReadResult<PatientLabsResponse>;
+  diagnoses: ReadResult<PatientDiagnosesResponse>;
   episodes: EpisodeSummary[];
+  episode?: EpisodeSummary;
   showLabs: (filter?: "recent", row?: string) => void;
+  showDiagnoses: () => void;
 }
 
-export function OverviewTab({ docs, labs, all, episodes, open, showLabs }: OverviewProps) {
+export function OverviewTab({ docs, labs, diagnoses, all, episodes, episode, open, showLabs, showDiagnoses }: OverviewProps) {
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
@@ -61,24 +71,34 @@ export function OverviewTab({ docs, labs, all, episodes, open, showLabs }: Overv
   }, []);
 
   const model = useMemo(() => labView(labs.data?.points ?? []), [labs.data]);
-  const pinned = model.rows.filter(r => r.group.pinnedRank !== null);
-  const visible = pinned.length ? pinned : model.rows.slice(0, 6);
-  const extra = model.recent.filter(r => !visible.includes(r));
+  const { rows: visibleLabs, hiddenAbnormalCount } = useMemo(() => selectOverviewLabRows(model, 12), [model]);
+  const summaryCompleteKeys = useMemo(
+    () => (labs.data?.summaryOnly ? getSummaryCompleteRowKeys(model) : undefined),
+    [labs.data?.summaryOnly, model]
+  );
   const unknown = model.rows.filter(r => r.flag === "unknown").length;
-
-  const now = new Date(nowTick);
+  const now = useMemo(() => new Date(nowTick), [nowTick]);
   const labFreshness = computePanelFreshness(labs.data?.fetchedAt, now);
-  const docFreshness = computePanelFreshness(docs.data?.fetchedAt, now);
-  const docCount = docs.data?.documents.length ?? 0;
-  const totalDocs = typeof docs.data?.totalCount === "number" && docs.data.totalCount >= docCount
-    ? docs.data.totalCount
-    : undefined;
-  const jumpDocsLabel = totalDocs != null ? `ყველა (${totalDocs}) →` : "ყველა დოკუმენტი →";
-  const jumpDocsTitle = totalDocs != null ? `ყველა დოკუმენტის ნახვა (სულ ${totalDocs})` : "ყველა დოკუმენტის ნახვა";
+
+  const authFailure = [diagnoses, docs, labs].find(r => r.errorStatus === 401 || isAuthErrorMessage(r.error));
+  if (authFailure) {
+    return (
+      <ReadError
+        label="პაციენტის მონაცემები"
+        retry={() => { diagnoses.retry(); docs.retry(); labs.retry(); }}
+        reason={authFailure.error}
+        status={401}
+        variant="banner"
+      />
+    );
+  }
 
   return (
-    <div className="clinical-overview">
-      <section className="summary-panel">
+    <div className="overview-grid">
+      <OverviewDiagnosesCard diagnoses={diagnoses} episode={all ? undefined : episode} now={now} onShowAll={showDiagnoses} />
+      <OverviewProceduresCard docs={docs} episode={episode} all={all} now={now} open={open} />
+
+      <section className="summary-panel overview-area-labs" aria-label="ბოლო ანალიზები">
         <header>
           <div className="summary-heading-group">
             <h2>ბოლო ანალიზები</h2>
@@ -98,20 +118,23 @@ export function OverviewTab({ docs, labs, all, episodes, open, showLabs }: Overv
           <OverviewLabsSkeleton onRetry={labs.retry} />
         ) : labs.error ? (
           <ReadError label="ანალიზები" retry={labs.retry} reason={labs.error} status={labs.errorStatus} />
-        ) : !visible.length ? (
+        ) : !visibleLabs.length ? (
           <p>ლაბორატორიული პასუხები არ მოიძებნა.</p>
         ) : (
           <>
-            <LatestLabRows rows={visible} compact all={all} episodes={episodes} onSelect={key => showLabs(undefined, key)} />
-            {model.recent.length > 0 && (
-              <button className="more-abnormal" type="button" onClick={() => showLabs("recent")}>
-                <strong>ბოლო გადახრები ({model.recent.length}) →</strong>
-                {extra.length > 0 && (
-                  <span>
-                    დამატებით · {extra.slice(0, 2).map(r => r.group.parameterName).join(", ")}
-                    {extra.length > 2 && ` +${extra.length - 2}`}
-                  </span>
-                )}
+            <LatestLabRows
+              rows={visibleLabs}
+              compact
+              splitInspector
+              completeTrendRowKeys={summaryCompleteKeys}
+              all={all}
+              episodes={episodes}
+              onSelect={key => showLabs(undefined, key)}
+            />
+            {hiddenAbnormalCount > 0 && (
+              <button className="ov-extra-abnormal-btn" type="button" onClick={() => showLabs("recent")}>
+                <span>+{hiddenAbnormalCount} გადახრა</span>
+                <span>ყველა ანალიზი →</span>
               </button>
             )}
             {unknown > 0 && (
@@ -120,37 +143,14 @@ export function OverviewTab({ docs, labs, all, episodes, open, showLabs }: Overv
               </button>
             )}
             <footer className="summary-panel-footer">
-              <span>{labs.data?.isComplete ? "ნაჩვენებია ყველა ბოლო მაჩვენებელი" : "ნაჩვენებია ბოლო ანალიზების შეჯამება"}</span>
+              <span>{labs.data?.isComplete ? "ნაჩვენებია ყველა ბოლო მაჩვენებელი" : "ნაჩვენებია ძირითადი და გადახრილი ანალიზები"}</span>
               <button className="summary-jump-btn" type="button" onClick={() => showLabs()}>ყველა ანალიზი →</button>
             </footer>
           </>
         )}
       </section>
 
-      <section className="summary-panel">
-        <header>
-          <div className="summary-heading-group">
-            <h2>ბოლო დოკუმენტები</h2>
-            <span className="summary-scope-badge">კატეგორიის ბოლო</span>
-          </div>
-          <div className="clinical-actions">
-            {docFreshness.text && !docs.loading && (
-              <span className={`summary-freshness ${docFreshness.isStale ? "is-stale" : ""}`} title={docFreshness.title}>
-                {docFreshness.text}
-              </span>
-            )}
-            <button className="clinical-link" type="button" disabled={docs.loading} onClick={docs.retry}>↻ განახლება</button>
-            <button className="summary-jump-btn" type="button" title={jumpDocsTitle} onClick={() => open()}>{jumpDocsLabel}</button>
-          </div>
-        </header>
-        <LatestDocuments docs={docs} all={all} open={open} />
-        {!docs.loading && !docs.error && (
-          <footer className="summary-panel-footer">
-            <span>{totalDocs != null ? `სულ ისტორიაში: ${totalDocs} დოკუმენტი` : "ნაჩვენებია კატეგორიის ბოლო ჩანაწერები"}</span>
-            <button className="summary-jump-btn" type="button" title={jumpDocsTitle} onClick={() => open()}>{jumpDocsLabel}</button>
-          </footer>
-        )}
-      </section>
+      <OverviewRecentDocsCard docs={docs} all={all} now={now} open={open} />
     </div>
   );
 }

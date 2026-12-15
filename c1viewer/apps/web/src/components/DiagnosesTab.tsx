@@ -1,14 +1,11 @@
+import { useEffect, useMemo, useState } from "react";
+import type { DiagnosisItem, DiagnosisKindCode, PatientDiagnosesResponse } from "@1c-to-1r/shared";
+import type { ReadResult } from "../hooks/useRead.ts";
+import { computePanelFreshness } from "./freshness.ts";
 import { ReadError } from "./ReadError.tsx";
-import { forEpisode, useRead } from "../hooks/useRead.ts";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-  DiagnosisItem,
-  DiagnosisKindCode,
-} from "@1c-to-1r/shared";
-import { fetchPatientDiagnoses } from "../api/client.ts";
 
 interface DiagnosesTabProps {
-  patientId: string;
+  result: ReadResult<PatientDiagnosesResponse>;
   episodeId: string | null;
   hasMultipleEpisodes: boolean;
   showEpisodeBadge: boolean;
@@ -26,19 +23,21 @@ const FILTER_ORDER: Array<{ code: DiagnosisKindCode; label: string }> = [
 ];
 
 export function DiagnosesTab({
-  patientId,
+  result,
   episodeId,
   hasMultipleEpisodes,
   showEpisodeBadge,
   onShowAllEpisodes,
 }: DiagnosesTabProps) {
-  const { data, loading, error, errorStatus, retry } = useRead(useCallback(
-    (signal: AbortSignal) => forEpisode(fetchPatientDiagnoses(patientId, episodeId, signal), patientId, episodeId),
-    [patientId, episodeId]
-  ));
+  const { data, loading, error, errorStatus, retry } = result;
   const items = data?.items ?? [];
   const summary = data?.summary;
   const [kindFilter, setKindFilter] = useState<"ALL" | DiagnosisKindCode>("ALL");
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Reset active filter if switching episodes removes that kind
   const countsByKind = useMemo(() => {
@@ -71,25 +70,41 @@ export function DiagnosesTab({
 
   if (error) return <ReadError label="დიაგნოზები" retry={retry} reason={error} status={errorStatus} />;
 
+  const freshness = computePanelFreshness(data?.fetchedAt, new Date(nowTick));
+  const toolbar = (
+    <div className="diag-toolbar">
+      {freshness.text && (
+        <span className={`summary-freshness ${freshness.isStale ? "is-stale" : ""}`} title={freshness.title}>
+          {freshness.text}
+        </span>
+      )}
+      <button type="button" className="clinical-link" disabled={loading} onClick={retry}>↻ განახლება</button>
+    </div>
+  );
+
   if (items.length === 0) {
     return (
-      <div className="empty-state-box">
-        <p>არჩეულ ისტორიაში რეგისტრირებული დიაგნოზები არ მოიძებნა.</p>
-        {episodeId && hasMultipleEpisodes && onShowAllEpisodes && (
-          <button
-            type="button"
-            className="btn-secondary-link"
-            onClick={onShowAllEpisodes}
-          >
-            ყველა ისტორიის დიაგნოზების ნახვა
-          </button>
-        )}
+      <div className="diagnoses-container">
+        {toolbar}
+        <div className="empty-state-box">
+          <p>არჩეულ ისტორიაში რეგისტრირებული დიაგნოზები არ მოიძებნა.</p>
+          {episodeId && hasMultipleEpisodes && onShowAllEpisodes && (
+            <button
+              type="button"
+              className="btn-secondary-link"
+              onClick={onShowAllEpisodes}
+            >
+              ყველა ისტორიის დიაგნოზების ნახვა
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="diagnoses-container">
+      {toolbar}
       {/* §6.2 ბოლო ძირითადი + თანმხლები + გართულებები, ICD-10 კოდით */}
       {summary && (
         <section

@@ -9,6 +9,7 @@ import { ReadError } from "./ReadError.tsx";
 import { LabsTabSkeleton } from "./LoadingStates.tsx";
 import { computePanelFreshness } from "./freshness.ts";
 import { labView, flagText, pointNorm } from "./labPresentation.ts";
+import { pickDefaultLabRowKey } from "./patientSummary.ts";
 
 interface LabsTabProps {
   result: ReadResult<PatientLabsResponse>;
@@ -21,6 +22,20 @@ interface LabsTabProps {
 type Filter = "rows" | "recent" | "ever";
 const labels = { rows: "ყველა", recent: "ბოლო გადახრები", ever: "გადახრა ერთხელ მაინც" };
 
+function useIsDesktopSplit(): boolean {
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1101px)").matches : true
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1101px)");
+    const onChange = () => setDesktop(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return desktop;
+}
+
 export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilter, initialRow }: LabsTabProps) {
   const [filter, setFilter] = useState<Filter>(initialFilter ?? "rows");
   const [matrix, setMatrix] = useState(false);
@@ -28,10 +43,12 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
   const [selected, setSelected] = useState<string | null>(initialRow ?? null);
   const [selectedCell, setSelectedCell] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const isDesktopSplit = useIsDesktopSplit();
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
   const model = useMemo(() => labView(result.data?.points ?? []), [result.data]);
   const { columns } = model;
   const rowGroups = useMemo(() => model.rows.map(r => r.group), [model]);
@@ -40,45 +57,43 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
     const usedKeys = new Set<string>();
     for (const preset of KEY_BIOMARKERS) {
       const candidates = rowGroups
-        .filter(g => {
-          if (g.numericPoints.length === 0) return false;
-          if (usedKeys.has(g.rowKey)) return false;
-          if (preset.bloodOnly && g.specimen !== "blood") return false;
-          if (preset.excludeUnit && g.unit === preset.excludeUnit) return false;
-          return preset.matcher.test(g.parameterName);
-        })
+        .filter(g => g.numericPoints.length > 0 && !usedKeys.has(g.rowKey) &&
+          (!preset.bloodOnly || g.specimen === "blood") &&
+          (!preset.excludeUnit || g.unit !== preset.excludeUnit) && preset.matcher.test(g.parameterName))
         .sort((a, b) => {
           if (preset.preferCode) {
-            const aPref = a.code === preset.preferCode ? 1 : 0;
-            const bPref = b.code === preset.preferCode ? 1 : 0;
-            if (aPref !== bPref) return bPref - aPref;
+            const diff = (b.code === preset.preferCode ? 1 : 0) - (a.code === preset.preferCode ? 1 : 0);
+            if (diff !== 0) return diff;
           }
           return b.numericPoints.length - a.numericPoints.length;
         });
       if (candidates[0]) {
         usedKeys.add(candidates[0].rowKey);
-        out.push({
-          label: preset.label,
-          rowKey: candidates[0].rowKey,
-          count: candidates[0].numericPoints.length,
-        });
+        out.push({ label: preset.label, rowKey: candidates[0].rowKey, count: candidates[0].numericPoints.length });
       }
     }
     return out;
   }, [rowGroups]);
 
-
   if (result.loading) return <LabsTabSkeleton onRetry={result.retry} />;
-  if (result.error) {
-    return <ReadError label="ანალიზები" retry={result.retry} reason={result.error} status={result.errorStatus} />;
-  }
+  if (result.error) return <ReadError label="ანალიზები" retry={result.retry} reason={result.error} status={result.errorStatus} />;
   if (!result.data) return <LabsTabSkeleton onRetry={result.retry} />;
 
   const freshness = computePanelFreshness(result.data.fetchedAt, new Date(nowTick));
   const rows = model[filter].filter(({ group }) => group.parameterName.toLowerCase().includes(search.trim().toLowerCase()));
-  const opened = rows.find(r => r.group.rowKey === selected);
+  const effectiveSelected =
+    selected && rows.some(r => r.group.rowKey === selected)
+      ? selected
+      : isDesktopSplit && !matrix ? pickDefaultLabRowKey(rows) : null;
+  const opened = rows.find(r => r.group.rowKey === effectiveSelected);
   const selectedPoints = selectedCell && opened ? opened.group.byColumnKey.get(selectedCell) : null;
+
   function choose(key: string, column: string | null = null) {
+    if (isDesktopSplit && !matrix && column === null) {
+      setSelected(key);
+      setSelectedCell(null);
+      return;
+    }
     setSelected(key === selected && selectedCell === column ? null : key);
     setSelectedCell(column);
   }
@@ -103,68 +118,103 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
             </span>
           )}
           <button type="button" className="clinical-link" onClick={() => setMatrix(!matrix)}>
-            {matrix ? "ბოლო / წინა" : "ყველა თარიღი"}
+            {matrix ? "ბოლო / დინამიკა" : "ყველა თარიღი"}
           </button>
           <button type="button" className="clinical-link" onClick={result.retry}>↻ განახლება</button>
         </div>
       </div>
+
       {all && <div className="scope-note">ყველა ისტორია · შედეგები შეიძლება სხვადასხვა ჰოსპიტალიზაციას ეკუთვნოდეს.</div>}
+
       {availablePresets.length > 0 && (
-        <details className="lab-shortcuts">
-          <summary>დინამიკის სწრაფი არჩევა</summary>
-          <div className="clinical-actions">
-            {availablePresets.map(p => (
-              <button key={p.rowKey} className="filter-pill" type="button" onClick={() => {
-                setFilter("rows"); setSearch(""); setSelected(p.rowKey); setSelectedCell(null);
-              }}>{p.label} ({p.count})</button>
-            ))}
-          </div>
-        </details>
+        <div className="lab-shortcuts-bar" role="group" aria-label="დინამიკის სწრაფი არჩევა">
+          {availablePresets.map(p => (
+            <button key={p.rowKey} className={`filter-pill ${effectiveSelected === p.rowKey ? "is-active" : ""}`}
+              type="button" onClick={() => { setFilter("rows"); setSearch(""); setSelected(p.rowKey); setSelectedCell(null); }}>
+              {p.label} ({p.count})
+            </button>
+          ))}
+        </div>
       )}
+
       {!model.rows.length ? (
         <div className="empty-state-box">
           <p>ლაბორატორიული პასუხები არ მოიძებნა.</p>
           {onShowAllEpisodes && <button type="button" className="secondary-action-btn" onClick={onShowAllEpisodes}>ყველა ისტორიის ნახვა</button>}
         </div>
-      ) : !rows.length ? <div className="empty-state-box">არჩეული ფილტრით პასუხი არ მოიძებნა.</div>
-        : !matrix ? <LatestLabRows rows={rows} episodes={episodes} all={all} onSelect={choose} selected={selected} />
-        : (
-          <>
-            {opened && <LabDetails row={opened} all={all} episodes={episodes} />}
-            {selectedPoints && <div className="lab-source-line" role="status">{selectedPoints.map((p,i) =>
-              <span key={i}>{p.dateFormatted} {p.timeFormatted} · {p.value} {p.unit} · {flagText[p.flag]} · {pointNorm(p)}
-                {p.sourceLabel && ` · ${p.sourceLabel}`}{all && ` · ისტ. ${episodes.find(e=>e.id===p.episodeId)?.number ?? "უცნობია"}`}</span>)}</div>}
-            <div className="labs-matrix-wrap">
-              <table className="labs-matrix-table">
-                <thead><tr>
-                  <th className="sticky-param-col">მაჩვენებელი ({rows.length})</th>
-                  <th className="norm-col">ერთეული</th>
-                  {columns.map(c => <th key={c.colKey} className="date-col">{c.dateFormatted}<div className="date-col-time">{c.timeFormatted}</div></th>)}
-                </tr></thead>
-                <tbody>
-                  {rows.map(({ group: g }) => (
-                    <tr key={g.rowKey} className={`matrix-row ${g.pinnedRank !== null ? "is-pinned" : ""} ${g.rowKey === selected ? "is-charted" : ""}`}>
-                      <th scope="row" className="sticky-param-col">
-                        <button type="button" className="clinical-link" onClick={() => choose(g.rowKey)}>{g.parameterName}</button>
-                      </th>
-                      <td className="norm-col">{g.unit || "—"}</td>
-                      {columns.map(c => {
-                        const cell = g.byColumnKey.get(c.colKey);
-                        if (!cell?.length) return <td className="val-cell is-empty" key={c.colKey}>·</td>;
-                        const flag = resolveDominantCellFlag(cell);
-                        return <td className={`val-cell is-${flag}`} key={c.colKey}>
-                          <button className="matrix-reading" type="button" onClick={() => choose(g.rowKey, c.colKey)}
-                            title={cell.map(p => [p.dateFormatted, p.timeFormatted, p.value, p.unit, flagText[p.flag], pointNorm(p), p.sourceLabel].filter(Boolean).join(" · ")).join("\n")}><LabValue points={cell} withUnit={false} />
-                            {flag === "unknown" && <small>უცნობია</small>}</button>
-                        </td>;
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      ) : !rows.length ? (
+        <div className="empty-state-box">არჩეული ფილტრით პასუხი არ მოიძებნა.</div>
+      ) : !matrix ? (
+        isDesktopSplit ? (
+          <div className="labs-split">
+            <div className="labs-list-pane">
+              <LatestLabRows rows={rows} episodes={episodes} all={all} onSelect={choose} selected={effectiveSelected} splitInspector />
             </div>
-          </>
-        )}
+            <aside className="labs-inspector-pane" aria-label="მაჩვენებლის დინამიკა">
+              {opened ? (
+                <>
+                  <div className="labs-inspector-header">
+                    <h3>{opened.group.parameterName}</h3>
+                    <button type="button" className="summary-jump-btn" onClick={() => { setSelected(opened.group.rowKey); setMatrix(true); }}>
+                      ყველა თარიღში ნახვა →
+                    </button>
+                  </div>
+                  <LabDetails row={opened} episodes={episodes} all={all} scrollIntoView={false} />
+                </>
+              ) : (
+                <p className="overview-muted">აირჩიეთ მაჩვენებელი დინამიკის სანახავად.</p>
+              )}
+            </aside>
+          </div>
+        ) : (
+          <LatestLabRows rows={rows} episodes={episodes} all={all} onSelect={choose} selected={effectiveSelected} />
+        )
+      ) : (
+        <>
+          {opened && <LabDetails row={opened} all={all} episodes={episodes} />}
+          {selectedPoints && (
+            <div className="lab-source-line" role="status">
+              {selectedPoints.map((p, i) => (
+                <span key={i}>{p.dateFormatted} {p.timeFormatted} · {p.value} {p.unit} · {flagText[p.flag]} · {pointNorm(p)}
+                  {p.sourceLabel && ` · ${p.sourceLabel}`}{all && ` · ისტ. ${episodes.find(e => e.id === p.episodeId)?.number ?? "უცნობია"}`}</span>
+              ))}
+            </div>
+          )}
+          <div className="labs-matrix-wrap">
+            <table className="labs-matrix-table">
+              <thead><tr>
+                <th className="sticky-param-col">მაჩვენებელი ({rows.length})</th>
+                <th className="norm-col">ერთეული</th>
+                {columns.map(c => <th key={c.colKey} className="date-col">{c.dateFormatted}<div className="date-col-time">{c.timeFormatted}</div></th>)}
+              </tr></thead>
+              <tbody>
+                {rows.map(({ group: g }) => (
+                  <tr key={g.rowKey} className={`matrix-row ${g.pinnedRank !== null ? "is-pinned" : ""} ${g.rowKey === effectiveSelected ? "is-charted" : ""}`}>
+                    <th scope="row" className="sticky-param-col">
+                      <button type="button" className="clinical-link" onClick={() => choose(g.rowKey)}>{g.parameterName}</button>
+                    </th>
+                    <td className="norm-col">{g.unit || "—"}</td>
+                    {columns.map(c => {
+                      const cell = g.byColumnKey.get(c.colKey);
+                      if (!cell?.length) return <td className="val-cell is-empty" key={c.colKey}>·</td>;
+                      const flag = resolveDominantCellFlag(cell);
+                      return (
+                        <td className={`val-cell is-${flag}`} key={c.colKey}>
+                          <button className="matrix-reading" type="button" onClick={() => choose(g.rowKey, c.colKey)}
+                            title={cell.map(p => [p.dateFormatted, p.timeFormatted, p.value, p.unit, flagText[p.flag], pointNorm(p), p.sourceLabel].filter(Boolean).join(" · ")).join("\n")}>
+                            <LabValue points={cell} withUnit={false} />
+                            {flag === "unknown" && <small>უცნობია</small>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

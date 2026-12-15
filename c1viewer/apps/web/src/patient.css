@@ -1,0 +1,192 @@
+/* Sprint 2: Compact Patient Screen (sticky banner, 4-block overview, grouped docs, unified labs). */
+:root {
+  --patient-sticky-top: 156px;
+  --spark-stroke: #475569;
+  --spark-norm-fill: rgba(20, 99, 75, 0.14);
+  --delta-bg: #f1f5f9;
+  --delta-text: #142c40;
+  --delta-border: #cbd5e1;
+}
+
+/* Compact desktop sticky patient banner & tabs */
+@media (min-width: 961px) {
+  .patient-banner { padding: 5px 12px; }
+  .patient-banner-row { gap: 6px 12px; align-items: center; }
+  .patient-banner-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: nowrap; overflow: hidden; }
+  .patient-title { font-size: 16.5px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .patient-submeta { margin-top: 0; font-size: 12.5px; white-space: nowrap; flex-shrink: 0; }
+  .episode-line { margin-top: 3px; font-size: 12.5px; flex-wrap: nowrap; overflow: hidden; }
+  .episode-line span { white-space: nowrap; flex-shrink: 0; }
+  .episode-line strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: none; min-width: 0; }
+  .back-to-ward-btn, .btn-open-preset-filler { min-height: 30px; padding: 3px 10px; font-size: 12.5px; }
+  .episode-picker select { min-height: 30px; padding: 3px 6px; font-size: 12.5px; }
+  .tabs-bar { min-height: 34px; }
+  .tab-btn { min-height: 34px; padding: 4px 14px; font-size: 13px; }
+  .tab-content-area { padding: 10px 12px; }
+}
+
+/* 4-block Overview grid */
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  grid-template-areas: "diag proc" "labs docs";
+  gap: 10px;
+  align-items: start;
+}
+.overview-area-diag { grid-area: diag; }
+.overview-area-proc { grid-area: proc; }
+.overview-area-labs { grid-area: labs; }
+.overview-area-docs { grid-area: docs; }
+
+.overview-card-body { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.overview-muted { margin: 0; font-size: 13px; color: var(--text-muted); }
+.ov-diag-primary { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13.5px; color: var(--text); }
+.ov-diag-primary strong { font-weight: 700; overflow-wrap: anywhere; }
+.ov-icd-chip {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  background: var(--primary-soft); color: var(--primary); font-size: 11.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+.ov-diag-kind-tag {
+  font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+  background: var(--neutral-bg); color: var(--text-muted); border: 1px solid var(--border-subtle);
+}
+.ov-diag-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.ov-comp-chip, .ov-comorb-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px;
+  font-size: 12px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere;
+}
+.ov-comp-chip { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+.ov-comorb-chip { background: var(--neutral-bg); color: var(--text); border: 1px solid var(--border-subtle); font-weight: 500; }
+.ov-diag-meta { font-size: 11.5px; color: var(--text-muted); }
+
+/* Procedures & Recent Docs lists in Overview */
+.ov-proc-list, .ov-doc-list { display: flex; flex-direction: column; }
+.ov-proc-btn, .ov-doc-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  width: 100%; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--border-subtle);
+  background: transparent; color: var(--text); text-align: start; font-size: 13px;
+}
+.ov-proc-btn:last-child, .ov-doc-btn:last-child { border-bottom: 0; }
+.ov-proc-btn:hover, .ov-doc-btn:hover { background: var(--surface-subtle); }
+.ov-proc-main, .ov-doc-main { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; flex: 1 1 180px; }
+.ov-proc-title, .ov-doc-title { font-weight: 600; color: var(--primary); overflow-wrap: anywhere; }
+.ov-proc-meta, .ov-doc-meta { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-preop-box { padding: 8px 12px; display: flex; flex-direction: column; gap: 5px; }
+.ov-preop-link {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 8px;
+  border-radius: 6px; border: 1px solid var(--attention-border); background: var(--attention-bg);
+  color: var(--attention); font-size: 12.5px; font-weight: 600; text-align: start;
+}
+.ov-preop-link:hover { filter: brightness(0.97); }
+.ov-extra-abnormal-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: calc(100% - 20px);
+  margin: 8px 10px; padding: 7px 10px; border: 1px solid var(--attention-border); border-radius: 6px;
+  background: var(--attention-bg); color: var(--attention); font-size: 12.5px; font-weight: 700; text-align: start;
+}
+
+/* Diagnoses tab toolbar */
+.diag-toolbar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;
+}
+
+/* Grouped Documents accordion cards */
+.doc-groups-toolbar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.doc-groups-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start;
+}
+@media (min-width: 1141px) {
+  .document-layout.with-document { grid-template-columns: minmax(300px, 340px) minmax(0, 1fr); gap: 10px; }
+}
+.with-document .doc-groups-grid { grid-template-columns: minmax(0, 1fr); }
+.doc-group-card {
+  border: 1px solid var(--border); border-radius: var(--radius); background: #ffffff; overflow: hidden;
+}
+.doc-group-card :is(button, a):focus-visible { outline-offset: -2px !important; }
+.doc-group-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 9px;
+  background: var(--surface-subtle); border-bottom: 1px solid var(--border-subtle);
+}
+.doc-group-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; font-weight: 700; }
+.doc-group-count { font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.doc-group-toggle {
+  border: 0; background: transparent; color: var(--primary); font-size: 12px; font-weight: 600;
+  padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+}
+.doc-group-toggle:hover { background: var(--primary-soft); }
+.doc-group-items { display: flex; flex-direction: column; }
+.doc-group-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 9px; border: 0;
+  border-bottom: 1px solid var(--border-subtle); background: transparent; color: var(--text); text-align: start;
+}
+.doc-group-item:last-child { border-bottom: 0; }
+.doc-group-item:hover { background: var(--surface-subtle); }
+.doc-group-item.is-selected { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.doc-group-item.is-muted { opacity: 0.72; }
+.doc-group-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.doc-group-item-name { font-size: 13px; font-weight: 600; color: var(--primary); overflow-wrap: anywhere; }
+.doc-group-item-date { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.doc-group-item-sub { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-muted); }
+
+/* Unified Labs split workspace & neutral trend chips */
+.lab-shortcuts-bar {
+  display: flex; align-items: center; gap: 5px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: thin;
+}
+.lab-shortcuts-bar > * { flex-shrink: 0; }
+.labs-split {
+  display: grid; grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); gap: 12px; align-items: start;
+}
+.labs-list-pane { min-width: 0; }
+.labs-inspector-pane {
+  position: sticky; top: var(--patient-sticky-top);
+  max-height: calc(100vh - var(--patient-sticky-top) - 16px); overflow-y: auto;
+  border: 1px solid var(--border); border-radius: var(--radius); background: #ffffff; padding: 10px 12px; min-width: 0;
+}
+.labs-inspector-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid var(--border-subtle);
+}
+.labs-inspector-header h3 { margin: 0; font-size: 15px; color: var(--text); }
+.labs-inspector-pane .lab-dynamics-svg { min-width: 0; width: 100%; max-height: 225px; }
+.labs-inspector-pane .lab-details { padding: 0; }
+
+/* 4-column lab rows, sparklines, and strictly neutral delta chips */
+.recent-labs :is(th, td) :is(button, a):focus-visible { outline-offset: -2px !important; }
+.recent-labs .latest-row.is-pinned th { box-shadow: inset 3px 0 0 var(--primary); }
+.recent-labs .latest-row.is-pinned-divider :is(th, td) { border-bottom: 2px solid var(--border); }
+.lab-trend-cell { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lab-sparkline { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+.lab-delta-chip {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  background: var(--delta-bg); color: var(--delta-text); border: 1px solid var(--delta-border);
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.lab-prev-inline { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+.lab-inline-detail-row td { padding: 6px; background: var(--surface-subtle); }
+
+@media (max-width: 1100px) {
+  .overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "diag" "proc" "labs" "docs"; }
+  .doc-groups-grid { grid-template-columns: minmax(0, 1fr); }
+  .labs-split { grid-template-columns: minmax(0, 1fr); }
+  .labs-inspector-pane { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+  .overview-card-body { padding: 7px 9px; }
+  .ov-proc-btn, .ov-doc-btn { padding: 8px 9px; }
+  .doc-group-header { padding: 6px 8px; }
+  .doc-group-item { padding: 8px; }
+  .recent-labs .latest-trend { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) {
+  .doc-group-toggle, .doc-group-item, .ov-proc-btn, .ov-doc-btn, .ov-preop-link,
+  .ov-extra-abnormal-btn, .lab-shortcuts-bar .filter-pill { min-height: 44px; }
+}
+@media print {
+  .doc-groups-toolbar, .doc-group-toggle, .lab-shortcuts-bar, .diag-toolbar,
+  .ov-extra-abnormal-btn { display: none !important; }
+  .overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "diag" "proc" "labs" "docs"; }
+  .labs-split { grid-template-columns: minmax(0, 1fr); }
+  .labs-inspector-pane { position: static; max-height: none; border: none; }
+}

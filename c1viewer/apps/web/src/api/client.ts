@@ -125,9 +125,10 @@ export function fetchPatientLabs(
 export function fetchPatientDiagnoses(
   patientId: string,
   episodeId: string | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { refresh?: boolean }
 ): Promise<PatientDiagnosesResponse> {
-  const qs = episodeId ? `?episode=${encodeURIComponent(episodeId)}` : "";
+  const qs = buildEpisodeQuery(episodeId, opts);
   return apiGet<PatientDiagnosesResponse>(`api/patients/${encodeURIComponent(patientId)}/diagnoses${qs}`, signal);
 }
 
