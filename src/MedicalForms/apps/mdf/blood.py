@@ -11,6 +11,7 @@ from django.views import generic
 
 from .mixins import GetObjectMixin
 from .models import StaffProfile
+from .quick_prefill import prefill_blood_from_get
 
 BLOOD_GROUPS = [
     'O (I) Rh (+)', 'O (I) Rh (-)', 'A (II) Rh (+)', 'A (II) Rh (-)',
@@ -88,8 +89,11 @@ class BloodOrderView(LoginRequiredMixin, GetObjectMixin, generic.FormView):
     form_class = BloodOrderForm
 
     def get_initial(self):
-        values = initial_values(self.request, self.get_object())
-        if not self.get_object() and self.request.GET.get('preop', '').isdigit():
+        niv = self.get_object()
+        values = initial_values(self.request, niv)
+        if niv:
+            return values
+        if self.request.GET.get('preop', '').isdigit():
             from .models import PreopPatient
             from .preop import _clean_person_id, _fmt_ka_date
             pre = PreopPatient.objects.filter(pk=int(self.request.GET['preop'])).first()
@@ -105,7 +109,7 @@ class BloodOrderView(LoginRequiredMixin, GetObjectMixin, generic.FormView):
                 )
                 return values
         board = board_patient(self.request)
-        if board and not self.get_object():
+        if board:
             from .preop import _clean_person_id, _fmt_ka_date, resolve_preop_for_board
             pre = resolve_preop_for_board(board)
             if pre:
@@ -120,6 +124,8 @@ class BloodOrderView(LoginRequiredMixin, GetObjectMixin, generic.FormView):
                 )
             else:
                 values.update(patient_name=board.name, diagnosis=board.diagnosis)
+            return values
+        values.update(prefill_blood_from_get(self.request))
         return values
 
     def get_context_data(self, **kwargs):

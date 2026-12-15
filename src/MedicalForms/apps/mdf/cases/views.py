@@ -29,16 +29,24 @@ class CaseListView(LoginRequiredMixin, generic.TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        explicit_status = 's' in self.request.GET
         status = self.request.GET.get('s', Case.Status.OPEN)
         if status not in Case.Status.values:
             status = Case.Status.OPEN
         q = ' '.join(self.request.GET.get('q', '').split())[:100]
-        qs = Case.objects.filter(status=status).select_related('doctor', 'doctor__profile').annotate(n_photos=Count('photos'))
+        base_qs = Case.objects.all()
         if q:
-            qs = qs.filter(
+            base_qs = base_qs.filter(
                 Q(patient_name__icontains=q) | Q(diagnosis__icontains=q)
                 | Q(proposal__icontains=q) | Q(decision__icontains=q)
             )
+        counts = dict(base_qs.values_list('status').annotate(n=Count('id')))
+        if q and not explicit_status and not counts.get(status, 0):
+            for fallback in (Case.Status.DECIDED, Case.Status.ARCHIVED):
+                if counts.get(fallback, 0):
+                    status = fallback
+                    break
+        qs = base_qs.filter(status=status).select_related('doctor', 'doctor__profile').annotate(n_photos=Count('photos'))
         if status == Case.Status.OPEN:
             # the nearest conference first, cases without a date after them
             qs = qs.order_by(models_nulls_last('conference_on'), 'created_at')
@@ -50,7 +58,6 @@ class CaseListView(LoginRequiredMixin, generic.TemplateView):
             covers.setdefault(photo.case_id, photo)
         for case in cases:
             case.cover = covers.get(case.pk)
-        counts = dict(Case.objects.values_list('status').annotate(n=Count('id')))
         ctx.update({
             'cases': cases, 'q': q, 'status': status,
             'tabs': [(key, label, counts.get(key, 0)) for key, label in Case.Status.choices],
@@ -119,6 +126,10 @@ class CaseFormView(LoginRequiredMixin, generic.View):
                     patient_name=patient.name, diagnosis=patient.diagnosis,
                     doctor=patient.doctor_id or request.user.pk,
                 )
+        elif request.GET.get('patient_name'):
+            name = ' '.join(clean_text(request.GET.get('patient_name'), 150).split())[:150]
+            if name:
+                values['patient_name'] = name
         return values
 
     @staticmethod

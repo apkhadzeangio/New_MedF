@@ -28,6 +28,7 @@ from django.views import generic
 
 from .duty import strip_astral
 from .models import ConsentForm, StaffProfile
+from .quick_prefill import prefill_consent_patient
 
 MAX_BLOCKS = 10
 MAX_ITEMS = 40
@@ -184,6 +185,7 @@ class ConsentListView(LoginRequiredMixin, generic.ListView):
         ctx['q'] = self.request.GET.get('q', '').strip()
         raw_preop = self.request.GET.get('preop', '').strip()
         ctx['preop_id'] = raw_preop if raw_preop.isdigit() else ''
+        ctx['patient_prefill'] = prefill_consent_patient(self.request)
         for form in ctx['forms']:
             form.subtitle = form.blocks[0]['title'] if form.blocks else ''
         return ctx
@@ -217,6 +219,8 @@ class ConsentSheetView(LoginRequiredMixin, generic.TemplateView):
                 patient_name = preop_obj.patient_name or ''
                 if preop_obj.surgeon:
                     doctor = _doctor_name(preop_obj.surgeon)
+        if not patient_name:
+            patient_name = prefill_consent_patient(self.request)
         ctx.update({
             'form': form,
             'today': timezone.localtime().strftime('%d.%m.%Y'),

@@ -80,6 +80,36 @@
         </form>
     </div>
 
+    {% if q %}
+    <section class="x-card tw-q-results" aria-label="ძებნის შედეგები">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <h2 class="m-0">ძებნის შედეგები ({{ q_matches|length }}) <span class="text-muted fw-normal">· „{{ q }}“</span></h2>
+            <a class="x-btn sm" href="?week={{ monday|date:'Y-m-d' }}{% if pathway_filter != 'all' %}&pathway={{ pathway_filter }}{% endif %}{% if status_filter != 'all' %}&status={{ status_filter }}{% endif %}{% if outcome_mode == 'done' %}&outcome=done{% endif %}">✕ გასუფთავება</a>
+        </div>
+        {% if q_matches %}
+        <div class="tw-lines">
+            {% for mp in q_matches %}
+            <a href="{% url 'preop-patient' mp.pk %}" class="tw-row st-{{ mp.ev.status }}">
+                <div class="tw-row-main">
+                    <div class="tw-row-top">
+                        <span class="dot dot-{{ mp.ev.status }}" style="width:7px;height:7px;border-radius:50%;flex:none"></span>
+                        <span class="tw-pname">{{ mp.patient_name }}</span>
+                        <span class="tw-mm">{{ mp.ev.pathway_short }}</span>
+                    </div>
+                    <div class="tw-row-sub">{{ mp.ev.status_label }}{% if mp.surgeon_name %} · ექ. {{ mp.surgeon_name }}{% endif %}</div>
+                </div>
+                <div class="tw-row-meta">
+                    <span class="tw-mm">{% if mp.visit_date %}{{ mp.visit_date|date:"d.m.Y" }}{% elif mp.someday_list %}{{ mp.get_someday_list_display }}{% else %}უთარიღო{% endif %}</span>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-muted small">„{{ q }}“ — აქტიურ წინასაოპერაციო სიაში პაციენტი ვერ მოიძებნა.</div>
+        {% endif %}
+    </section>
+    {% endif %}
+
     <!-- Tweek Signature 2x3 Weekly Grid (Mon, Tue, Wed / Thu, Fri, Sat+Sun stacked) -->
     <div class="tw-grid" id="tw-calendar">
         {% for day in days_mon_fri %}
