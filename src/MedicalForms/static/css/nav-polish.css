@@ -14,6 +14,9 @@
 }
 .app-nav .nav-more-wrap,
 .app-nav .nav-user-wrap { flex: 0 0 auto; position: relative; }
+.app-nav button.user {
+    background: transparent; border: 0; font-family: inherit; font-weight: inherit; cursor: pointer;
+}
 
 .app-nav .nav-more-btn {
     background: transparent; color: #C9CFDC;
@@ -57,8 +60,9 @@
 }
 
 .app-nav a:focus-visible,
-.app-nav .nav-more-btn:focus-visible { outline: 2px solid #F2B8C9; outline-offset: 2px; }
-.app-nav .dropdown-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app-nav button.user:focus-visible,
+.app-nav .nav-more-btn:focus-visible { outline: 2px solid var(--clin-focus-dark, #7dd3fc); outline-offset: 2px; }
+.app-nav .dropdown-item:focus-visible { outline: 2px solid var(--clin-focus, var(--accent)); outline-offset: -2px; }
 
 @media (min-width: 1200px) {
     .app-nav .user .uname { display: inline; }

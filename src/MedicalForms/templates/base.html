@@ -20,20 +20,24 @@
     {% block vendor_styles %}{% endblock %}
     <link rel="stylesheet" href="{% static_v 'css/style.css' %}">
     <link rel="stylesheet" href="{% static_v 'css/theme.css' %}">
-    <link rel="stylesheet" href="{% static_v 'css/nav-polish.css' %}">{% if user.is_authenticated and c1_enabled %}
+    <link rel="stylesheet" href="{% static_v 'css/nav-polish.css' %}">
+    <link rel="stylesheet" href="{% static_v 'css/unified-ui.css' %}">{% if user.is_authenticated and c1_enabled %}
     <link rel="stylesheet" href="{% static_v 'css/c1-bridge.css' %}">{% endif %}
 
     {% block extra_styles %}
     {% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+<a class="skip-link d-print-none" href="#main-content">ძირითად შინაარსზე გადასვლა</a>
 
 {% block header %}
     {% include "partials/header.html" %}
 {% endblock %}
 
+<main id="main-content" tabindex="-1">
 {% block content %}
 {% endblock %}
+</main>
 
 {% block footer %}
     {% include "partials/footer.html" %}

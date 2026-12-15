@@ -19,10 +19,10 @@
         {% endif %}
         {% if request.user.is_authenticated %}
         <div class="dropdown nav-user-wrap ms-auto">
-            <a class="user dropdown-toggle" href="#" id="userDrop" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ request.user.profile.display_name|default:request.user.username }}">
+            <button type="button" class="user dropdown-toggle" id="userDrop" data-bs-toggle="dropdown" aria-expanded="false" title="{{ request.user.profile.display_name|default:request.user.username }}">
                 {% if request.user.profile %}{% include "partials/avatar.html" with profile=request.user.profile size=34 %}{% endif %}
                 <span class="uname">{{ request.user.profile.display_name|default:request.user.get_full_name|default:request.user.username }}</span>
-            </a>
+            </button>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDrop">
                 <li class="nav-user-head">
                     <span class="nav-user-name">{{ request.user.profile.display_name|default:request.user.get_full_name|default:request.user.username }}</span>

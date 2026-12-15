@@ -1,0 +1,234 @@
+/* =====================================================================
+   Sprint 4 — Unified Clinical Design System & Ergonomics (Django shell).
+   Shared --clin-* tokens aligned 1:1 with c1viewer/apps/web/src/unified.css.
+   Loaded after theme.css & nav-polish.css; standalone A4 print templates
+   do not load this file, and body.cs-body (consent/sheet.html) is guarded.
+   ===================================================================== */
+
+:root {
+    --clin-bg: #f3f5f8;
+    --clin-surface: #ffffff;
+    --clin-surface-subtle: #f8fafc;
+    --clin-border: #cbd5e1;
+    --clin-border-subtle: #e2e8f0;
+    --clin-ink: #1B2437;
+    --clin-muted: #525e72;
+    --clin-primary: #12538a;
+    --clin-primary-soft: #e9f3ff;
+    --clin-normal: #14634b;
+    --clin-normal-bg: #eaf7f0;
+    --clin-normal-border: #a7f3d0;
+    --clin-attention: #854500;
+    --clin-attention-bg: #fff2d8;
+    --clin-attention-border: #f5d08a;
+    --clin-danger: #a31d2c;
+    --clin-danger-bg: #fdecef;
+    --clin-danger-border: #f5b8c2;
+    --clin-info: #0c5686;
+    --clin-info-bg: #e8f4fd;
+    --clin-info-border: #b6dcf7;
+    --clin-neutral: #435666;
+    --clin-neutral-bg: #f1f5f9;
+    --clin-neutral-border: #cbd5e1;
+    --clin-focus: #0066b3;
+    --clin-focus-dark: #7dd3fc;
+    --ok: var(--clin-normal);
+}
+
+/* WCAG AA contrast fixes (>= 4.5:1) */
+.x-list .num,
+.bd-refresh,
+.cs-card-meta,
+.qt-n {
+    color: var(--clin-muted);
+}
+.bd-none {
+    color: var(--clin-muted) !important;
+}
+
+body .tw-quick-inp::placeholder,
+.duty-patient::placeholder,
+.search-box input::placeholder {
+    color: var(--clin-muted);
+}
+
+/* Tabular numerals for clinical numbers, dates, and counters */
+.bd-bed,
+.bd-state-meta,
+.x-list .date,
+.rs-num,
+.rs-table,
+.st-tile b,
+.st-table,
+.po-med-table,
+.bo-preview,
+.ql-banner {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Skip-to-content link & main landmark */
+.skip-link {
+    position: fixed;
+    left: 12px;
+    top: -120px;
+    z-index: 2000;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: #1B2437;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    box-shadow: 0 8px 20px rgba(27, 36, 55, .28);
+}
+.skip-link:focus {
+    top: 12px;
+    color: #fff;
+    outline: 2px solid var(--clin-focus-dark);
+    outline-offset: 2px;
+}
+main#main-content {
+    display: block;
+    outline: none;
+}
+
+/* Global keyboard :focus-visible ring */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--clin-focus);
+    outline-offset: 2px;
+}
+body .tw-quick-inp:focus-visible {
+    outline: 2px solid var(--clin-focus);
+    outline-offset: 0;
+}
+.app-nav :focus-visible {
+    outline: 2px solid var(--clin-focus-dark);
+    outline-offset: 2px;
+}
+.dropdown-menu .dropdown-item:focus-visible {
+    outline: 2px solid var(--clin-focus);
+    outline-offset: -2px;
+}
+
+/* Prevent horizontal scroll without breaking position: sticky */
+body:not(.cs-body) {
+    overflow-x: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* 1360x768 desktop density */
+@media (min-width: 961px) and (max-height: 820px) {
+    .app-main { padding: 14px 20px 28px; gap: 12px; }
+    .page-head h1 { font-size: 22px; }
+    .x-card { padding: 14px 16px; gap: 11px; }
+}
+
+/* Mobile prescription list cards */
+@media (max-width: 720px) {
+    .x-list .row-grid.head { display: none; }
+    .x-list .row-grid {
+        min-width: 0;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+        padding: 12px 14px;
+    }
+    .x-list .row-grid .num { display: none; }
+    .x-list .row-grid .acts {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+}
+
+/* Bedside phone (360-430px) ergonomics */
+@media (max-width: 640px) {
+    .app-main { padding: 12px 10px 28px; gap: 12px; }
+    .page-head h1 { font-size: 20px; }
+    body .tw-quick-inp,
+    .search-box input,
+    .cs-search input,
+    input[type="search"] { font-size: 16px; }
+    .app-main .tw-week-nav { width: 100%; justify-content: space-between; }
+    .app-main .tw-week-title { min-width: 0; flex: 1 1 auto; font-size: 15px; }
+    .app-main .tw-topbar form { width: 100%; min-width: 0 !important; margin-left: 0 !important; }
+    .app-main .tw-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        max-width: 100%;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px;
+    }
+    .app-main .tw-pill { flex-shrink: 0; min-height: 40px; }
+    .bo-side { min-width: 0; width: 100%; max-width: 100%; position: static; }
+    .app-main .cs-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .app-main .cs-tabs a { flex-shrink: 0; min-height: 44px; }
+}
+
+@media (max-width: 560px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+    .app-main .cs-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+    .bd-tasks { gap: 12px; }
+    .bd-check { position: relative; }
+    .bd-check::before { content: ""; position: absolute; inset: -6px -10px; }
+    .bd-col-add { width: 44px; height: 44px; }
+    .bd-card-foot a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .x-btn, .x-btn.sm, .rm-x, .ql-banner-clear, .seg a { min-height: 44px; }
+    .x-btn.x-icon, .rm-x, .ql-banner-clear { min-width: 44px; }
+}
+
+/* Safe print cleanup (never declares @page; body.cs-body stays untouched) */
+@media print {
+    .skip-link,
+    .ql-banner,
+    .rm-wrap,
+    #flash-messages {
+        display: none !important;
+    }
+    body:not(.cs-body) {
+        background: #fff !important;
+        color: #111 !important;
+    }
+    body:not(.cs-body) .app-main {
+        padding: 0 !important;
+        max-width: none !important;
+    }
+    body:not(.cs-body) :is(
+        .toolbar, .bd-tools, .bd-links, .bd-card-foot, .bd-col-add,
+        .tw-topbar, .tw-quick, .search-box, .pagination, .cs-tabs
+    ) {
+        display: none !important;
+    }
+    body:not(.cs-body) :is(.x-card, .bd-card, .tw-day, .rp-paper) {
+        box-shadow: none !important;
+    }
+    body:not(.cs-body) :is(.bd-card, .tw-day) {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
