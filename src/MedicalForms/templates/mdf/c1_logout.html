@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}1C-დან გასვლა{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width: 480px">
+    <h1 class="h5">თქვენ გახვედით 1C-დან</h1>
+    <p class="text-muted small">ბოლოს ნანახი პაციენტები და დაუსრულებელი შაბლონები ამ კომპიუტერიდან წაიშალა.</p>
+    <a class="btn btn-outline-secondary" href="{% url 'c1-viewer-login' %}">1C-ში ხელახლა შესვლა</a>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}{% include 'partials/c1_forget_local.html' %}{% endblock %}

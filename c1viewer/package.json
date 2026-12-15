@@ -12,7 +12,7 @@
     "dev:bff": "npm --workspace @1c-to-1r/bff run dev",
     "dev:web": "npm --workspace @1c-to-1r/web run dev",
     "build": "npm --workspace @1c-to-1r/shared run typecheck && npm --workspace @1c-to-1r/bff run typecheck && npm --workspace @1c-to-1r/web run build",
-    "test": "node --test \"packages/shared/src/**/*.test.ts\" \"apps/bff/src/**/*.test.ts\"",
+    "test": "node --test \"packages/shared/src/**/*.test.ts\" \"apps/bff/src/**/*.test.ts\" \"apps/web/tests/*.test.ts\"",
     "spike": "node --env-file=.env scripts/spike-odata.ts",
     "audit:categories": "node --env-file=.env scripts/audit-template-categories.ts",
     "audit:cda-grid": "node --env-file=.env scripts/audit-cda-grid.ts"

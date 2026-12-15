@@ -96,9 +96,9 @@ def login_view(request):
 
 @login_required
 def logout_view(request):
-    """/1c-logout/ — forget the 1C login (the site login stays)."""
+    """/1c-logout/ — forget the 1C login (the site login stays) and what the screen kept in the browser."""
     request.session.pop(SESSION_KEY, None)
-    return redirect('/')
+    return render(request, 'mdf/c1_logout.html')
 
 
 def _upstream():

@@ -1,0 +1,4 @@
+{# Forget what the 1C screen (/1c/) kept in this browser: recent patients and template drafts. #}
+<script>
+try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('1c-1r:') === 0) { localStorage.removeItem(k); } }); } catch (e) {}
+</script>

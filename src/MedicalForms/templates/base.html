@@ -48,7 +48,8 @@
 <script src="{% static 'js/clipboard.min.js' %}"></script>
 <script src="{% static_v 'js/custom.js' %}"></script>
 <script src="{% static_v 'js/seasonal.js' %}" defer></script>{% if user.is_authenticated and c1_enabled %}
-<script src="{% static_v 'js/c1-bridge.js' %}" defer></script>{% endif %}
+<script src="{% static_v 'js/c1-bridge.js' %}" defer></script>{% endif %}{% if not user.is_authenticated %}
+{% include 'partials/c1_forget_local.html' %}{% endif %}
 
 <script>
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('{% url "pwa-sw" %}').catch(function () {}); }); }

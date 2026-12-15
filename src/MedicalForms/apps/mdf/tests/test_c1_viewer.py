@@ -149,5 +149,11 @@ class C1ViewerLoginTests(TestCase):
         session = self.client.session
         session[c1_viewer.SESSION_KEY] = {'user': 'doc1', 'at': time.time()}
         session.save()
-        self.client.get('/1c-logout/')
+        page = self.client.get('/1c-logout/')
         self.assertNotIn(c1_viewer.SESSION_KEY, self.client.session)
+        self.assertContains(page, "indexOf('1c-1r:')")
+
+    def test_login_page_and_signed_out_pages_forget_browser_data(self):
+        self.assertContains(self.client.get('/1c-login/'), "indexOf('1c-1r:')")
+        self.client.logout()
+        self.assertContains(self.client.get('/'), "indexOf('1c-1r:')")

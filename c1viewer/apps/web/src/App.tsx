@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ANGIOLOGY_DEPARTMENT_ID, POSTOP_ICU_DEPARTMENT_ID, TARGET_WARD_DEPARTMENTS, type BffHealthResponse, type PatientSearchItem } from "@1c-to-1r/shared";
-import { fetchHealth, loadRecentPatients, saveRecentPatient } from "./api/client.ts";
+import { clearLocalPatientData, fetchHealth, loadRecentPatients, saveRecentPatient } from "./api/client.ts";
+
+// Behind ramaz.ge/1c/ the site offers a 1C sign-out at /1c-logout/; running locally (:3001) there is none.
+const SITE_LOGOUT = window.location.pathname.startsWith("/1c/") ? "../1c-logout/" : null;
 import { PatientSearchBar } from "./components/PatientSearchBar.tsx";
 import { PatientScreen, type PatientTarget } from "./components/PatientScreen.tsx";
 import type { WardView } from "./hooks/useWardViewState.ts";
@@ -99,6 +102,8 @@ export function App() {
             </details>
             : health === "error" ? <span className="cache-indicator is-warming">კავშირი ვერ დამყარდა</span>
             : <span className="cache-indicator is-warming">იტვირთება…</span>}
+          {SITE_LOGOUT && <a className="topbar-logout" href={SITE_LOGOUT} onClick={() => clearLocalPatientData()}
+            title="1C-დან გასვლა — ბოლოს ნანახი პაციენტები და დრაფტები ამ კომპიუტერიდან წაიშლება">გასვლა</a>}
         </div>
       </header>
       <main className="main-container">

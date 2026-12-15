@@ -221,3 +221,23 @@ export function saveRecentPatient(item: PatientSearchItem): PatientSearchItem[] 
   }
   return updated;
 }
+
+/** Every key this screen keeps in the browser starts with this (recent patients, template drafts). */
+export const LOCAL_KEY_PREFIX = "1c-1r:";
+
+/**
+ * Forget the patient data this screen kept in the browser. Called when the user signs out of 1C,
+ * so the next person on a shared clinic computer does not see the last patients or drafts.
+ */
+export function clearLocalPatientData(storage: Pick<Storage, "length" | "key" | "removeItem"> = localStorage): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && k.startsWith(LOCAL_KEY_PREFIX)) keys.push(k);
+    }
+    keys.forEach(k => storage.removeItem(k));
+  } catch {
+    // storage blocked (private window): nothing was kept
+  }
+}
