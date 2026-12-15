@@ -69,11 +69,11 @@ export function buildServer() {
     return { ok: true, loadedAt: cache.loadedAt, counts: cache.counts };
   });
 
-  registerPatientRoutes(app, { cache, odata });
+  const { warmTargetWards, demographicsCache } = registerWardRoutes(app, { cache, odata });
+  registerPatientRoutes(app, { cache, odata, demographicsCache });
   registerDocumentRoutes(app, { cache, odata, templateCategories });
   registerLabRoutes(app, { cache, odata });
   registerDiagnosisRoutes(app, { cache, odata });
-  const { warmTargetWards } = registerWardRoutes(app, { cache, odata });
   registerPresetRoutes(app, { cache, presets });
 
   // Serve built React SPA (`apps/web/dist`) directly from BFF (:3001) for single-port IT/clinic deployment

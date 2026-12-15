@@ -1,0 +1,376 @@
+import {
+  EMPTY_GUID,
+  decode1cCdaBody,
+  isEmpty1cDate,
+  mapSexToGe,
+  type WardListResponse,
+} from "@1c-to-1r/shared";
+import type { ReferenceCache } from "../cache/referenceCache.ts";
+import type { ODataClient } from "../odata/odataClient.ts";
+import {
+  buildWardPatientList,
+  extractDiagnosisFromCdaXml,
+  formatRegisterDiag,
+  isDischargedVirtualRoom,
+  rankDiagnosticTemplate,
+  type CachedDemographics,
+  type RawPatientDemographicsRow,
+  type RawWardDiagRegRow,
+  type RawWardDischargeRow,
+  type RawWardForm066Row,
+  type RawWardHospRow,
+  type RawWardMedDocRow,
+  type RawWardMovementRow,
+  type ScopedDepartment,
+} from "./wardBuilder.ts";
+
+export const DEFAULT_DEMOGRAPHICS_TTL_MS = 10 * 60_000;
+const MAX_DEMOGRAPHICS_CACHE = 2_000;
+const MAX_CDA_DIAG_CACHE = 800;
+
+const MOVEMENT_SELECT = [
+  "Period", "Active", "Пациент_Key", "МедицинскаяКарта_Key",
+  "ТипДвижения", "Подразделение_Key", "Палата_Key",
+];
+const DEMOGRAPHICS_SELECT = ["Period", "Active", "Пациент_Key", "ДатаРождения", "Пол"];
+const FORM066_SELECT = [
+  "Ref_Key", "DeletionMark", "МедицинскаяКарта_Key",
+  "ДатаПоступления", "ДатаВыписки", "бит_КлиническийДиагноз", "бит_ОтброшеннаяИстория",
+];
+const DISCHARGE_SELECT = [
+  "Ref_Key", "DeletionMark", "МедицинскаяКарта_Key", "ДатаВыписки", "бит_КлиническийДиагноз",
+];
+const HOSP_SELECT = ["Ref_Key", "DeletionMark", "МедицинскаяКарта_Key", "ДатаГоспитализации"];
+const DIAG_SELECT = [
+  "Period", "Active", "LineNumber", "МедицинскаяКарта_Key",
+  "ТипДиагноза", "Диагноз_Key", "ДиагнозПроизвольно",
+];
+const MED_DOC_SELECT = [
+  "Ref_Key", "Date", "МедицинскаяКарта_Key",
+  "ШаблонМедицинскогоДокумента_Key", "CDAДокумент_Key", "DeletionMark",
+];
+
+/**
+ * Shared 10-minute TTL demographics cache populated during ward loads and reused by `/api/patients/:id`
+ * so opening a ward patient avoids re-querying `InformationRegister_ДанныеПациентов_RecordType`.
+ */
+export class DemographicsCache {
+  private readonly ttlMs: number;
+  private readonly maxEntries: number;
+  private readonly entries = new Map<string, { expiresAt: number; value: CachedDemographics }>();
+
+  constructor(ttlMs = DEFAULT_DEMOGRAPHICS_TTL_MS, maxEntries = MAX_DEMOGRAPHICS_CACHE) {
+    this.ttlMs = ttlMs;
+    this.maxEntries = maxEntries;
+  }
+
+  get(patientId: string, nowMs = Date.now()): CachedDemographics | undefined {
+    const key = patientId.trim().toLowerCase();
+    const hit = this.entries.get(key);
+    if (!hit) return undefined;
+    if (hit.expiresAt <= nowMs) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return hit.value;
+  }
+
+  has(patientId: string, nowMs = Date.now()): boolean {
+    return this.get(patientId, nowMs) !== undefined;
+  }
+
+  set(patientId: string, value: CachedDemographics, nowMs = Date.now()): void {
+    const key = patientId.trim().toLowerCase();
+    if (this.entries.size >= this.maxEntries && !this.entries.has(key)) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest) this.entries.delete(oldest);
+    }
+    this.entries.set(key, { expiresAt: nowMs + this.ttlMs, value });
+  }
+
+  toSnapshotMap(patientIds: Iterable<string>, nowMs = Date.now()): Map<string, CachedDemographics> {
+    const out = new Map<string, CachedDemographics>();
+    for (const pid of patientIds) {
+      const key = pid.trim().toLowerCase();
+      const val = this.get(key, nowMs);
+      if (val) out.set(key, val);
+    }
+    return out;
+  }
+
+  clear(): void {
+    this.entries.clear();
+  }
+}
+
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+export function createWardLoader(deps: {
+  cache: ReferenceCache;
+  odata: ODataClient;
+  demographicsCache: DemographicsCache;
+  now?: () => number;
+}) {
+  const { cache, odata, demographicsCache, now = () => Date.now() } = deps;
+  const cdaDiagnosisCache = new Map<string, string>();
+
+  async function loadWardLive(dept: ScopedDepartment): Promise<WardListResponse> {
+    const snap = cache.data;
+    const movements = await odata.getCollection<RawWardMovementRow>(
+      "InformationRegister_ДвижениеПациентовВСтационаре_RecordType/SliceLast()",
+      {
+        filter: `Подразделение_Key eq guid'${dept.id}' and ТипДвижения ne 'Выписка' and ТипДвижения ne 'ОтказВГоспитализации'`,
+        select: MOVEMENT_SELECT,
+      }
+    );
+
+    const nowMs = now();
+    const nowDate = new Date(nowMs);
+    const MS_PER_DAY = 86_400_000;
+
+    const uncachedPatientIds = new Set<string>();
+    const uncachedCardIds = new Set<string>();
+    for (const m of movements) {
+      if (m.Active === false) continue;
+      const moveMs = Date.parse(m.Period);
+      if (Number.isNaN(moveMs) || nowMs - moveMs > 90 * MS_PER_DAY) continue;
+      const pid = (m.Пациент_Key ?? "").trim().toLowerCase();
+      if (pid && pid !== EMPTY_GUID && !snap.patientsById.has(pid)) uncachedPatientIds.add(pid);
+      const cid = (m.МедицинскаяКарта_Key ?? "").trim().toLowerCase();
+      if (cid && cid !== EMPTY_GUID && !snap.cardsById.has(cid)) uncachedCardIds.add(cid);
+    }
+
+    if (uncachedPatientIds.size > 0 || uncachedCardIds.size > 0) {
+      await cache.ensureEntitiesById({
+        patientIds: [...uncachedPatientIds],
+        cardIds: [...uncachedCardIds],
+      });
+    }
+
+    const candidatePatientIds = new Set<string>();
+    const candidateCardIds = new Set<string>();
+    for (const m of movements) {
+      if (m.Active === false) continue;
+      const pid = (m.Пациент_Key ?? "").trim().toLowerCase();
+      const pat = snap.patientsById.get(pid);
+      if (!pat || pat.departed) continue;
+
+      const room =
+        m.Палата_Key && m.Палата_Key !== EMPTY_GUID ? snap.roomsById.get(m.Палата_Key) : undefined;
+      if (isDischargedVirtualRoom(room)) continue;
+
+      const moveMs = Date.parse(m.Period);
+      if (Number.isNaN(moveMs)) continue;
+
+      const cid = (m.МедицинскаяКарта_Key ?? "").trim().toLowerCase();
+      const hasCard = Boolean(cid && cid !== EMPTY_GUID);
+      if (!hasCard) {
+        if (nowMs - moveMs > 14 * MS_PER_DAY) continue;
+        candidatePatientIds.add(pid);
+      } else {
+        if (nowMs - moveMs > 90 * MS_PER_DAY) continue;
+        const card = snap.cardsById.get(cid);
+        if (!card || !cache.isCardOpen(card)) continue;
+        candidatePatientIds.add(pid);
+        candidateCardIds.add(cid);
+      }
+    }
+
+    const cardIdList = [...candidateCardIds];
+    const missingDemIds = [...candidatePatientIds].filter(pid => !demographicsCache.has(pid, nowMs));
+
+    const form066ByCardId = new Map<string, RawWardForm066Row>();
+    const dischargeByCardId = new Map<string, RawWardDischargeRow>();
+    const hospDateByCardId = new Map<string, string>();
+    const diagnosisByCardId = new Map<string, string>();
+
+    await Promise.all([
+      (async () => {
+        for (const group of chunkArray(missingDemIds, 5)) {
+          const filter = group.map(id => `Пациент_Key eq guid'${id}'`).join(" or ");
+          const rows = await odata.getCollection<RawPatientDemographicsRow>(
+            "InformationRegister_ДанныеПациентов_RecordType",
+            { filter, select: DEMOGRAPHICS_SELECT }
+          );
+          const byPat = new Map<string, RawPatientDemographicsRow[]>();
+          for (const r of rows) {
+            if (r.Active === false) continue;
+            const pid = (r.Пациент_Key ?? "").trim().toLowerCase();
+            const arr = byPat.get(pid);
+            if (arr) arr.push(r);
+            else byPat.set(pid, [r]);
+          }
+          for (const pid of group) {
+            const arr = byPat.get(pid) ?? [];
+            arr.sort((a, b) => (b.Period ?? "").localeCompare(a.Period ?? ""));
+            const latest = arr[0];
+            demographicsCache.set(
+              pid,
+              {
+                birthDate:
+                  latest?.ДатаРождения && !isEmpty1cDate(latest.ДатаРождения)
+                    ? latest.ДатаРождения
+                    : null,
+                sex: mapSexToGe(latest?.Пол),
+              },
+              nowMs
+            );
+          }
+        }
+      })(),
+
+      (async () => {
+        for (const group of chunkArray(cardIdList, 4)) {
+          const orClause = group.map(id => `МедицинскаяКарта_Key eq guid'${id}'`).join(" or ");
+          const cardFilter = `(${orClause}) and DeletionMark eq false`;
+          const regFilter = `(${orClause}) and Active eq true`;
+
+          const [f66Rows, vypRows, hospRows, diagRows] = await Promise.all([
+            odata.getChunkedSelect<RawWardForm066Row>("Document_Форма066у", FORM066_SELECT, {
+              filter: cardFilter,
+            }),
+            odata.getCollection<RawWardDischargeRow>("Document_ВыпискаИзСтационара", {
+              filter: cardFilter,
+              select: DISCHARGE_SELECT,
+            }),
+            odata.getCollection<RawWardHospRow>("Document_Госпитализация", {
+              filter: cardFilter,
+              select: HOSP_SELECT,
+            }),
+            odata.getCollection<RawWardDiagRegRow>(
+              "InformationRegister_СведенияОДиагнозахПациентов_RecordType",
+              { filter: regFilter, select: DIAG_SELECT }
+            ),
+          ]);
+
+          for (const r of f66Rows) {
+            const cid = r.МедицинскаяКарта_Key?.toLowerCase();
+            if (cid) form066ByCardId.set(cid, r);
+          }
+          for (const r of vypRows) {
+            const cid = r.МедицинскаяКарта_Key?.toLowerCase();
+            if (cid) dischargeByCardId.set(cid, r);
+          }
+          for (const r of hospRows) {
+            const cid = r.МедицинскаяКарта_Key?.toLowerCase();
+            if (cid && r.ДатаГоспитализации && !isEmpty1cDate(r.ДатаГоспитализации)) {
+              hospDateByCardId.set(cid, r.ДатаГоспитализации);
+            }
+          }
+
+          const byCard = new Map<string, RawWardDiagRegRow[]>();
+          for (const d of diagRows) {
+            const hasIcd = d.Диагноз_Key && d.Диагноз_Key !== EMPTY_GUID;
+            if (!hasIcd && !(d.ДиагнозПроизвольно ?? "").trim()) continue;
+            const cid = d.МедицинскаяКарта_Key?.toLowerCase();
+            if (!cid) continue;
+            const arr = byCard.get(cid);
+            if (arr) arr.push(d);
+            else byCard.set(cid, [d]);
+          }
+          for (const [cid, arr] of byCard.entries()) {
+            const rank = (t: string) => (t === "Основной" ? 1 : t === "Первичный" ? 2 : 3);
+            arr.sort((a, b) => {
+              const rd = rank(a.ТипДиагноза) - rank(b.ТипДиагноза);
+              return rd !== 0 ? rd : (Number(a.LineNumber) || 0) - (Number(b.LineNumber) || 0);
+            });
+            const formatted = arr[0] ? formatRegisterDiag(arr[0], snap.icd10ById) : "";
+            if (formatted) diagnosisByCardId.set(cid, formatted);
+          }
+        }
+      })(),
+    ]);
+
+    const cardsNeedingCdaDiag = cardIdList.filter(cid => {
+      if (diagnosisByCardId.get(cid)) return false;
+      const f66 = form066ByCardId.get(cid);
+      if (f66?.бит_ОтброшеннаяИстория) return false;
+      if (f66?.ДатаВыписки && !isEmpty1cDate(f66.ДатаВыписки)) return false;
+      if (f66?.бит_КлиническийДиагноз?.trim()) return false;
+      const vyp = dischargeByCardId.get(cid);
+      if (vyp?.ДатаВыписки && !isEmpty1cDate(vyp.ДатаВыписки)) return false;
+      if (vyp?.бит_КлиническийДиагноз?.trim()) return false;
+      return true;
+    });
+
+    const candidateDocsByCard = new Map<string, Array<{ cdaId: string; rank: number; date: string }>>();
+    for (const group of chunkArray(cardsNeedingCdaDiag, 4)) {
+      const docFilter =
+        "(" +
+        group.map(id => `МедицинскаяКарта_Key eq guid'${id}'`).join(" or ") +
+        ") and DeletionMark eq false";
+      const medDocs = await odata.getCollection<RawWardMedDocRow>("Document_МедицинскийДокумент", {
+        filter: docFilter,
+        select: MED_DOC_SELECT,
+      });
+
+      for (const doc of medDocs) {
+        if (doc.DeletionMark || !doc.CDAДокумент_Key || doc.CDAДокумент_Key === EMPTY_GUID) continue;
+        const rank = rankDiagnosticTemplate(
+          snap.templatesById.get(doc.ШаблонМедицинскогоДокумента_Key) ?? ""
+        );
+        if (rank <= 0) continue;
+        const cid = doc.МедицинскаяКарта_Key.toLowerCase();
+        const arr = candidateDocsByCard.get(cid) ?? [];
+        arr.push({ cdaId: doc.CDAДокумент_Key, rank, date: doc.Date ?? "" });
+        candidateDocsByCard.set(cid, arr);
+      }
+    }
+
+    await Promise.all(
+      [...candidateDocsByCard.entries()].map(async ([cid, candidates]) => {
+        candidates.sort((a, b) =>
+          b.rank !== a.rank ? b.rank - a.rank : b.date.localeCompare(a.date)
+        );
+        for (const cand of candidates.slice(0, 2)) {
+          let extracted = cdaDiagnosisCache.get(cand.cdaId);
+          if (extracted === undefined) {
+            try {
+              const cdaRow = await odata.getEntityByGuid<{
+                Ref_Key: string;
+                ТелоДокумента_Base64Data?: string;
+              }>("Catalog_CDAДокументы", cand.cdaId, ["Ref_Key", "ТелоДокумента_Base64Data"]);
+              extracted = extractDiagnosisFromCdaXml(
+                decode1cCdaBody(cdaRow.ТелоДокумента_Base64Data ?? "").xml
+              );
+              if (cdaDiagnosisCache.size >= MAX_CDA_DIAG_CACHE) {
+                const oldest = cdaDiagnosisCache.keys().next().value;
+                if (oldest) cdaDiagnosisCache.delete(oldest);
+              }
+              cdaDiagnosisCache.set(cand.cdaId, extracted);
+            } catch {
+              extracted = "";
+            }
+          }
+          if (extracted) {
+            diagnosisByCardId.set(cid, extracted);
+            break;
+          }
+        }
+      })
+    );
+
+    return buildWardPatientList({
+      departmentId: dept.id,
+      departmentName: dept.name,
+      physicalBeds: dept.physicalBeds,
+      movements,
+      patientsById: snap.patientsById,
+      cardsById: snap.cardsById,
+      isCardOpen: c => cache.isCardOpen(c),
+      roomsById: snap.roomsById,
+      demographicsByPatientId: demographicsCache.toSnapshotMap(candidatePatientIds, nowMs),
+      form066ByCardId,
+      dischargeByCardId,
+      hospDateByCardId,
+      diagnosisByCardId,
+      now: nowDate,
+    });
+  }
+
+  return { loadWardLive };
+}

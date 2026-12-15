@@ -12,70 +12,26 @@ import {
 } from "@1c-to-1r/shared";
 import type { ReferenceCache } from "../cache/referenceCache.ts";
 import type { ODataClient } from "../odata/odataClient.ts";
+import {
+  MED_DOC_TYPE,
+  isAbl90ExclusiveParameter,
+  loadLabSummaryLive,
+  selectTargetLabRecorders,
+  type RawDocWithLabTabular,
+  type RawRegisterLabRow,
+} from "./labSummary.ts";
 
-export { cleanLabParameterDisplayName };
+export {
+  cleanLabParameterDisplayName,
+  selectTargetLabRecorders,
+  type RawDocWithLabTabular,
+  type RawRegisterLabRow,
+};
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MED_DOC_TYPE = "StandardODATA.Document_МедицинскийДокумент";
 const ABL90_CONTEXT_RE = /ABL\s*90|\b[av]?BGE\b|სისხლის გაზები/i;
-
-function isAbl90ExclusiveParameter(rawName: string): boolean {
-  const stripped = rawName
-    .replace(/\s*'[-A-Za-z0-9.;/\u00A0 ]+$/u, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  // In 1C, central-lab electrolytes carry "სისხლში/პლაზმაში" or "შრატში" + MoH tariff,
-  // whereas Radiometer ABL90 Flex blood-gas parameters use these exact analyzer names/codes:
-  return (
-    /^კალიუმი\s*\(K\+\)$/i.test(stripped) ||
-    /^ნატრიუმი\s*\(Na\+\)$/i.test(stripped) ||
-    /^იონიზებული კალციუმი\s*\(Ca2\+\)$/i.test(stripped) ||
-    /^ქლორი\s*\(Cl-\)$/i.test(stripped) ||
-    /^მჟა?ვა-ტუტოვანი ხარისხი\s*\(pH\)$/i.test(stripped) ||
-    /\((?:ctHb|pCO2|pO2|Hctc|sO2|FO2Hb|FCOHb|FHHb|FMetHb|cGlu|cLac|ctBil|ctO2C|p50C)\)/i.test(
-      stripped
-    ) ||
-    /HCO3-\s*\(c|cBase\s*\(Ecf\)c/i.test(stripped)
-  );
-}
-
-export interface RawRegisterLabRow {
-  Recorder: string;
-  Recorder_Type: string;
-  Period: string;
-  LineNumber: string | number;
-  Active?: boolean;
-  МедицинскаяКарта_Key: string;
-  Пациент_Key: string;
-  ВидРезультата_Key: string;
-  НомерПП?: number | string;
-  ЕдиницаИзмерения_Key: string;
-  ЗначениеПоказателяЗдоровья: string;
-  ЗначениеПоказателяЗдоровьяМинимум: string;
-  ЗначениеПоказателяЗдоровьяМаксимум: string;
-  Флаг: string;
-  НеВыводитьНаПечать?: boolean;
-}
-
-export interface RawDocWithLabTabular {
-  Ref_Key: string;
-  DeletionMark?: boolean;
-  ШаблонМедицинскогоДокумента_Key?: string;
-  ВыполненныеУслуги?: Array<{
-    Номенклатура_Key?: string;
-    НоменклатураСоставаУслуги_Key?: string;
-  }>;
-  ПоказателиЗдоровья?: Array<{
-    LineNumber: string | number;
-    Показатель_Key: string;
-    Значение?: string;
-    ЗначениеМинимум?: string;
-    ЗначениеМаксимум?: string;
-    Флаг?: string;
-    бит_Норма?: string;
-    бит_ЕстьОтклонениеОтНормы?: boolean;
-  }>;
-}
+export const DEFAULT_LABS_CACHE_TTL_MS = 30_000;
+const MAX_LABS_CACHE = 80;
 
 export function buildPatientLabPoints(params: {
   registerRows: RawRegisterLabRow[];
@@ -100,7 +56,6 @@ export function buildPatientLabPoints(params: {
     string,
     { templateName: string; serviceNames: string[]; isAbl90Doc: boolean }
   >();
-
   const docLabByExactKey = new Map<
     string,
     { hasDeviation?: boolean; normText?: string; min?: string; max?: string; flag?: string }
@@ -139,11 +94,7 @@ export function buildPatientLabPoints(params: {
     const isAbl90Doc =
       ABL90_CONTEXT_RE.test(templateName) ||
       serviceNames.some(sn => ABL90_CONTEXT_RE.test(sn));
-    docContextById.set(doc.Ref_Key, {
-      templateName,
-      serviceNames,
-      isAbl90Doc,
-    });
+    docContextById.set(doc.Ref_Key, { templateName, serviceNames, isAbl90Doc });
 
     for (const row of doc.ПоказателиЗдоровья ?? []) {
       const meta = {
@@ -164,15 +115,8 @@ export function buildPatientLabPoints(params: {
   const points: PatientLabPoint[] = [];
 
   for (const r of registerRows) {
-    if (r.Active === false) continue;
-    if (r.НеВыводитьНаПечать === true) continue;
-
-    // Exclude records whose source МедицинскийДокумент has DeletionMark = true
-    if (
-      r.Recorder_Type === MED_DOC_TYPE &&
-      r.Recorder &&
-      deletedDocIds.has(r.Recorder)
-    ) {
+    if (r.Active === false || r.НеВыводитьНаПечать === true) continue;
+    if (r.Recorder_Type === MED_DOC_TYPE && r.Recorder && deletedDocIds.has(r.Recorder)) {
       continue;
     }
 
@@ -183,16 +127,8 @@ export function buildPatientLabPoints(params: {
       docLabByExactKey.get(`${r.Recorder}:${r.ВидРезультата_Key}:${lineOrOrder}`) ??
       docLabByParamKey.get(`${r.Recorder}:${r.ВидРезультата_Key}`);
 
-    const minStr = (
-      r.ЗначениеПоказателяЗдоровьяМинимум ||
-      docMeta?.min ||
-      ""
-    ).trim();
-    const maxStr = (
-      r.ЗначениеПоказателяЗдоровьяМаксимум ||
-      docMeta?.max ||
-      ""
-    ).trim();
+    const minStr = (r.ЗначениеПоказателяЗдоровьяМинимум || docMeta?.min || "").trim();
+    const maxStr = (r.ЗначениеПоказателяЗдоровьяМаксимум || docMeta?.max || "").trim();
 
     // Mandatory priority rule:
     // 1) Document's бит_ЕстьОтклонениеОтНормы / бит_Норма
@@ -210,8 +146,7 @@ export function buildPatientLabPoints(params: {
     const rawParamName = labParamsById.get(r.ВидРезультата_Key) || "მაჩვენებელი";
     const parameterName = cleanLabParameterDisplayName(rawParamName) || rawParamName;
     const unit = (unitsById.get(r.ЕдиницаИзмерения_Key) ?? "").trim();
-    const hasCard =
-      Boolean(r.МедицинскаяКарта_Key) && r.МедицинскаяКарта_Key !== EMPTY_GUID;
+    const hasCard = Boolean(r.МедицинскаяКарта_Key) && r.МедицинскаяКарта_Key !== EMPTY_GUID;
 
     const docCtx = r.Recorder ? docContextById.get(r.Recorder) : undefined;
     const isAbl90 =
@@ -251,25 +186,43 @@ export function buildPatientLabPoints(params: {
     });
   }
 
-  // Chronological ascending order (oldest -> newest)
   points.sort((a, b) => a.date.localeCompare(b.date));
   return points;
 }
 
 export function registerLabRoutes(
   app: FastifyInstance,
-  deps: { cache: ReferenceCache; odata: ODataClient }
+  deps: {
+    cache: ReferenceCache;
+    odata: ODataClient;
+    labsCacheTtlMs?: number;
+    now?: () => number;
+  }
 ): void {
-  const { cache, odata } = deps;
+  const {
+    cache,
+    odata,
+    labsCacheTtlMs = DEFAULT_LABS_CACHE_TTL_MS,
+    now = () => Date.now(),
+  } = deps;
+
+  const labsCache = new Map<string, { expiresAt: number; data: PatientLabsResponse }>();
+  const labsInFlight = new Map<string, Promise<PatientLabsResponse>>();
+
+  function putLabsCache(key: string, data: PatientLabsResponse): void {
+    if (labsCache.size >= MAX_LABS_CACHE && !labsCache.has(key)) {
+      const oldest = labsCache.keys().next().value;
+      if (oldest) labsCache.delete(oldest);
+    }
+    labsCache.set(key, { expiresAt: now() + labsCacheTtlMs, data });
+  }
 
   /**
-   * §5 GET /api/patients/:id/labs?episode=
-   * All laboratory results for a patient (optionally scoped to an episode):
-   * parameterName, value, unit, norm, flag, date.
+   * §5 GET /api/patients/:id/labs?episode=&mode=summary|full&refresh=1
    */
   app.get<{
     Params: { id: string };
-    Querystring: { episode?: string };
+    Querystring: { episode?: string; mode?: string; refresh?: string };
   }>("/api/patients/:id/labs", async (req, reply) => {
     if (cache.status !== "ready") {
       return reply.status(503).send({ error: "ცნობარების ქეში იტვირთება..." });
@@ -281,8 +234,7 @@ export function registerLabRoutes(
 
     const snap = cache.data;
     const ensuredPatient =
-      snap.patientsById.get(patientId) ??
-      (await cache.ensurePatientById(patientId));
+      snap.patientsById.get(patientId) ?? (await cache.ensurePatientById(patientId));
     if (!ensuredPatient) {
       return reply.status(404).send({ error: "პაციენტი ვერ მოიძებნა" });
     }
@@ -294,65 +246,122 @@ export function registerLabRoutes(
           ? rawEpisode
           : null
         : null;
-
     if (rawEpisode && rawEpisode !== "all" && !episodeFilter) {
       return reply.status(400).send({ error: "არასწორი ისტორიის იდენტიფიკატორი" });
     }
 
-    const regFilterParts = [
-      `Пациент_Key eq guid'${patientId}'`,
-      "Active eq true",
-    ];
-    const docFilterParts = [
-      `Пациент_Key eq guid'${patientId}'`,
-      "DeletionMark eq false",
-      `CDAДокумент_Key eq guid'${EMPTY_GUID}'`,
-    ];
-    const deletedDocFilterParts = [
-      `Пациент_Key eq guid'${patientId}'`,
-      "DeletionMark eq true",
-    ];
-    if (episodeFilter) {
-      regFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
-      docFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
-      deletedDocFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
+    const mode = req.query.mode === "summary" ? "summary" : "full";
+    const forceRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const baseKey = `${patientId}:${episodeFilter ?? "all"}`;
+    const summaryKey = `${baseKey}:summary`;
+    const fullKey = `${baseKey}:full`;
+    const cacheKey = mode === "summary" ? summaryKey : fullKey;
+
+    if (forceRefresh) {
+      labsCache.delete(summaryKey);
+      labsCache.delete(fullKey);
+    } else {
+      const hit = labsCache.get(cacheKey);
+      if (hit && hit.expiresAt > now()) return hit.data;
+      // Full cached data strictly satisfies summary requests with 0 extra OData calls
+      if (mode === "summary") {
+        const fullHit = labsCache.get(fullKey);
+        if (fullHit && fullHit.expiresAt > now()) return fullHit.data;
+      }
     }
 
-    const [registerRows, docRows, deletedDocs] = await Promise.all([
-      odata.getCollection<RawRegisterLabRow>(
-        "InformationRegister_ПоказателиЗдоровья_RecordType",
-        { filter: regFilterParts.join(" and ") }
-      ),
-      odata.getCollection<RawDocWithLabTabular>("Document_МедицинскийДокумент", {
-        filter: docFilterParts.join(" and "),
-        select: [
-          "Ref_Key",
-          "ШаблонМедицинскогоДокумента_Key",
-          "ВыполненныеУслуги",
-          "ПоказателиЗдоровья",
-        ],
-      }),
-      odata.getCollection<{ Ref_Key: string }>("Document_МедицинскийДокумент", {
-        filter: deletedDocFilterParts.join(" and "),
-        select: ["Ref_Key"],
-      }),
-    ]);
+    const existing =
+      labsInFlight.get(cacheKey) ??
+      (!forceRefresh && mode === "summary" ? labsInFlight.get(fullKey) : undefined);
+    if (existing) return existing;
 
-    const points = buildPatientLabPoints({
-      registerRows,
-      docRows,
-      deletedDocIds: new Set(deletedDocs.map(d => d.Ref_Key)),
-      labParamsById: snap.labParamsById,
-      unitsById: snap.unitsById,
-      templatesById: snap.templatesById,
-      nomenclatureById: snap.nomenclatureById,
+    const regFilterParts = [`Пациент_Key eq guid'${patientId}'`, "Active eq true"];
+    if (episodeFilter) regFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
+
+    const promise = (async (): Promise<PatientLabsResponse> => {
+      if (mode === "summary") {
+        const summaryResp = await loadLabSummaryLive({
+          patientId,
+          episodeFilter,
+          regFilter: regFilterParts.join(" and "),
+          odata,
+          labParamsById: snap.labParamsById,
+          unitsById: snap.unitsById,
+          templatesById: snap.templatesById,
+          nomenclatureById: snap.nomenclatureById,
+          now,
+          buildPoints: buildPatientLabPoints,
+        });
+        putLabsCache(summaryKey, summaryResp);
+        // When all episode Recorders were fetched, also populate full cache so opening ანალიზები makes 0 calls!
+        if (summaryResp.isComplete) {
+          putLabsCache(fullKey, summaryResp);
+        } else if (forceRefresh) {
+          labsCache.delete(fullKey);
+        }
+        return summaryResp;
+      }
+
+      const docFilterParts = [
+        `Пациент_Key eq guid'${patientId}'`,
+        "DeletionMark eq false",
+        `CDAДокумент_Key eq guid'${EMPTY_GUID}'`,
+      ];
+      const deletedDocFilterParts = [
+        `Пациент_Key eq guid'${patientId}'`,
+        "DeletionMark eq true",
+      ];
+      if (episodeFilter) {
+        docFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
+        deletedDocFilterParts.push(`МедицинскаяКарта_Key eq guid'${episodeFilter}'`);
+      }
+
+      const [registerRows, docRows, deletedDocs] = await Promise.all([
+        odata.getCollection<RawRegisterLabRow>(
+          "InformationRegister_ПоказателиЗдоровья_RecordType",
+          { filter: regFilterParts.join(" and ") }
+        ),
+        odata.getCollection<RawDocWithLabTabular>("Document_МедицинскийДокумент", {
+          filter: docFilterParts.join(" and "),
+          select: [
+            "Ref_Key",
+            "ШаблонМедицинскогоДокумента_Key",
+            "ВыполненныеУслуги",
+            "ПоказателиЗдоровья",
+          ],
+        }),
+        odata.getCollection<{ Ref_Key: string }>("Document_МедицинскийДокумент", {
+          filter: deletedDocFilterParts.join(" and "),
+          select: ["Ref_Key"],
+        }),
+      ]);
+
+      const points = buildPatientLabPoints({
+        registerRows,
+        docRows,
+        deletedDocIds: new Set(deletedDocs.map(d => d.Ref_Key)),
+        labParamsById: snap.labParamsById,
+        unitsById: snap.unitsById,
+        templatesById: snap.templatesById,
+        nomenclatureById: snap.nomenclatureById,
+      });
+
+      const fullResp: PatientLabsResponse = {
+        patientId,
+        episodeId: episodeFilter,
+        points,
+        summaryOnly: false,
+        isComplete: true,
+        fetchedAt: new Date(now()).toISOString(),
+      };
+      putLabsCache(fullKey, fullResp);
+      labsCache.delete(summaryKey);
+      return fullResp;
+    })().finally(() => {
+      labsInFlight.delete(cacheKey);
     });
 
-    const response: PatientLabsResponse = {
-      patientId,
-      episodeId: episodeFilter,
-      points,
-    };
-    return response;
+    labsInFlight.set(cacheKey, promise);
+    return promise;
   });
 }
