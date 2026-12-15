@@ -20,6 +20,7 @@ export {
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const DEFAULT_DIAGNOSES_CACHE_TTL_MS = 30_000;
 const MAX_DIAGNOSES_CACHE = 80;
+const MAX_GENERATION_KEYS = 200;
 
 const DIAG_REG_SELECT = [
   "Period", "Recorder", "Recorder_Type", "LineNumber", "Active",
@@ -58,6 +59,26 @@ export function registerDiagnosisRoutes(
   const diagnosesRefreshInFlight = new Map<string, Promise<RawPatientDiagnosesPayload>>();
   const refreshGeneration = new Map<string, number>();
 
+  function getRefreshGeneration(patientId: string): number {
+    const val = refreshGeneration.get(patientId);
+    if (val === undefined) return 0;
+    refreshGeneration.delete(patientId);
+    refreshGeneration.set(patientId, val);
+    return val;
+  }
+
+  function bumpRefreshGeneration(patientId: string): number {
+    const next = (refreshGeneration.get(patientId) ?? 0) + 1;
+    if (refreshGeneration.has(patientId)) {
+      refreshGeneration.delete(patientId);
+    } else if (refreshGeneration.size >= MAX_GENERATION_KEYS) {
+      const oldest = refreshGeneration.keys().next().value;
+      if (oldest) refreshGeneration.delete(oldest);
+    }
+    refreshGeneration.set(patientId, next);
+    return next;
+  }
+
   function putDiagnosesCache(patientId: string, payload: RawPatientDiagnosesPayload): void {
     if (diagnosesCache.size >= MAX_DIAGNOSES_CACHE && !diagnosesCache.has(patientId)) {
       const oldest = diagnosesCache.keys().next().value;
@@ -93,10 +114,10 @@ export function registerDiagnosisRoutes(
       const existing = diagnosesRefreshInFlight.get(patientId) ?? diagnosesInFlight.get(patientId);
       if (existing) return existing;
 
-      const genAtStart = refreshGeneration.get(patientId) ?? 0;
+      const genAtStart = getRefreshGeneration(patientId);
       const promise = fetchRawPatientDiagnoses(patientId)
         .then(payload => {
-          if ((refreshGeneration.get(patientId) ?? 0) === genAtStart) putDiagnosesCache(patientId, payload);
+          if (getRefreshGeneration(patientId) === genAtStart) putDiagnosesCache(patientId, payload);
           return payload;
         })
         .finally(() => { diagnosesInFlight.delete(patientId); });
@@ -105,7 +126,7 @@ export function registerDiagnosisRoutes(
     }
 
     // forceRefresh: evict cache and NEVER join a stale pre-refresh non-refresh promise
-    refreshGeneration.set(patientId, (refreshGeneration.get(patientId) ?? 0) + 1);
+    bumpRefreshGeneration(patientId);
     diagnosesCache.delete(patientId);
 
     const existingRefresh = diagnosesRefreshInFlight.get(patientId);

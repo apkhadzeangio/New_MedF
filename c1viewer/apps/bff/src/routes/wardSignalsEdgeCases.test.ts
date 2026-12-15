@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EMPTY_GUID, LAB_SYSTEM_USER_ID } from "@1c-to-1r/shared";
 import { TemplateCategoryRegistry } from "../config/templateCategoryRegistry.ts";
 import { ODataClient } from "../odata/odataClient.ts";
-import { LabDocSummaryCache } from "./wardEnrichment.ts";
+import { AttendingDoctorCache, LabDocSummaryCache } from "./wardEnrichment.ts";
 import {
   buildWardCardSignals,
   buildWardLabSummary,
@@ -269,4 +269,63 @@ test("Minor #4: LabDocSummaryCache does not stick empty DataVersion across refre
   await labCache.resolveLabDocs({ odata, docsNeeded });
   assert.equal(emptyVerFetches, 2, "Doc with empty DataVersion must NOT be cached across refreshes");
   assert.equal(versionedFetches, 1, "Doc with non-empty DataVersion must hit cache");
+});
+
+test("P0-2: AttendingDoctorCache $select requests Period,МедицинскаяКарта_Key,ЛечащийВрач_Key and NEVER requests Active", async () => {
+  const CARD_1 = guid("11500000", 1);
+  const DOC_EMP = guid("53000000", 1);
+  const DOC_INACTIVE = guid("53000000", 2);
+  let capturedSelect = "";
+  let capturedFilter = "";
+
+  const odata = new ODataClient({
+    baseUrl: "http://127.0.0.1/odata/standard.odata/",
+    username: "u",
+    password: "p",
+    maxRetries: 0,
+    logger: { info: () => {}, warn: () => {}, error: () => {} },
+    fetchImpl: async input => {
+      const u = new URL(String(input));
+      const entity = decodeURIComponent(u.pathname.split("/odata/standard.odata/")[1] ?? "");
+      if (entity === "InformationRegister_ЛечащиеВрачи_RecordType") {
+        capturedSelect = u.searchParams.get("$select") ?? "";
+        capturedFilter = u.searchParams.get("$filter") ?? "";
+        // Independent 1C InformationRegister returns rows without Active; also test defensive Active:false skip
+        return new Response(
+          JSON.stringify({
+            value: [
+              { Period: "2026-12-10T09:00:00", МедицинскаяКарта_Key: CARD_1, ЛечащийВрач_Key: DOC_EMP },
+              { Period: "2026-12-14T09:00:00", Active: false, МедицинскаяКарта_Key: CARD_1, ЛечащийВрач_Key: DOC_INACTIVE },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ value: [] }), { status: 200 });
+    },
+  });
+
+  const cache = new AttendingDoctorCache();
+  const result = await cache.resolveForCards({
+    odata,
+    cardIds: [CARD_1],
+    employeesById: new Map([
+      [DOC_EMP, "ექიმი მკურნალი"],
+      [DOC_INACTIVE, "გაუქმებული ექიმი"],
+    ]),
+    usersById: new Map(),
+    forceRefresh: false,
+    nowMs: Date.parse("2026-12-15T08:00:00Z"),
+  });
+
+  const selectFields = capturedSelect.split(",").map(s => s.trim()).filter(Boolean);
+  assert.deepEqual(
+    selectFields,
+    ["Period", "МедицинскаяКарта_Key", "ЛечащийВрач_Key"],
+    "Independent InformationRegister_ЛечащиеВрачи_RecordType must NOT request Active in $select"
+  );
+  assert.ok(!selectFields.includes("Active"), "$select must NOT contain Active");
+  assert.ok(!capturedFilter.includes("Active"), "$filter must NOT contain Active");
+  assert.equal(cache.isSupported, true);
+  assert.equal(result.get(CARD_1), "ექიმი მკურნალი");
 });

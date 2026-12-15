@@ -18,7 +18,8 @@ const MAX_LAB_DOC_CACHE = 2_500;
 const MAX_CDA_DIAG_CACHE = 800;
 
 const BED_SELECT = ["Ref_Key", "Description", "DeletionMark"];
-const ATTENDING_SELECT = ["Period", "Active", "МедицинскаяКарта_Key", "ЛечащийВрач_Key"];
+// Independent 1C InformationRegister (non-recorder-subordinate) has NO Active column; requesting it causes HTTP 400.
+const ATTENDING_SELECT = ["Period", "МедицинскаяКарта_Key", "ЛечащийВрач_Key"];
 const LAB_DOC_SELECT = [
   "Ref_Key", "DeletionMark", "ШаблонМедицинскогоДокумента_Key",
   "ВыполненныеУслуги", "ПоказателиЗдоровья",
