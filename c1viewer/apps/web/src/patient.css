@@ -166,13 +166,50 @@
 .lab-prev-inline { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
 .lab-inline-detail-row td { padding: 6px; background: var(--surface-subtle); }
 
+/* Sprint 3: Site Quick Actions bar sharing .patient-nav-row with .tabs-bar */
+.patient-nav-row {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 4px 10px; border-bottom: 1px solid var(--border); background: #ffffff; padding: 0 12px;
+}
+.patient-nav-row .tabs-bar { border-bottom: 0; padding: 0; }
+.patient-quick-actions {
+  display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0;
+}
+.quick-actions-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.quick-action-pill {
+  display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 8px;
+  border-radius: 5px; border: 1px solid var(--border); background: var(--surface-subtle);
+  color: var(--primary); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.quick-action-pill:hover { background: var(--primary-soft); border-color: var(--primary); }
+.quick-action-pill:focus-visible { outline-offset: -2px !important; }
+.quick-action-ext { font-size: 11px; opacity: 0.78; }
+
+@media (min-width: 961px) and (max-width: 1259px) {
+  .patient-card-shell.has-quick-actions { --patient-sticky-top: 188px; }
+  .patient-nav-row .patient-quick-actions {
+    flex-basis: 100%; border-top: 1px solid var(--border-subtle); padding: 3px 0; min-height: 30px;
+    overflow-x: auto; scrollbar-width: thin;
+  }
+}
 @media (max-width: 1100px) {
   .overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "diag" "proc" "labs" "docs"; }
   .doc-groups-grid { grid-template-columns: minmax(0, 1fr); }
   .labs-split { grid-template-columns: minmax(0, 1fr); }
   .labs-inspector-pane { position: static; max-height: none; }
 }
+@media (max-width: 960px) {
+  .patient-nav-row { padding: 0 8px; }
+  .patient-nav-row .patient-quick-actions {
+    flex-basis: 100%; border-top: 1px solid var(--border-subtle); padding: 5px 0;
+    overflow-x: auto; scrollbar-width: thin;
+  }
+}
 @media (max-width: 640px) {
+  .patient-nav-row { padding: 0; }
+  .patient-nav-row .tabs-bar { flex-basis: 100%; }
+  .patient-nav-row .patient-quick-actions { padding: 5px 7px; }
+  .quick-action-pill { min-height: 44px; padding: 0 10px; }
   .overview-card-body { padding: 7px 9px; }
   .ov-proc-btn, .ov-doc-btn { padding: 8px 9px; }
   .doc-group-header { padding: 6px 8px; }
@@ -181,11 +218,11 @@
 }
 @media (pointer: coarse) {
   .doc-group-toggle, .doc-group-item, .ov-proc-btn, .ov-doc-btn, .ov-preop-link,
-  .ov-extra-abnormal-btn, .lab-shortcuts-bar .filter-pill { min-height: 44px; }
+  .ov-extra-abnormal-btn, .lab-shortcuts-bar .filter-pill, .quick-action-pill { min-height: 44px; }
 }
 @media print {
   .doc-groups-toolbar, .doc-group-toggle, .lab-shortcuts-bar, .diag-toolbar,
-  .ov-extra-abnormal-btn { display: none !important; }
+  .ov-extra-abnormal-btn, .patient-quick-actions { display: none !important; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "diag" "proc" "labs" "docs"; }
   .labs-split { grid-template-columns: minmax(0, 1fr); }
   .labs-inspector-pane { position: static; max-height: none; border: none; }

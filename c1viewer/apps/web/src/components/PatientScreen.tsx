@@ -15,6 +15,8 @@ import { DiagnosesTab } from "./DiagnosesTab.tsx";
 import { PresetFillerModal } from "./PresetFillerModal.tsx";
 import { DocumentsTabSkeleton, LabsTabSkeleton, OverviewDocsSkeleton, OverviewLabsSkeleton } from "./LoadingStates.tsx";
 import { isAuthErrorMessage } from "./freshness.ts";
+import { PatientQuickActions } from "./PatientQuickActions.tsx";
+import { isBehindSite } from "./siteLinks.ts";
 
 const TABS = { overview: "მიმოხილვა", labs: "ანალიზები", documents: "დოკუმენტები", diagnoses: "დიაგნოზები" };
 export type PatientTabKey = keyof typeof TABS;
@@ -86,9 +88,11 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
   };
   const primaryBadge = !hasIdentity ? validPatient?.primaryEpisode ?? null : null;
   const showHeaderSkeleton = header.loading && !anyAuthError && !header.error;
+  const showQuickActions = Boolean(validPatient && typeof window !== "undefined" && isBehindSite(window.location.pathname));
+  const showTabs = !(hasIdentity && !selected);
 
   return (
-    <section className="patient-card-shell">
+    <section className={`patient-card-shell ${showQuickActions ? "has-quick-actions" : ""}`}>
       <div className="patient-context">
         <header className="patient-banner">
           <div className="patient-banner-row">
@@ -144,14 +148,25 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
           )}
           {hasIdentity && !episodes.length && <div>პაციენტს ისტორია არ აქვს მითითებული.</div>}
         </header>
-        {!(hasIdentity && !selected) && (
-          <nav className="tabs-bar" aria-label="პაციენტის ჩანართები">
-            {(Object.keys(TABS) as PatientTabKey[]).map(tab => (
-              <button type="button" key={tab} aria-pressed={activeTab === tab}
-                className={`tab-btn ${activeTab === tab ? "is-active" : ""}`}
-                onClick={() => { setLabTarget({}); setActiveTab(tab); window.scrollTo(0, 0); }}>{TABS[tab]}</button>
-            ))}
-          </nav>
+        {(showTabs || showQuickActions) && (
+          <div className="patient-nav-row">
+            {showTabs && (
+              <nav className="tabs-bar" aria-label="პაციენტის ჩანართები">
+                {(Object.keys(TABS) as PatientTabKey[]).map(tab => (
+                  <button type="button" key={tab} aria-pressed={activeTab === tab}
+                    className={`tab-btn ${activeTab === tab ? "is-active" : ""}`}
+                    onClick={() => { setLabTarget({}); setActiveTab(tab); window.scrollTo(0, 0); }}>{TABS[tab]}</button>
+                ))}
+              </nav>
+            )}
+            {showQuickActions && validPatient && (
+              <PatientQuickActions
+                fullName={validPatient.fullName}
+                birthDateFormatted={validPatient.birthDateFormatted}
+                episodeNumber={hasIdentity ? episode?.number : undefined}
+              />
+            )}
+          </div>
         )}
       </div>
 
