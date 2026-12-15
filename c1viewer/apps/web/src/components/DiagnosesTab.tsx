@@ -32,7 +32,7 @@ export function DiagnosesTab({
   showEpisodeBadge,
   onShowAllEpisodes,
 }: DiagnosesTabProps) {
-  const { data, loading, error, retry } = useRead(useCallback(
+  const { data, loading, error, errorStatus, retry } = useRead(useCallback(
     (signal: AbortSignal) => forEpisode(fetchPatientDiagnoses(patientId, episodeId, signal), patientId, episodeId),
     [patientId, episodeId]
   ));
@@ -69,7 +69,7 @@ export function DiagnosesTab({
     );
   }
 
-  if (error) return <ReadError label="დიაგნოზები" retry={retry} reason={error} />;
+  if (error) return <ReadError label="დიაგნოზები" retry={retry} reason={error} status={errorStatus} />;
 
   if (items.length === 0) {
     return (

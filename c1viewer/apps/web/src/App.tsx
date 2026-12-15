@@ -56,7 +56,8 @@ export function App() {
 
   function openPatient(item: PatientSearchItem, target: PatientTarget = {}) {
     const key = crypto.getRandomValues(new Uint32Array(4)).join("-");
-    visits.current.set(key, { patientId: item.id, departmentId, fromWard: !patientId, target });
+    const nextTarget: PatientTarget = { ...target, knownName: target.knownName ?? item.fullName };
+    visits.current.set(key, { patientId: item.id, departmentId, fromWard: !patientId, target: nextTarget });
     const url = new URL(window.location.href);
     url.searchParams.set("patient", item.id);
     window.history.pushState({ c1Entry: key }, "", url);
@@ -111,7 +112,7 @@ export function App() {
           <PatientScreen key={`${patientId}:${entry ?? "direct"}`} patientId={patientId}
             initial={visit?.target ?? (entry ? { episodeId: null } : {})}
             onBack={() => openWard(departmentId)}
-            onPick={id => { if (visit) visit.target = { episodeId: id }; }}
+            onPick={id => { if (visit) visit.target = { ...visit.target, episodeId: id }; }}
             onPatientLoaded={item => setRecent(saveRecentPatient(item))} />
         ) : (
           <WardScreen key={departmentId} departmentId={departmentId} memory={wardViews.current} onSelectPatient={openPatient} />

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   KEY_BIOMARKERS, resolveDominantCellFlag,
   type EpisodeSummary, type PatientLabsResponse,
@@ -6,6 +6,8 @@ import {
 import type { ReadResult } from "../hooks/useRead.ts";
 import { LabValue, LabDetails, LatestLabRows } from "./LatestLabRows.tsx";
 import { ReadError } from "./ReadError.tsx";
+import { LabsTabSkeleton } from "./LoadingStates.tsx";
+import { computePanelFreshness } from "./freshness.ts";
 import { labView, flagText, pointNorm } from "./labPresentation.ts";
 
 interface LabsTabProps {
@@ -25,6 +27,11 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(initialRow ?? null);
   const [selectedCell, setSelectedCell] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const model = useMemo(() => labView(result.data?.points ?? []), [result.data]);
   const { columns } = model;
   const rowGroups = useMemo(() => model.rows.map(r => r.group), [model]);
@@ -61,9 +68,13 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
   }, [rowGroups]);
 
 
-  if (result.loading) return <div className="panel-skeleton" role="status">ანალიზები იტვირთება…</div>;
-  if (result.error) return <ReadError label="ანალიზები" retry={result.retry} reason={result.error} />;
+  if (result.loading) return <LabsTabSkeleton onRetry={result.retry} />;
+  if (result.error) {
+    return <ReadError label="ანალიზები" retry={result.retry} reason={result.error} status={result.errorStatus} />;
+  }
+  if (!result.data) return <LabsTabSkeleton onRetry={result.retry} />;
 
+  const freshness = computePanelFreshness(result.data.fetchedAt, new Date(nowTick));
   const rows = model[filter].filter(({ group }) => group.parameterName.toLowerCase().includes(search.trim().toLowerCase()));
   const opened = rows.find(r => r.group.rowKey === selected);
   const selectedPoints = selectedCell && opened ? opened.group.byColumnKey.get(selectedCell) : null;
@@ -86,10 +97,15 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
         <input type="search" className="labs-search-input" aria-label="მაჩვენებლის ძებნა"
           placeholder="მაჩვენებლის ძებნა" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="clinical-actions">
+          {freshness.text && (
+            <span className={`summary-freshness ${freshness.isStale ? "is-stale" : ""}`} title={freshness.title}>
+              {freshness.text}
+            </span>
+          )}
           <button type="button" className="clinical-link" onClick={() => setMatrix(!matrix)}>
             {matrix ? "ბოლო / წინა" : "ყველა თარიღი"}
           </button>
-          <button type="button" className="clinical-link" onClick={result.retry}>განახლება</button>
+          <button type="button" className="clinical-link" onClick={result.retry}>↻ განახლება</button>
         </div>
       </div>
       {all && <div className="scope-note">ყველა ისტორია · შედეგები შეიძლება სხვადასხვა ჰოსპიტალიზაციას ეკუთვნოდეს.</div>}

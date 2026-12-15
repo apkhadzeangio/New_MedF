@@ -1,38 +1,58 @@
 import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "../api/client.ts";
+
+type Loader<T> = (signal: AbortSignal, attempt: number) => Promise<T>;
 
 export interface ReadResult<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
+  errorStatus: number | null;
   retry: () => void;
 }
 
 // Require a stable loader (useCallback). A change of identity invalidates
 // the snapshot during render, before the previous effect is cleaned up.
-export function useRead<T>(load: (signal: AbortSignal) => Promise<T>, enabled = true): ReadResult<T> {
-  const [attempt, setAttempt] = useState(0);
+export function useRead<T>(load: Loader<T>, enabled = true): ReadResult<T> {
+  const [retryState, setRetryState] = useState<{ load: Loader<T>; count: number }>(() => ({ load, count: 0 }));
+  const attempt = retryState.load === load ? retryState.count : 0;
   const [result, setResult] = useState<{
-    load: typeof load;
+    load: Loader<T>;
     attempt: number;
     data: T | null;
     error: string | null;
+    errorStatus: number | null;
   } | null>(null);
-  const retry = useCallback(() => setAttempt(n => n + 1), []);
+
+  const retry = useCallback(() => {
+    setRetryState(prev => ({ load, count: prev.load === load ? prev.count + 1 : 1 }));
+  }, [load]);
+
   useEffect(() => {
     if (!enabled) return;
     const ctrl = new AbortController();
-    load(ctrl.signal).then(data => {
-      if (!ctrl.signal.aborted) setResult({ load, attempt, data, error: null });
+    load(ctrl.signal, attempt).then(data => {
+      if (!ctrl.signal.aborted) setResult({ load, attempt, data, error: null, errorStatus: null });
     }).catch(err => {
-      if (!ctrl.signal.aborted) setResult({
-        load, attempt, data: null,
-        error: err instanceof Error ? err.message : "მოთხოვნა ვერ შესრულდა",
-      });
+      if (!ctrl.signal.aborted) {
+        setResult({
+          load, attempt, data: null,
+          errorStatus: err instanceof ApiError ? err.status : null,
+          error: err instanceof Error ? err.message : "მოთხოვნა ვერ შესრულდა",
+        });
+      }
     });
     return () => ctrl.abort();
   }, [load, attempt, enabled]);
+
   const current = enabled && result?.load === load && result.attempt === attempt ? result : null;
-  return { data: current?.data ?? null, loading: enabled && !current, error: current?.error ?? null, retry };
+  return {
+    data: current?.data ?? null,
+    loading: enabled && !current,
+    error: current?.error ?? null,
+    errorStatus: current?.errorStatus ?? null,
+    retry,
+  };
 }
 
 // Never display a response for another patient or a different history.

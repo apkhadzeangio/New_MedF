@@ -6,6 +6,8 @@ import { LabValue } from "./LatestLabRows.tsx";
 import { labView, type LabRow } from "./labPresentation.ts";
 import type { PatientTarget } from "./PatientScreen.tsx";
 import { ReadError } from "./ReadError.tsx";
+import { SlowLoadingHint } from "./LoadingStates.tsx";
+import { formatTbilisiCompactTime } from "./freshness.ts";
 
 export type PreviewMode = "labs" | "docs";
 type Open = (target?: PatientTarget) => void;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 function clock() {
-  return new Date().toLocaleTimeString("ka-GE", { timeZone: "Asia/Tbilisi", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return formatTbilisiCompactTime(new Date().toISOString());
 }
 
 function summary(rows: LabRow[]) {
@@ -40,23 +42,40 @@ function WardRowDetails({ patient, mode, open, update }: {
   patient: WardPatientItem; mode: PreviewMode; open: Open; update: (info: Snapshot) => void;
 }) {
   const { patientId, episodeId } = patient;
-  const { data, loading, error, retry } = useRead(useCallback(async (signal: AbortSignal) => {
+  const { data, loading, error, errorStatus, retry } = useRead(useCallback(async (signal: AbortSignal, attempt: number) => {
     if (!episodeId) throw new Error("ისტორია არ არის არჩეული");
+    const opts = { mode: "summary" as const, refresh: attempt > 0 };
     if (mode === "labs") {
-      const res = await forEpisode(fetchPatientLabs(patientId, episodeId, signal), patientId, episodeId);
+      const res = await forEpisode(fetchPatientLabs(patientId, episodeId, signal, opts), patientId, episodeId);
       const view = labView(res.points);
       const label = view.rows.length ? summary(view.recent) : "პასუხები არ მოიძებნა";
       return { view, info: { mode, label, time: clock() } };
     }
-    const res = await forEpisode(fetchPatientDocuments(patientId, episodeId, signal), patientId, episodeId);
+    const res = await forEpisode(fetchPatientDocuments(patientId, episodeId, signal, opts), patientId, episodeId);
     const docs = res.documents.filter(d => !d.isEmptyOrder).slice(0, 4);
     const label = docs.length ? `${docs[0].templateName} · ${docs[0].dateFormatted} ${docs[0].timeFormatted}` : "ჩანაწერი არ მოიძებნა";
     return { docs, info: { mode, label, time: clock() } };
   }, [patientId, episodeId, mode]));
   useEffect(() => { if (data) update(data.info); }, [data, update]);
 
-  if (loading) return <div role="status">იტვირთება…</div>;
-  if (error || !data) return <ReadError label={mode === "labs" ? "ანალიზები" : "ჩანაწერები"} retry={retry} reason={error} />;
+  if (loading) {
+    return (
+      <div aria-busy="true">
+        <span role="status">იტვირთება…</span>
+        <SlowLoadingHint onRetry={retry} />
+      </div>
+    );
+  }
+  if (error || !data) {
+    return (
+      <ReadError
+        label={mode === "labs" ? "ანალიზები" : "ჩანაწერები"}
+        retry={retry}
+        reason={error}
+        status={errorStatus}
+      />
+    );
+  }
   return (
     <div className="ward-details-inner">
       <div className="preview-heading">

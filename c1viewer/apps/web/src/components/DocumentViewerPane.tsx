@@ -1,11 +1,11 @@
-import { useDialogFocus } from "../hooks/useDialogFocus.ts";
-import { ReadError } from "./ReadError.tsx";
-import { flagText, pointNorm } from "./labPresentation.ts";
-import { useRead } from "../hooks/useRead.ts";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { fetchDocumentDetail } from "../api/client.ts";
+import { useDialogFocus } from "../hooks/useDialogFocus.ts";
+import { useRead } from "../hooks/useRead.ts";
+import { DocumentDetailBody } from "./DocumentDetailBody.tsx";
+import { ReadError } from "./ReadError.tsx";
 
 interface DocumentViewerPaneProps {
   documentId: string | null;
@@ -22,7 +22,7 @@ export function DocumentViewerPane({
     serviceName: string;
   } | null>(null);
 
-  const { data: detail, loading, error, retry } = useRead(useCallback(
+  const { data: detail, loading, error, errorStatus, retry } = useRead(useCallback(
     async (signal: AbortSignal) => {
       const response = await fetchDocumentDetail(activeDocId!, signal);
       if (response.id !== activeDocId) throw new Error("დოკუმენტი არ ემთხვევა");
@@ -32,16 +32,13 @@ export function DocumentViewerPane({
   const [isExpanded, setIsExpanded] = useState(false);
   const modalRef = useDialogFocus(isExpanded);
   const [hasWideOverflow, setHasWideOverflow] = useState(false);
-
   const inlineSheetRef = useRef<HTMLDivElement | null>(null);
 
   // Sync when parent selects a different document from Timeline or Protocols list
   useEffect(() => {
     setActiveDocId(documentId);
     setOriginOrder(null);
-    if (!documentId) {
-      setIsExpanded(false);
-    }
+    if (!documentId) setIsExpanded(false);
   }, [documentId]);
 
   // Escape closes expanded modal first (without closing inline viewer underneath)
@@ -60,9 +57,7 @@ export function DocumentViewerPane({
 
   const sanitizedHtml = useMemo(() => {
     if (!detail?.html) return "";
-    return DOMPurify.sanitize(detail.html, {
-      USE_PROFILES: { html: true },
-    });
+    return DOMPurify.sanitize(detail.html, { USE_PROFILES: { html: true } });
   }, [detail?.html]);
 
   // Auto-detect when any `.cda-table-wrap` overflows inline panel (`scrollWidth > clientWidth`)
@@ -155,30 +150,18 @@ export function DocumentViewerPane({
 
         {isCurrentLoaded && detail && (
           <div className="doc-viewer-meta">
-            <span>
-              თარიღი: <b>{detail.dateFormatted}</b>
-            </span>
+            <span>თარიღი: <b>{detail.dateFormatted}</b></span>
             <span>·</span>
-            <span>
-              ავტორი: <b>{detail.authorName}</b>
-            </span>
+            <span>ავტორი: <b>{detail.authorName}</b></span>
           </div>
         )}
 
         {isCurrentLoaded && detail?.kind === "order" && detail.orderCounts && (
           <div className="doc-order-counts-summary">
             <b>{detail.orderCounts.total}</b> დანიშნული ·{" "}
-            <span className="cnt-done">
-              <b>{detail.orderCounts.done}</b> შესრულდა
-            </span>{" "}
-            ·{" "}
-            <span className="cnt-pending">
-              <b>{detail.orderCounts.pending}</b> ელოდება
-            </span>{" "}
-            ·{" "}
-            <span className="cnt-cancelled">
-              <b>{detail.orderCounts.cancelled}</b> გაუქმდა
-            </span>
+            <span className="cnt-done"><b>{detail.orderCounts.done}</b> შესრულდა</span> ·{" "}
+            <span className="cnt-pending"><b>{detail.orderCounts.pending}</b> ელოდება</span> ·{" "}
+            <span className="cnt-cancelled"><b>{detail.orderCounts.cancelled}</b> გაუქმდა</span>
           </div>
         )}
       </div>
@@ -187,9 +170,7 @@ export function DocumentViewerPane({
         {!inModal && canExpandCda && (
           <button
             type="button"
-            className={`doc-viewer-expand-btn ${
-              hasWideOverflow ? "is-suggested" : ""
-            }`}
+            className={`doc-viewer-expand-btn ${hasWideOverflow ? "is-suggested" : ""}`}
             onClick={() => setIsExpanded(true)}
             title="დოკუმენტის სრულ სიგანეზე გაშლა (≥1100 px)"
           >
@@ -212,9 +193,7 @@ export function DocumentViewerPane({
             data-initial-focus={inModal || undefined}
             className="doc-viewer-close"
             onClick={inModal ? () => setIsExpanded(false) : onClose}
-            aria-label={
-              inModal ? "გაშლილი ხედის დახურვა" : "დოკუმენტის დახურვა"
-            }
+            aria-label={inModal ? "გაშლილი ხედის დახურვა" : "დოკუმენტის დახურვა"}
             title="დახურვა (Esc)"
           >
             ✕
@@ -235,183 +214,20 @@ export function DocumentViewerPane({
       );
     }
     if (error) {
-      return (
-        <ReadError label="დოკუმენტი" retry={retry} reason={error} />
-      );
+      return <ReadError label="დოკუმენტი" retry={retry} reason={error} status={errorStatus} />;
     }
     if (!detail) return null;
 
     return (
-      <>
-        {detail.note && (
-          <div className="doc-note-banner">
-            <b>შენიშვნა:</b> {detail.note}
-          </div>
-        )}
-
-        {detail.missingProtocolText && (
-          <div className="doc-missing-text-banner" role="status">
-            <strong>
-              დოკუმენტი შექმნილია, მაგრამ ოქმი 1C-ში არ შევსებულა
-            </strong>
-          </div>
-        )}
-
-        {!inModal && hasWideOverflow && detail.kind === "cda" && (
-          <div className="doc-wide-suggest-banner" role="status">
-            <span>
-              ეს ფორმა განიერია — სრულ ზომაზე სანახავად გამოიყენეთ ფართო ხედი:
-            </span>
-            <button
-              type="button"
-              className="doc-wide-suggest-btn"
-              onClick={() => setIsExpanded(true)}
-            >
-              ⤢ გაშლა
-            </button>
-          </div>
-        )}
-
-        {detail.kind === "cda" && sanitizedHtml ? (
-          <div
-            ref={inModal ? undefined : inlineSheetRef}
-            className="cda-sheet"
-            dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
-          />
-        ) : detail.kind === "lab" && detail.labRows ? (
-          <div className="lab-doc-table-wrap">
-            <table className="lab-doc-table">
-              <thead>
-                <tr>
-                  <th>მაჩვენებელი</th>
-                  <th>შედეგი</th>
-                  <th>ერთეული</th>
-                  <th>ნორმა</th>
-                  <th>შეფასება</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.labRows.map((row, idx) => (
-                  <tr
-                    key={`${row.parameterId}-${idx}`}
-                    className={`lab-row is-${row.flag}`}
-                  >
-                    <td className="lab-param-cell">{row.parameterName}</td>
-                    <td className="lab-val-cell">{row.value || "—"}</td>
-                    <td className="lab-unit-cell">{row.unit || "—"}</td>
-                    <td className="lab-norm-cell">
-                      {pointNorm(row)}
-                    </td>
-                    <td className="lab-flag-cell">
-                      <span className={`lab-flag-badge is-${row.flag}`}>{flagText[row.flag]}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : detail.kind === "order" ? (
-          detail.orderRows && detail.orderRows.length > 0 ? (
-            <div className="lab-doc-table-wrap">
-              <table className="lab-doc-table order-services-table">
-                <thead>
-                  <tr>
-                    <th>მომსახურება</th>
-                    <th>CITO</th>
-                    <th>სტატუსი</th>
-                    <th>შესრულების დრო</th>
-                    <th>შედეგი</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.orderRows.map((row, idx) => (
-                    <tr
-                      key={`${row.uid || row.serviceId}-${idx}`}
-                      className={`order-row is-${row.statusCode}`}
-                    >
-                      <td className="order-service-name">{row.serviceName}</td>
-                      <td>
-                        {row.cito ? (
-                          <span className="cito-badge">CITO</span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td>
-                        <span
-                          className={`order-status-badge is-${row.statusCode}`}
-                        >
-                          {row.statusLabelGe}
-                        </span>
-                      </td>
-                      <td className="order-exec-time">
-                        {row.executedAtFormatted || "—"}
-                      </td>
-                      <td className="order-result-cell">
-                        {row.resultDocumentId ? (
-                          <button
-                            type="button"
-                            className="order-result-link"
-                            onClick={() =>
-                              openResultInSameView(
-                                row.resultDocumentId!,
-                                row.serviceName
-                              )
-                            }
-                          >
-                            შედეგის ნახვა →
-                          </button>
-                        ) : row.resultNoteGe ? (
-                          <span className="order-no-protocol-note">
-                            {row.resultNoteGe}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="doc-empty-body">
-              ამ დანიშვნაში მომსახურებები მითითებული არ არის.
-            </div>
-          )
-        ) : detail.kind === "services" && detail.serviceRows ? (
-          <div className="services-doc-wrap">
-            <div className="services-fact-notice">
-              ეს ჩანაწერი ასახავს <b>შესრულებულ მომსახურებას</b> (ოქმის ტექსტის
-              გარეშე).
-            </div>
-            <div className="lab-doc-table-wrap">
-              <table className="lab-doc-table services-table">
-                <thead>
-                  <tr>
-                    <th>მომსახურება</th>
-                    <th>შესრულების თარიღი</th>
-                    <th>შემსრულებელი</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.serviceRows.map((srv, idx) => (
-                    <tr key={`${srv.serviceId}-${idx}`}>
-                      <td className="lab-param-cell">{srv.serviceName}</td>
-                      <td>{srv.executedAtFormatted || "—"}</td>
-                      <td>{srv.performerName || "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : detail.missingProtocolText ? null : (
-          <div className="doc-empty-body">
-            ამ ჩანაწერს ტექსტური ოქმის სხეული (CDA) არ ახლავს.
-          </div>
-        )}
-      </>
+      <DocumentDetailBody
+        detail={detail}
+        sanitizedHtml={sanitizedHtml}
+        inModal={inModal}
+        hasWideOverflow={hasWideOverflow}
+        inlineSheetRef={inlineSheetRef}
+        onExpand={() => setIsExpanded(true)}
+        onOpenOrderResult={openResultInSameView}
+      />
     );
   };
 
@@ -427,7 +243,8 @@ export function DocumentViewerPane({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            ref={modalRef} tabIndex={-1}
+            ref={modalRef}
+            tabIndex={-1}
             className="doc-modal-backdrop"
             role="dialog"
             aria-modal="true"

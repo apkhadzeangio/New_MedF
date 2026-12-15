@@ -9,7 +9,9 @@ import type { PatientTarget } from "./PatientScreen.tsx";
 import { useWardViewState, type WardView } from "../hooks/useWardViewState.ts";
 import { WardRow, type PreviewMode } from "./WardRowDetails.tsx";
 import { ReadError } from "./ReadError.tsx";
-import { fetchWardPatients } from "../api/client.ts";
+import { WardTableSkeleton } from "./LoadingStates.tsx";
+import { computeWardFreshness, isAuthErrorMessage } from "./freshness.ts";
+import { ApiError, fetchWardPatients } from "../api/client.ts";
 
 interface WardScreenProps {
   departmentId: string;
@@ -31,27 +33,57 @@ export function WardScreen({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [authExpired, setAuthExpired] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const { roomScope, setRoomScope, selectedRoom, setSelectedRoom, filterText, setFilterText,
     notice, setNotice, buttons, mark } = useWardViewState(departmentId, memory, !!ward);
   const [expanded, setExpanded] = useState<{ key: string; mode: PreviewMode } | null>(null);
   const refresh = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   useEffect(() => {
     let pending: AbortController | null = null;
+    let hasWard = false;
+    let stoppedForAuth = false;
+    let timer = 0;
     async function read(force: boolean, background = false) {
-      if (background && (pending || document.visibilityState !== "visible")) return;
+      if (background && (stoppedForAuth || pending || document.visibilityState !== "visible")) return;
       pending?.abort();
       const ctrl = new AbortController();
       pending = ctrl;
-      if (force && !background) setRefreshing(true);
+      if (!background) {
+        if (hasWard) setRefreshing(true);
+        else setLoading(true);
+      }
       try {
         const data = await fetchWardPatients(departmentId, { refresh: force, signal: ctrl.signal });
         if (ctrl.signal.aborted) return;
         if (data.departmentId !== departmentId) throw new Error("განყოფილება არ ემთხვევა");
+        hasWard = true;
         setWard(data);
         setError(null);
+        setErrorStatus(null);
+        setAuthExpired(false);
+        setNowTick(Date.now());
       } catch (err) {
-        if (!ctrl.signal.aborted) setError(err instanceof Error && err.message ? err.message : "სია ვერ განახლდა");
+        if (!ctrl.signal.aborted) {
+          const status = err instanceof ApiError ? err.status : null;
+          const msg = err instanceof Error && err.message ? err.message : "სია ვერ განახლდა";
+          const isAuth = isAuthErrorMessage(err) || status === 401;
+          setError(msg);
+          setErrorStatus(isAuth ? 401 : status);
+          if (isAuth) {
+            stoppedForAuth = true;
+            setAuthExpired(true);
+            window.clearInterval(timer);
+          }
+        }
       } finally {
         if (!ctrl.signal.aborted) {
           setLoading(false);
@@ -60,10 +92,15 @@ export function WardScreen({
         }
       }
     }
-    refresh.current = () => void read(true);
-    const poll = () => void read(true, true);
-    void read(false);
-    const timer = window.setInterval(poll, 60_000);
+    refresh.current = () => {
+      stoppedForAuth = false;
+      void read(true, false);
+    };
+    const poll = () => {
+      if (!stoppedForAuth) void read(false, true);
+    };
+    void read(false, false);
+    timer = window.setInterval(poll, 60_000);
     document.addEventListener("visibilitychange", poll);
     return () => {
       pending?.abort();
@@ -136,20 +173,31 @@ export function WardScreen({
 
   function handleOpenPatient(p: WardPatientItem, key: string, target?: PatientTarget) {
     mark(key);
-    onSelectPatient({ id: p.patientId, fullName: p.fullName, cards: [] }, { ...target, episodeId: p.episodeId || null });
+    onSelectPatient(
+      { id: p.patientId, fullName: p.fullName, cards: [] },
+      { ...target, episodeId: p.episodeId || null, knownName: p.fullName }
+    );
   }
+
+  const freshness = computeWardFreshness({
+    fetchedAt: ward?.fetchedAt,
+    fromCache: ward?.fromCache,
+    loading,
+    refreshing,
+    error,
+    isAuthExpired: authExpired,
+    now: new Date(nowTick),
+  });
 
   return (
     <section className="ward-screen" aria-label="განყოფილების პაციენტების სია">
       <div className="ward-card-shell">
         <header className="ward-header">
           <h1>{TARGET_WARD_DEPARTMENTS.find(d => d.id === departmentId)?.name}</h1>
-          {ward && <span className="ward-freshness">
-            {error ? "ბოლო სია" : "სია განახლდა"} · {new Date(ward.fetchedAt).toLocaleString("en-GB", {
-              timeZone: "Asia/Tbilisi", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-            })}
-          </span>}
-          {ward && error && <strong className="text-danger" role="alert">{error}</strong>}
+          <span className={`ward-freshness-pill is-${freshness.state}`} title={freshness.title} role="status">
+            <span className="freshness-dot" aria-hidden="true" />
+            {freshness.label}
+          </span>
           <div className="ward-header-actions">
             {ward && !loading && (
               <div className="ward-summary-badges">
@@ -165,7 +213,7 @@ export function WardScreen({
             <button
               type="button"
               className="ward-refresh-btn"
-              disabled={loading || refreshing}
+              disabled={loading || refreshing || authExpired}
               onClick={() => refresh.current()}
               title="განყოფილების სიის განახლება 1C-დან"
             >
@@ -174,14 +222,28 @@ export function WardScreen({
           </div>
         </header>
 
-        {loading ? (
-          <div className="ward-skeleton-wrap" aria-busy="true">
-            <div className="skeleton skeleton-block" />
-            <div className="skeleton skeleton-block" />
-            <div className="skeleton skeleton-block" />
-          </div>
-        ) : error && !ward ? (
-          <ReadError label="განყოფილების სია" retry={() => refresh.current()} reason={error} />
+        {refreshing && <div className="refresh-progress-bar" role="progressbar" aria-label="სია ახლდება" />}
+
+        {ward && (authExpired || error) && (
+          <ReadError
+            label="განყოფილების სია"
+            retry={() => refresh.current()}
+            reason={error}
+            status={authExpired ? 401 : errorStatus}
+            variant="banner"
+            staleDataVisible={!authExpired}
+          />
+        )}
+
+        {loading && !ward ? (
+          <WardTableSkeleton onRetry={() => refresh.current()} />
+        ) : (error || authExpired) && !ward ? (
+          <ReadError
+            label="განყოფილების სია"
+            retry={() => refresh.current()}
+            reason={error}
+            status={authExpired ? 401 : errorStatus}
+          />
         ) : ward ? (
           <div className="ward-body">
             <div className="ward-filters-bar">

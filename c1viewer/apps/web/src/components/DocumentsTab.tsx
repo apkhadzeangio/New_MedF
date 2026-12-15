@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { DocumentCategoryGe, PatientDocumentsResponse } from "@1c-to-1r/shared";
+import type { DocumentCategoryGe, MedicalDocumentItem, PatientDocumentsResponse } from "@1c-to-1r/shared";
 import type { ReadResult } from "../hooks/useRead.ts";
 import { ReadError } from "./ReadError.tsx";
+import { DocumentsTabSkeleton } from "./LoadingStates.tsx";
+import { computePanelFreshness } from "./freshness.ts";
 import { DocumentViewerPane } from "./DocumentViewerPane.tsx";
 import { ProtocolsTab } from "./ProtocolsTab.tsx";
 import { TimelineTab } from "./TimelineTab.tsx";
 
 interface Props {
   docs: ReadResult<PatientDocumentsResponse>;
+  previewDocs?: MedicalDocumentItem[];
   active: boolean;
   initialDoc?: string;
   showEpisodeBadge: boolean;
@@ -15,7 +18,7 @@ interface Props {
 }
 
 // Selections and list positions live for one episode. Only an active reader loads a document.
-export function DocumentsTab({ docs, active, initialDoc, showEpisodeBadge, onShowAllEpisodes }: Props) {
+export function DocumentsTab({ docs, previewDocs, active, initialDoc, showEpisodeBadge, onShowAllEpisodes }: Props) {
   const [mode, setMode] = useState<"timeline" | "protocols">("timeline");
   const [category, setCategory] = useState<"all" | DocumentCategoryGe>("all");
   const [showOrders, setShowOrders] = useState(true);
@@ -24,20 +27,28 @@ export function DocumentsTab({ docs, active, initialDoc, showEpisodeBadge, onSho
   const [template, setTemplate] = useState("all");
   // undefined means auto-select the newest matching protocol. null means explicitly closed.
   const [protocolId, setProtocolId] = useState<string | null>();
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const list = useRef<HTMLDivElement>(null);
   const reader = useRef<HTMLDivElement>(null);
   const scroll = useRef({ timeline: 0, protocols: 0 });
   const returnTo = useRef<string | null>(null);
   const documents = docs.data?.documents;
+  const hasLoadedList = Boolean(documents && !docs.loading);
   const protocols = useMemo(() => documents?.filter(d => !d.isLab && !d.isOrder) ?? [], [documents]);
   const visible = useMemo(() => template === "all" ? protocols : protocols.filter(d => d.templateName === template), [protocols, template]);
   const id = mode === "timeline" ? timelineId : protocolId === undefined ? visible[0]?.id ?? null : protocolId;
-  const found = id && documents?.some(d => d.id === id);
+  const inPreview = Boolean(id && previewDocs?.some(d => d.id === id));
+  const found = Boolean(id && (hasLoadedList ? documents!.some(d => d.id === id) : inPreview));
   const close = useCallback(() => {
     returnTo.current = id;
     if (mode === "timeline") setTimelineId(null);
     else setProtocolId(null);
   }, [id, mode]);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   useEffect(() => {
     if (!active || !id) return;
@@ -69,23 +80,41 @@ export function DocumentsTab({ docs, active, initialDoc, showEpisodeBadge, onSho
   }, [active, mode, id, found, documents]);
 
   if (!active) return null;
-  if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} reason={docs.error} />;
-  if (!documents || docs.loading) return <div role="status">დოკუმენტები იტვირთება…</div>;
+  if (!hasLoadedList && !found) {
+    if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} reason={docs.error} status={docs.errorStatus} />;
+    return <DocumentsTabSkeleton onRetry={docs.retry} />;
+  }
+
+  const freshness = computePanelFreshness(docs.data?.fetchedAt, new Date(nowTick));
   const shared = { showEpisodeBadge, onShowAllEpisodes };
   return (
     <section className="documents-tab">
       <div className="document-modes">
         <button type="button" className="filter-pill" aria-pressed={mode === "timeline"}
-          onClick={() => setMode("timeline")}>ქრონოლოგია</button>
+          disabled={!hasLoadedList} onClick={() => setMode("timeline")}>ქრონოლოგია</button>
         <button type="button" className="filter-pill" aria-pressed={mode === "protocols"}
-          onClick={() => setMode("protocols")}>ოქმები</button>
+          disabled={!hasLoadedList} onClick={() => setMode("protocols")}>ოქმები</button>
+        <div className="document-modes-actions">
+          {freshness.text && hasLoadedList && (
+            <span className={`summary-freshness ${freshness.isStale ? "is-stale" : ""}`} title={freshness.title}>
+              {freshness.text}
+            </span>
+          )}
+          <button type="button" className="clinical-link" disabled={docs.loading} onClick={docs.retry}>
+            ↻ განახლება
+          </button>
+        </div>
       </div>
-      {id && !found && <div role="status">არჩეული დოკუმენტი სიაში აღარ არის.</div>}
+      {hasLoadedList && id && !found && <div role="status">არჩეული დოკუმენტი სიაში აღარ არის.</div>}
       <div className={`document-layout ${found ? "with-document" : ""}`}>
         <div className="document-scroll" ref={list} key={mode}
           onScroll={e => { if (e.currentTarget.clientHeight) scroll.current[mode] = e.currentTarget.scrollTop; }}>
-          {mode === "timeline" ? (
-            <TimelineTab {...shared} documents={documents} openedDocId={timelineId} setOpenedDocId={setTimelineId}
+          {!hasLoadedList ? (
+            docs.error
+              ? <ReadError label="დოკუმენტების სია" retry={docs.retry} reason={docs.error} status={docs.errorStatus} variant="banner" />
+              : <DocumentsTabSkeleton compact onRetry={docs.retry} />
+          ) : mode === "timeline" ? (
+            <TimelineTab {...shared} documents={documents!} openedDocId={timelineId} setOpenedDocId={setTimelineId}
               selectedCategory={category} setSelectedCategory={setCategory} showOrders={showOrders}
               setShowOrders={setShowOrders} showEmptyOrders={showEmpty} setShowEmptyOrders={setShowEmpty} />
           ) : (
@@ -94,7 +123,7 @@ export function DocumentsTab({ docs, active, initialDoc, showEpisodeBadge, onSho
               setSelectedTemplateName={name => { setTemplate(name); setProtocolId(undefined); }} />
           )}
         </div>
-        {found && (
+        {found && id && (
           <div className="document-reader" ref={reader}>
             <button type="button" className="clinical-link document-back" onClick={close}>← სიაში</button>
             <DocumentViewerPane key={id} documentId={id} onClose={close} />

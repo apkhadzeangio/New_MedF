@@ -1,30 +1,65 @@
-import type {
-  BffHealthResponse,
-  DepartmentItem,
-  DocumentDetailResponse,
-  PatientDiagnosesResponse,
-  PatientDocumentsResponse,
-  PatientEpisodesResponse,
-  PatientHeaderResponse,
-  PatientLabsResponse,
-  PatientSearchItem,
-  PatientSearchResponse,
-  PresetDetailResponse,
-  PresetListItem,
-  PresetRenderRequest,
-  PresetRenderResponse,
-  WardListResponse,
+import {
+  EMPTY_GUID, type BffHealthResponse, type DepartmentItem, type DocumentDetailResponse,
+  type PatientDiagnosesResponse, type PatientDocumentsResponse, type PatientEpisodesResponse,
+  type PatientHeaderResponse, type PatientLabsResponse, type PatientSearchItem,
+  type PatientSearchResponse, type PresetDetailResponse, type PresetListItem,
+  type PresetRenderRequest, type PresetRenderResponse, type WardListResponse,
 } from "@1c-to-1r/shared";
 
 const RECENT_PATIENTS_KEY = "1c-1r:recent-patients:v1";
 const MAX_RECENT_PATIENTS = 10;
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TIMEOUT_RE = /timeout|დროულად/i;
+
+export interface EpisodeReadOptions {
+  mode?: "summary" | "full";
+  refresh?: boolean;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly isAuthError: boolean;
+  readonly isTimeout: boolean;
+  readonly isNetwork: boolean;
+
+  constructor(
+    message: string,
+    opts: { status: number; isAuthError?: boolean; isTimeout?: boolean; isNetwork?: boolean }
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = opts.status;
+    this.isAuthError = opts.isAuthError ?? opts.status === 401;
+    this.isTimeout = opts.isTimeout ?? (opts.status === 504 || TIMEOUT_RE.test(message));
+    this.isNetwork = opts.isNetwork ?? false;
+  }
+}
+
+function isValidGuid(value: string | null | undefined): value is string {
+  return typeof value === "string" && GUID_RE.test(value) && value !== EMPTY_GUID;
+}
+
+function buildEpisodeQuery(episodeId: string | null, opts?: EpisodeReadOptions): string {
+  const params = new URLSearchParams();
+  if (episodeId) params.set("episode", episodeId);
+  if (opts?.mode) params.set("mode", opts.mode);
+  if (opts?.refresh) params.set("refresh", "1");
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "GET", headers: { Accept: "application/json" }, signal });
+  } catch (err) {
+    if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
+    const isTimeout = err instanceof Error && (err.name === "TimeoutError" || TIMEOUT_RE.test(err.message));
+    if (isTimeout) {
+      throw new ApiError("სერვერმა დროულად არ უპასუხა", { status: 504, isTimeout: true });
+    }
+    throw new ApiError("სერვერთან კავშირი ვერ დამყარდა", { status: 0, isNetwork: true });
+  }
   if (!res.ok) {
     let errMsg = `შეცდომა (HTTP ${res.status})`;
     try {
@@ -33,7 +68,11 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch {
       // ignore non-json error body
     }
-    throw new Error(errMsg);
+    throw new ApiError(errMsg, {
+      status: res.status,
+      isAuthError: res.status === 401,
+      isTimeout: res.status === 504 || TIMEOUT_RE.test(errMsg),
+    });
   }
   return (await res.json()) as T;
 }
@@ -42,68 +81,45 @@ export function fetchHealth(signal?: AbortSignal): Promise<BffHealthResponse> {
   return apiGet<BffHealthResponse>("api/health", signal);
 }
 
-export function searchPatientsApi(
-  query: string,
-  signal?: AbortSignal
-): Promise<PatientSearchResponse> {
-  return apiGet<PatientSearchResponse>(
-    `api/patients?q=${encodeURIComponent(query)}`,
-    signal
-  );
+export function searchPatientsApi(query: string, signal?: AbortSignal): Promise<PatientSearchResponse> {
+  return apiGet<PatientSearchResponse>(`api/patients?q=${encodeURIComponent(query)}`, signal);
 }
 
-export function fetchPatientHeader(
-  patientId: string,
-  signal?: AbortSignal
-): Promise<PatientHeaderResponse> {
-  return apiGet<PatientHeaderResponse>(
-    `api/patients/${encodeURIComponent(patientId)}`,
-    signal
-  );
+export function fetchPatientHeader(patientId: string, signal?: AbortSignal): Promise<PatientHeaderResponse> {
+  return apiGet<PatientHeaderResponse>(`api/patients/${encodeURIComponent(patientId)}`, signal);
 }
 
 export function fetchPatientEpisodes(
   patientId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  episodeHint?: string | null
 ): Promise<PatientEpisodesResponse> {
-  return apiGet<PatientEpisodesResponse>(
-    `api/patients/${encodeURIComponent(patientId)}/episodes`,
-    signal
-  );
+  const qs = isValidGuid(episodeHint) ? `?episode=${encodeURIComponent(episodeHint)}` : "";
+  return apiGet<PatientEpisodesResponse>(`api/patients/${encodeURIComponent(patientId)}/episodes${qs}`, signal);
 }
 
 export function fetchPatientDocuments(
   patientId: string,
   episodeId: string | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: EpisodeReadOptions
 ): Promise<PatientDocumentsResponse> {
-  const qs = episodeId ? `?episode=${encodeURIComponent(episodeId)}` : "";
-  return apiGet<PatientDocumentsResponse>(
-    `api/patients/${encodeURIComponent(patientId)}/documents${qs}`,
-    signal
-  );
+  const qs = buildEpisodeQuery(episodeId, opts);
+  return apiGet<PatientDocumentsResponse>(`api/patients/${encodeURIComponent(patientId)}/documents${qs}`, signal);
 }
 
-export function fetchDocumentDetail(
-  documentId: string,
-  signal?: AbortSignal
-): Promise<DocumentDetailResponse> {
-  return apiGet<DocumentDetailResponse>(
-    `api/documents/${encodeURIComponent(documentId)}`,
-    signal
-  );
+export function fetchDocumentDetail(documentId: string, signal?: AbortSignal): Promise<DocumentDetailResponse> {
+  return apiGet<DocumentDetailResponse>(`api/documents/${encodeURIComponent(documentId)}`, signal);
 }
 
 export function fetchPatientLabs(
   patientId: string,
   episodeId: string | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: EpisodeReadOptions
 ): Promise<PatientLabsResponse> {
-  const qs = episodeId ? `?episode=${encodeURIComponent(episodeId)}` : "";
-  return apiGet<PatientLabsResponse>(
-    `api/patients/${encodeURIComponent(patientId)}/labs${qs}`,
-    signal
-  );
+  const qs = buildEpisodeQuery(episodeId, opts);
+  return apiGet<PatientLabsResponse>(`api/patients/${encodeURIComponent(patientId)}/labs${qs}`, signal);
 }
 
 export function fetchPatientDiagnoses(
@@ -112,15 +128,10 @@ export function fetchPatientDiagnoses(
   signal?: AbortSignal
 ): Promise<PatientDiagnosesResponse> {
   const qs = episodeId ? `?episode=${encodeURIComponent(episodeId)}` : "";
-  return apiGet<PatientDiagnosesResponse>(
-    `api/patients/${encodeURIComponent(patientId)}/diagnoses${qs}`,
-    signal
-  );
+  return apiGet<PatientDiagnosesResponse>(`api/patients/${encodeURIComponent(patientId)}/diagnoses${qs}`, signal);
 }
 
-export function fetchScopedDepartments(
-  signal?: AbortSignal
-): Promise<{ items: DepartmentItem[] }> {
+export function fetchScopedDepartments(signal?: AbortSignal): Promise<{ items: DepartmentItem[] }> {
   return apiGet<{ items: DepartmentItem[] }>("api/departments", signal);
 }
 
@@ -128,11 +139,8 @@ export function fetchWardPatients(
   departmentId: string,
   opts?: { refresh?: boolean; signal?: AbortSignal }
 ): Promise<WardListResponse> {
-  const qs = opts?.refresh ? "?refresh=1" : "";
-  return apiGet<WardListResponse>(
-    `api/wards/${encodeURIComponent(departmentId)}${qs}`,
-    opts?.signal
-  );
+  const qs = opts?.refresh === true ? "?refresh=1" : "";
+  return apiGet<WardListResponse>(`api/wards/${encodeURIComponent(departmentId)}${qs}`, opts?.signal);
 }
 
 export class PresetApiError extends Error {
@@ -147,22 +155,13 @@ export class PresetApiError extends Error {
   }
 }
 
-export function fetchPresets(
-  template?: string,
-  signal?: AbortSignal
-): Promise<{ items: PresetListItem[] }> {
+export function fetchPresets(template?: string, signal?: AbortSignal): Promise<{ items: PresetListItem[] }> {
   const qs = template ? `?template=${encodeURIComponent(template)}` : "";
   return apiGet<{ items: PresetListItem[] }>(`api/presets${qs}`, signal);
 }
 
-export function fetchPresetDetail(
-  presetId: string,
-  signal?: AbortSignal
-): Promise<PresetDetailResponse> {
-  return apiGet<PresetDetailResponse>(
-    `api/presets/${encodeURIComponent(presetId)}`,
-    signal
-  );
+export function fetchPresetDetail(presetId: string, signal?: AbortSignal): Promise<PresetDetailResponse> {
+  return apiGet<PresetDetailResponse>(`api/presets/${encodeURIComponent(presetId)}`, signal);
 }
 
 /**
@@ -175,10 +174,7 @@ export async function renderPresetApi(
 ): Promise<PresetRenderResponse> {
   const res = await fetch(`api/presets/${encodeURIComponent(presetId)}/render`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),
     signal,
   });
@@ -186,10 +182,7 @@ export async function renderPresetApi(
     let errMsg = `შეცდომა (HTTP ${res.status})`;
     let missingFields: string[] | undefined;
     try {
-      const body = (await res.json()) as {
-        error?: string;
-        missingFields?: string[];
-      };
+      const body = (await res.json()) as { error?: string; missingFields?: string[] };
       if (body?.error) errMsg = body.error;
       if (Array.isArray(body?.missingFields)) missingFields = body.missingFields;
     } catch {

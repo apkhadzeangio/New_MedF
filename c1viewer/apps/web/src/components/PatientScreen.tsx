@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EpisodeSummary, PatientSearchItem } from "@1c-to-1r/shared";
 import { fetchPatientDocuments, fetchPatientEpisodes, fetchPatientHeader, fetchPatientLabs } from "../api/client.ts";
 import { forEpisode, useRead } from "../hooks/useRead.ts";
@@ -10,6 +10,8 @@ import { DocumentsTab } from "./DocumentsTab.tsx";
 import { LabsTab } from "./LabsTab.tsx";
 import { DiagnosesTab } from "./DiagnosesTab.tsx";
 import { PresetFillerModal } from "./PresetFillerModal.tsx";
+import { DocumentsTabSkeleton, LabsTabSkeleton, OverviewDocsSkeleton, OverviewLabsSkeleton } from "./LoadingStates.tsx";
+import { isAuthErrorMessage } from "./freshness.ts";
 
 const TABS = { overview: "მიმოხილვა", labs: "ანალიზები", documents: "დოკუმენტები", diagnoses: "დიაგნოზები" };
 export type PatientTabKey = keyof typeof TABS;
@@ -18,6 +20,7 @@ export interface PatientTarget {
   episodeId?: string | null;
   tab?: PatientTabKey;
   documentId?: string;
+  knownName?: string;
 }
 interface PatientScreenProps {
   patientId: string;
@@ -28,30 +31,37 @@ interface PatientScreenProps {
 }
 
 export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoaded }: PatientScreenProps) {
+  const episodeHint = initial.episodeId;
   const header = useRead(useCallback((signal: AbortSignal) => fetchPatientHeader(patientId, signal), [patientId]));
-  const histories = useRead(useCallback((signal: AbortSignal) => fetchPatientEpisodes(patientId, signal), [patientId]));
+  const histories = useRead(
+    useCallback((signal: AbortSignal) => fetchPatientEpisodes(patientId, signal, episodeHint), [patientId, episodeHint])
+  );
   const [picked, setPicked] = useState<string | null | undefined>(initial.episodeId);
   const [activeTab, setActiveTab] = useState<PatientTabKey>(initial.tab ?? "overview");
   const [preset, setPreset] = useState(false);
   const [requestedDoc, setRequestedDoc] = useState({ id: initial.documentId, revision: 0 });
   const [labTarget, setLabTarget] = useState<{ filter?: "recent"; row?: string }>({});
+
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     if (window.matchMedia("(max-width: 640px)").matches) {
       document.querySelector(".patient-context")?.scrollIntoView({ block: "start" });
     }
-  }, [activeTab, header.data, histories.data]);
+  }, [patientId, activeTab]);
+
   const patient = header.data;
+  const validPatient = patient?.id === patientId ? patient : null;
   const episodes = histories.data?.episodes ?? [];
   const selected = resolveEpisode(histories.data, picked);
   const episode = episodes.find(e => e.id === selected);
-  const hasIdentity = patient?.id === patientId && histories.data?.patientId === patientId;
+  const hasIdentity = Boolean(validPatient && histories.data?.patientId === patientId);
   const reported = useRef(false);
+
   useEffect(() => {
-    if (reported.current || !patient || patient.id !== patientId) return;
+    if (reported.current || !validPatient) return;
     reported.current = true;
-    onPatientLoaded({ id: patient.id, fullName: patient.fullName, cards: patient.cards });
-  }, [patient, patientId, onPatientLoaded]);
+    onPatientLoaded({ id: validPatient.id, fullName: validPatient.fullName, cards: validPatient.cards });
+  }, [validPatient, onPatientLoaded]);
 
   function choose(id: string) {
     setPicked(id);
@@ -62,21 +72,47 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
     window.scrollTo(0, 0);
   }
 
+  const headerMismatch = Boolean(patient && patient.id !== patientId);
+  const historiesMismatch = Boolean(histories.data && histories.data.patientId !== patientId);
+  const anyAuthError = header.errorStatus === 401 || histories.errorStatus === 401
+    || isAuthErrorMessage(header.error) || isAuthErrorMessage(histories.error);
+  const hasBlockingError = anyAuthError || Boolean(header.error) || Boolean(histories.error) || headerMismatch || historiesMismatch;
+  const retryIdentity = () => {
+    if (header.error || headerMismatch) header.retry();
+    if (histories.error || historiesMismatch) histories.retry();
+  };
+  const primaryBadge = !hasIdentity ? validPatient?.primaryEpisode ?? null : null;
+  const showHeaderSkeleton = header.loading && !anyAuthError && !header.error;
+
   return (
     <section className="patient-card-shell">
       <div className="patient-context">
         <header className="patient-banner">
           <div className="patient-banner-row">
             <button type="button" className="back-to-ward-btn" onClick={onBack}>← პალატა</button>
-            {patient?.id === patientId && (
-              <div className="patient-banner-main">
-                <h1 className="patient-title">{patient.fullName}</h1>
-                <div className="patient-submeta">
-                  {[patient.birthDateFormatted, patient.ageYears != null ? `${patient.ageYears} წ.` : "", patient.sex].filter(Boolean).join(" · ")}
+            <div className="patient-banner-main">
+              {validPatient ? (
+                <>
+                  <h1 className="patient-title">{validPatient.fullName}</h1>
+                  <div className="patient-submeta">
+                    {[validPatient.birthDateFormatted, validPatient.ageYears != null ? `${validPatient.ageYears} წ.` : "", validPatient.sex].filter(Boolean).join(" · ")}
+                  </div>
+                </>
+              ) : initial.knownName ? (
+                <>
+                  <h1 className="patient-title">{initial.knownName}</h1>
+                  {showHeaderSkeleton && <span className="sk-bar sk-subtitle" aria-hidden="true" />}
+                </>
+              ) : showHeaderSkeleton ? (
+                <div role="status" aria-label="პაციენტის მონაცემები იტვირთება">
+                  <span className="sk-bar sk-title" aria-hidden="true" />
+                  <span className="sk-bar sk-subtitle" aria-hidden="true" />
                 </div>
-              </div>
-            )}
-            {hasIdentity && (
+              ) : (
+                <h1 className="patient-title">პაციენტის ბარათი</h1>
+              )}
+            </div>
+            {hasIdentity ? (
               <>
                 {episode ? (
                   <span className={`banner-episode-badge ${episode.isOpen ? "is-open" : ""}`}>
@@ -85,10 +121,17 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
                 ) : selected === "all" && <strong className="scope-note">ყველა ისტორია</strong>}
                 <EpisodePicker episodes={episodes} selected={selected} onPick={choose} />
                 {episode?.isStationary && (
-                  <button type="button" className="btn-open-preset-filler" onClick={() => setPreset(true)}>
-                    ტექსტის მომზადება
-                  </button>
+                  <button type="button" className="btn-open-preset-filler" onClick={() => setPreset(true)}>ტექსტის მომზადება</button>
                 )}
+              </>
+            ) : (
+              <>
+                {primaryBadge && (
+                  <span className={`banner-episode-badge ${primaryBadge.isOpen ? "is-open" : ""}`}>
+                    ისტ. {primaryBadge.number} · {primaryBadge.isOpen ? "ღია" : "დახურული"}
+                  </span>
+                )}
+                {histories.loading && !anyAuthError && <span className="episode-loading-chip" role="status">ისტორიები…</span>}
               </>
             )}
           </div>
@@ -98,7 +141,7 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
           )}
           {hasIdentity && !episodes.length && <div>პაციენტს ისტორია არ აქვს მითითებული.</div>}
         </header>
-        {hasIdentity && selected && (
+        {!(hasIdentity && !selected) && (
           <nav className="tabs-bar" aria-label="პაციენტის ჩანართები">
             {(Object.keys(TABS) as PatientTabKey[]).map(tab => (
               <button type="button" key={tab} aria-pressed={activeTab === tab}
@@ -108,13 +151,27 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
           </nav>
         )}
       </div>
-      {(header.loading || histories.loading) && <div className="panel-skeleton" role="status">იტვირთება…</div>}
-      {(header.error || (patient && patient.id !== patientId)) && <ReadError label="პაციენტის ბარათი" retry={header.retry} reason={header.error} />}
-      {(histories.error || (histories.data && histories.data.patientId !== patientId)) && <ReadError label="ისტორიები" retry={histories.retry} reason={histories.error} />}
-      {hasIdentity && !selected && <div role="alert" className="alert-error">პალატიდან ისტორია ვერ დადასტურდა.{" "}
-        {episodes.length ? "აირჩიეთ ისტორია." :
-          <button type="button" className="clinical-link" onClick={() => choose("all")}>ყველა ჩანაწერის ნახვა</button>}
-      </div>}
+
+      {anyAuthError ? (
+        <ReadError label="პაციენტის ბარათი" retry={retryIdentity} reason={header.error ?? histories.error} status={401} variant="banner" />
+      ) : (
+        <>
+          {(header.error || headerMismatch) && <ReadError label="პაციენტის ბარათი" retry={header.retry} reason={header.error} status={header.errorStatus} />}
+          {(histories.error || historiesMismatch) && <ReadError label="ისტორიები" retry={histories.retry} reason={histories.error} status={histories.errorStatus} />}
+        </>
+      )}
+
+      {!hasIdentity && !hasBlockingError && (header.loading || histories.loading) && (
+        <PatientStageSkeleton activeTab={activeTab} onRetry={retryIdentity} />
+      )}
+
+      {hasIdentity && !selected && (
+        <div role="alert" className="alert-error">პალატიდან ისტორია ვერ დადასტურდა.{" "}
+          {episodes.length ? "აირჩიეთ ისტორია." :
+            <button type="button" className="clinical-link" onClick={() => choose("all")}>ყველა ჩანაწერის ნახვა</button>}
+        </div>
+      )}
+
       {hasIdentity && selected && (
         <EpisodeView key={selected} patientId={patientId} episodeId={selected === "all" ? null : selected}
           episodes={episodes} activeTab={activeTab} onShowAll={() => choose("all")} requestedDoc={requestedDoc}
@@ -122,9 +179,29 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
           showLabs={(filter, row) => { setLabTarget({ filter, row }); setActiveTab("labs"); }}
           open={id => { setRequestedDoc(prev => ({ id, revision: prev.revision + 1 })); setActiveTab("documents"); }} />
       )}
-      {preset && hasIdentity && patient && episode?.isStationary &&
-        <PresetFillerModal key={`preset-${episode.id}`} patient={patient} episode={episode} onClose={() => setPreset(false)} />}
+
+      {preset && hasIdentity && validPatient && episode?.isStationary &&
+        <PresetFillerModal key={`preset-${episode.id}`} patient={validPatient} episode={episode} onClose={() => setPreset(false)} />}
     </section>
+  );
+}
+
+function PatientStageSkeleton({ activeTab, onRetry }: { activeTab: PatientTabKey; onRetry: () => void }) {
+  return (
+    <div className="tab-content-area">
+      {activeTab === "overview" ? (
+        <div className="clinical-overview">
+          <section className="summary-panel">
+            <header><div className="summary-heading-group"><h2>ბოლო ანალიზები</h2><span className="summary-scope-badge">სწრაფი შეჯამება</span></div></header>
+            <OverviewLabsSkeleton onRetry={onRetry} />
+          </section>
+          <section className="summary-panel">
+            <header><div className="summary-heading-group"><h2>ბოლო დოკუმენტები</h2><span className="summary-scope-badge">კატეგორიის ბოლო</span></div></header>
+            <OverviewDocsSkeleton onRetry={onRetry} />
+          </section>
+        </div>
+      ) : activeTab === "labs" ? <LabsTabSkeleton onRetry={onRetry} /> : <DocumentsTabSkeleton onRetry={onRetry} />}
+    </div>
   );
 }
 
@@ -152,28 +229,70 @@ interface EpisodeViewProps {
 }
 
 function EpisodeView({ patientId, episodeId, episodes, activeTab, onShowAll, requestedDoc, labTarget, showLabs, open }: EpisodeViewProps) {
-  const docs = useRead(useCallback((signal: AbortSignal) => forEpisode(fetchPatientDocuments(patientId, episodeId, signal), patientId, episodeId), [patientId, episodeId]));
-  const needsLabs = activeTab === "overview" || activeTab === "labs";
-  const [seenLabs, setSeenLabs] = useState(false);
-  useEffect(() => { if (needsLabs) setSeenLabs(true); }, [needsLabs]);
-  const labs = useRead(useCallback((signal: AbortSignal) => forEpisode(fetchPatientLabs(patientId, episodeId, signal), patientId, episodeId), [patientId, episodeId]), seenLabs || needsLabs);
+  const needsSummaryDocs = activeTab === "overview" || activeTab === "diagnoses";
+  const needsSummaryLabs = activeTab === "overview";
+  const [seenSummaryDocs, setSeenSummaryDocs] = useState(needsSummaryDocs);
+  const [seenSummaryLabs, setSeenSummaryLabs] = useState(needsSummaryLabs);
+  const [seenDocs, setSeenDocs] = useState(activeTab === "documents");
+  const [forceFullLabs, setForceFullLabs] = useState(false);
+
+  useEffect(() => { if (needsSummaryDocs) setSeenSummaryDocs(true); }, [needsSummaryDocs]);
+  useEffect(() => { if (needsSummaryLabs) setSeenSummaryLabs(true); }, [needsSummaryLabs]);
+  useEffect(() => { if (activeTab === "documents") setSeenDocs(true); }, [activeTab]);
+
+  const summaryDocs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
+    forEpisode(fetchPatientDocuments(patientId, episodeId, signal, { mode: "summary", refresh: attempt > 0 }), patientId, episodeId),
+  [patientId, episodeId]), seenSummaryDocs || needsSummaryDocs);
+  const summaryLabs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
+    forEpisode(fetchPatientLabs(patientId, episodeId, signal, { mode: "summary", refresh: attempt > 0 }), patientId, episodeId),
+  [patientId, episodeId]), seenSummaryLabs || needsSummaryLabs);
+  const fullDocs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
+    forEpisode(fetchPatientDocuments(patientId, episodeId, signal, { mode: "full", refresh: attempt > 0 }), patientId, episodeId),
+  [patientId, episodeId]), seenDocs || activeTab === "documents");
+
+  const reuseSummaryLabs = !forceFullLabs && summaryLabs.data?.isComplete === true && !summaryLabs.error;
+  const needsFullLabsNow = activeTab === "labs" && !reuseSummaryLabs;
+  const [seenFullLabs, setSeenFullLabs] = useState(needsFullLabsNow);
+  useEffect(() => { if (needsFullLabsNow) setSeenFullLabs(true); }, [needsFullLabsNow]);
+
+  const fullLabs = useRead(useCallback((signal: AbortSignal, attempt: number) =>
+    forEpisode(fetchPatientLabs(patientId, episodeId, signal, { mode: "full", refresh: forceFullLabs || attempt > 0 }), patientId, episodeId),
+  [patientId, episodeId, forceFullLabs]), (seenFullLabs || needsFullLabsNow) && !reuseSummaryLabs);
+  const triggerFullLabs = useCallback(() => setForceFullLabs(true), []);
+  const labsForTab = useMemo(() => (reuseSummaryLabs ? { ...summaryLabs, retry: triggerFullLabs } : fullLabs), [reuseSummaryLabs, summaryLabs, triggerFullLabs, fullLabs]);
+  const refreshOverviewDocs = useCallback(() => {
+    summaryDocs.retry();
+    if (seenDocs) fullDocs.retry();
+  }, [summaryDocs.retry, seenDocs, fullDocs.retry]);
+  const refreshOverviewLabs = useCallback(() => {
+    summaryLabs.retry();
+    if (seenFullLabs) fullLabs.retry();
+  }, [summaryLabs.retry, seenFullLabs, fullLabs.retry]);
+  const overviewDocs = useMemo(() => ({ ...summaryDocs, retry: refreshOverviewDocs }), [summaryDocs, refreshOverviewDocs]);
+  const overviewLabs = useMemo(() => ({ ...summaryLabs, retry: refreshOverviewLabs }), [summaryLabs, refreshOverviewLabs]);
+  const handleOpenDoc = useCallback((id?: string) => {
+    if (id && fullDocs.data && !fullDocs.data.documents.some(d => d.id === id)) {
+      fullDocs.retry();
+    }
+    open(id);
+  }, [fullDocs.data, fullDocs.retry, open]);
   const onShowAllEpisodes = episodeId && episodes.length > 1 ? onShowAll : undefined;
 
   return (
     <div className="tab-content-area">
       {activeTab === "overview" ? (
-        <OverviewTab docs={docs} labs={labs} episodes={episodes} all={!episodeId} open={open} showLabs={showLabs} />
+        <OverviewTab docs={overviewDocs} labs={overviewLabs} episodes={episodes} all={!episodeId} open={handleOpenDoc} showLabs={showLabs} />
       ) : activeTab === "labs" ? (
-        <LabsTab initialFilter={labTarget.filter} initialRow={labTarget.row} result={labs} episodes={episodes} all={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
+        <LabsTab initialFilter={labTarget.filter} initialRow={labTarget.row} result={labsForTab} episodes={episodes} all={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
       ) : activeTab === "diagnoses" ? (
         <>
-          {episodeId && <LatestDocuments docs={docs} all={false} open={open} dischargeOnly />}
+          {episodeId && <LatestDocuments docs={overviewDocs} all={false} open={handleOpenDoc} dischargeOnly />}
           <DiagnosesTab patientId={patientId} episodeId={episodeId} hasMultipleEpisodes={episodes.length > 1}
             showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
         </>
       ) : null}
       <DocumentsTab key={requestedDoc.revision} initialDoc={requestedDoc.id} active={activeTab === "documents"}
-        docs={docs} showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
+        docs={fullDocs} previewDocs={summaryDocs.data?.documents} showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
     </div>
   );
 }
