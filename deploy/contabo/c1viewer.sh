@@ -4,6 +4,10 @@
 #   sudo bash /srv/medf/app/deploy/contabo/c1viewer.sh
 #   (or the same path inside /opt/medf-migration/... on the medf-live layout)
 #
+# The site updaters (update.sh, update_live.py / medf-update) call it with --auto: it then does
+# the work only when c1viewer/ changed since the last attempt, so frequent automatic updates
+# cost nothing and a failure is not retried until the next change. Without --auto it always runs.
+#
 # What it does:
 #   1. installs Node.js 24 if the server has no recent Node;
 #   2. creates /etc/medf/c1viewer.env once (1C address through the clinic tunnel; the 1C
@@ -22,6 +26,21 @@ UNIT=/etc/systemd/system/medf-c1viewer.service
 TUNNEL_URL="http://127.0.0.1:11789/md_angio_01/odata/standard.odata/"
 
 [ -d "$APP" ] || { echo "!! $APP not found — update the code first (git pull)"; exit 1; }
+
+STAMP=/etc/medf/c1viewer.built
+TREE="$(git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD:c1viewer 2>/dev/null || echo unknown)"
+if [ "${1:-}" = "--auto" ]; then
+    exec 9>/run/medf-c1viewer.lock
+    flock -n 9 || exit 0                      # another run is still building
+    if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$TREE" ]; then
+        if [ -f "$UNIT" ] && ! systemctl is-active -q medf-c1viewer; then
+            systemctl restart medf-c1viewer || true
+        fi
+        exit 0                                # this version was already built (or tried)
+    fi
+    mkdir -p /etc/medf
+    echo "$TREE" > "$STAMP"                   # tried once per version, even if it fails below
+fi
 
 # 1. Node.js >= 22.18 (runs the TypeScript server directly)
 node_ok() {

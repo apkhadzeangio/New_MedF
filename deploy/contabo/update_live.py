@@ -153,12 +153,11 @@ def main() -> int:
     subprocess.check_call(['systemctl', 'daemon-reload'])
     subprocess.check_call(['systemctl', 'restart', unit_name])
 
-    # ramaz.ge/1c/ patient screen: rebuild only once it was installed (deploy/contabo/c1viewer.sh).
-    # A failure here never blocks the site update itself.
-    if os.path.isfile('/etc/systemd/system/medf-c1viewer.service'):
-        rc = subprocess.run(['bash', f'{repo}/deploy/contabo/c1viewer.sh'], check=False).returncode
-        if rc:
-            print('!! 1C screen (medf-c1viewer) rebuild failed; the site itself is updated')
+    # ramaz.ge/1c/ patient screen: installs itself the first time, then rebuilds only when
+    # c1viewer/ changed (deploy/contabo/c1viewer.sh --auto). Never blocks the site update itself.
+    rc = subprocess.run(['bash', f'{repo}/deploy/contabo/c1viewer.sh', '--auto'], check=False).returncode
+    if rc:
+        print('!! 1C screen (medf-c1viewer) build failed; the site itself is updated')
 
     # Install /usr/local/sbin/medf-update symlink/copy for future 1-word updates
     shutil.copyfile(__file__, '/usr/local/sbin/medf-update')
