@@ -14,3 +14,6 @@ build/
 *.zip
 *.epf
 *.1CD
+
+# Local real 1C print samples (never commit!)
+.print-samples/

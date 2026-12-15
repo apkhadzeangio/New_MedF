@@ -187,6 +187,7 @@ export interface DocumentDetailResponse {
   serviceRows?: ServiceRowDetail[];
   orderCounts?: ServiceOrderCounts;
   orderRows?: ServiceOrderRowDetail[];
+  full1cFields?: Record<string, string | boolean | Record<string, string>[]>;
 }
 
 export interface PatientLabPoint {
