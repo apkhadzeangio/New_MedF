@@ -13,6 +13,8 @@ fi
 sudo -u medf git -C /srv/medf/app pull --ff-only
 sudo -u medf "$VENV/bin/pip" install -q -r /srv/medf/app/requirements/prod.txt gunicorn
 cd "$SITE"
+# 1C through the clinic router's external address (an older .env may still point at the SSH tunnel)
+sed -i 's|^C1_ODATA_URL=http://127.0.0.1:11789/|C1_ODATA_URL=http://81.16.249.115:1789/|' "$SITE/.env" 2>/dev/null || true
 sudo -u medf "$VENV/bin/python" manage.py migrate --noinput
 sudo -u medf "$VENV/bin/python" manage.py collectstatic --noinput -v0
 systemctl restart medf

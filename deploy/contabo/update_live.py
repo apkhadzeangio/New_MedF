@@ -127,7 +127,7 @@ def main() -> int:
     pathlib.Path(f'{dropin_dir}/c1-portal.conf').write_text(
         '[Service]\n'
         'Environment=C1_PORTAL_ENABLED=1\n'
-        'Environment=C1_ODATA_URL=http://127.0.0.1:11789/md_angio_01/odata/standard.odata\n',
+        'Environment=C1_ODATA_URL=http://81.16.249.115:1789/md_angio_01/odata/standard.odata\n',
         encoding='utf-8',
     )
 

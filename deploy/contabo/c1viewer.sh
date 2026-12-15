@@ -10,7 +10,7 @@
 #
 # What it does:
 #   1. installs Node.js 24 if the server has no recent Node;
-#   2. creates /etc/medf/c1viewer.env once (1C address through the clinic tunnel; the 1C
+#   2. creates /etc/medf/c1viewer.env once (1C external address 81.16.249.115:1789; the 1C
 #      user/password are copied from the site's .env when present, otherwise fill them in);
 #   3. builds c1viewer (npm ci + npm run build);
 #   4. runs it as the systemd service medf-c1viewer on 127.0.0.1:3001 only.
@@ -23,9 +23,17 @@ APP="$REPO/c1viewer"
 APP_USER="$(stat -c %U "$REPO")"
 ENV_FILE=/etc/medf/c1viewer.env
 UNIT=/etc/systemd/system/medf-c1viewer.service
-TUNNEL_URL="http://127.0.0.1:11789/md_angio_01/odata/standard.odata/"
+# 1C OData through the clinic router's external address (port-forward 1789).
+ODATA_EXTERNAL="http://81.16.249.115:1789/md_angio_01/odata/standard.odata/"
 
 [ -d "$APP" ] || { echo "!! $APP not found — update the code first (git pull)"; exit 1; }
+
+# A settings file made earlier for the SSH tunnel is moved to the external address (cheap, every run).
+if [ -f "$ENV_FILE" ] && grep -q '^ODATA_URL=http://127.0.0.1:11789' "$ENV_FILE"; then
+    sed -i "s|^ODATA_URL=.*|ODATA_URL=$ODATA_EXTERNAL|" "$ENV_FILE"
+    echo "ODATA_URL -> $ODATA_EXTERNAL"
+    if [ -f "$UNIT" ]; then systemctl restart medf-c1viewer || true; fi
+fi
 
 STAMP=/etc/medf/c1viewer.built
 TREE="$(git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD:c1viewer 2>/dev/null || echo unknown)"
@@ -65,8 +73,8 @@ if [ ! -f "$ENV_FILE" ]; then
     get() { [ -f "$SITE_ENV" ] && grep -E "^$1=" "$SITE_ENV" | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//' || true; }
     umask 077
     cat > "$ENV_FILE" <<EOF
-# 1C OData for c1viewer (read-only). Through the clinic PC tunnel (tools/start_contabo_1c_tunnel.bat).
-ODATA_URL=$TUNNEL_URL
+# 1C OData for c1viewer (read-only), through the clinic router's external address.
+ODATA_URL=$ODATA_EXTERNAL
 ODATA_USER=$(get C1_ODATA_USER)
 ODATA_PASSWORD=$(get C1_ODATA_PASSWORD)
 ODATA_TIMEOUT_MS=20000
