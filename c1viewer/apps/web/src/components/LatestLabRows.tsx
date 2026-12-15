@@ -105,6 +105,13 @@ export function LatestLabRows({
           const trend = trendComplete ? computeLabRowTrend({ latest, previous, numericPoints: group.numericPoints }) : null;
           const trendText = trend ? formatTrendSummary(trend) : null;
           const normSummary = [...new Set(latest.map(pointNorm))].join(" / ");
+          const concreteNorm = [
+            ...new Set(
+              latest
+                .map(pointNorm)
+                .filter(n => Boolean(n) && n !== "არ არის მითითებული" && n !== "რეფერენსი არ არის მითითებული")
+            ),
+          ].join(" / ");
           const prevText = trendComplete && previous ? formatMatrixCellText(previous) : "";
           const rowClass = [
             "latest-row",
@@ -136,6 +143,7 @@ export function LatestLabRows({
                   <span className={`result-flag is-${flag}`} title={`რეფერენსი: ${normSummary}`}>
                     {FLAG_ICON_TEXT[flag]}
                   </span>
+                  {concreteNorm && <small className="lab-norm-inline">{concreteNorm}</small>}
                 </td>
                 <td className="latest-trend">
                   <div className="lab-trend-cell">

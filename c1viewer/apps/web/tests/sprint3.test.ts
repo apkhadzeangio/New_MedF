@@ -58,6 +58,7 @@ test("buildPatientServiceLinks returns empty locally and builds 5 strictly relat
   const cases = resolve("cases");
   assert.equal(cases.pathname, "/cases/");
   assert.equal(cases.searchParams.get("q"), "სატესტო");
+  assert.equal(cases.searchParams.get("patient_name"), "სატესტო პაციენტი");
 
   // 3. NIV-300-9/a orders
   const orders = resolve("orders");

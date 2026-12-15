@@ -164,6 +164,10 @@
   font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .lab-prev-inline { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+.lab-norm-inline {
+  display: block; margin-top: 2px; font-size: 11px; line-height: 1.25;
+  color: var(--clin-muted, #4a6173); font-variant-numeric: tabular-nums; font-weight: 400;
+}
 .lab-inline-detail-row td { padding: 6px; background: var(--surface-subtle); }
 
 /* Sprint 3: Site Quick Actions bar sharing .patient-nav-row with .tabs-bar */

@@ -63,7 +63,10 @@ export function buildPatientServiceLinks(
     {
       key: "cases",
       label: "ქეისი / რუკა",
-      href: withQuery(`${prefix}cases/`, [["q", surname]]),
+      href: withQuery(`${prefix}cases/`, [
+        ["q", surname],
+        ["patient_name", fullName],
+      ]),
       title: surname ? `ქეისებსა და არტერიების რუკაში ძებნა: ${surname}` : "ქეისი / რუკა",
     },
     {

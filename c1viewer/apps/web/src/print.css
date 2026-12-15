@@ -43,9 +43,24 @@
   .slow-loading-hint,
   .read-error,
   .ward-freshness-pill,
-  .summary-panel .clinical-link,
+  .summary-panel > header .clinical-link,
   .print-action-btn {
     display: none !important;
+  }
+
+  .recent-labs .clinical-link,
+  .recent-doc .clinical-link,
+  .ov-unknown-note .clinical-link,
+  .unknown-count.clinical-link {
+    display: inline !important;
+    color: #111111 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    text-decoration: none !important;
+    font-weight: 600 !important;
+  }
+  .lab-norm-inline {
+    color: #333333 !important;
   }
 
   .main-container, .tab-content-area, .ward-body {

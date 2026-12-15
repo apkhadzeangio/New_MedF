@@ -269,6 +269,10 @@ export function WardScreen({ departmentId, memory, onSelectPatient }: WardScreen
                 </span>
               </div>
             )}
+            <button type="button" className="ward-refresh-btn print-action-btn ward-print-btn"
+              onClick={() => window.print()} title="განყოფილების სიის ბეჭდვა">
+              🖨 ბეჭდვა
+            </button>
             <button type="button" className="ward-refresh-btn" disabled={loading || refreshing || authExpired}
               onClick={() => refresh.current()} title="განყოფილების სიის განახლება 1C-დან">
               {refreshing ? "განახლება…" : "↻ განახლება"}

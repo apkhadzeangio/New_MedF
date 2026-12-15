@@ -3,6 +3,7 @@ import type { PatientSearchItem } from "@1c-to-1r/shared";
 import { searchPatientsApi } from "../api/client.ts";
 import { useDebouncedValue } from "../hooks/useDebouncedValue.ts";
 import { useRead } from "../hooks/useRead.ts";
+import { buildC1LoginHref, isAuthErrorMessage } from "./freshness.ts";
 
 interface PatientSearchBarProps {
   recentPatients: PatientSearchItem[];
@@ -31,6 +32,10 @@ export function PatientSearchBar({ recentPatients, onSelectPatient, disableSlash
   const options = term ? result.data?.items ?? [] : recentPatients;
   const expanded = open && (!!term || options.length > 0);
   const pending = term && (!ready || result.loading);
+  const isAuthError = result.errorStatus === 401 || isAuthErrorMessage(result.error);
+  const loginHref = isAuthError && typeof window !== "undefined"
+    ? buildC1LoginHref(window.location.pathname, window.location.search)
+    : null;
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -123,7 +128,11 @@ export function PatientSearchBar({ recentPatients, onSelectPatient, disableSlash
         <div className="search-dropdown">
           <div className="search-dropdown-header" role="status">
             {!term ? "ბოლო ნანახი პაციენტები" : pending ? "იძებნება…" : result.error
-              ? <button type="button" className="secondary-action-btn" onClick={result.retry}>ძებნა ვერ შესრულდა · ხელახლა ცდა</button>
+              ? isAuthError
+                ? loginHref
+                  ? <a className="btn-error-primary" href={loginHref} onMouseDown={e => e.preventDefault()}>🔒 სესია ამოიწურა · 1C-ში შესვლა</a>
+                  : <button type="button" className="btn-error-primary" onMouseDown={e => e.preventDefault()} onClick={() => window.location.reload()}>🔒 სესია ამოიწურა · გვერდის განახლება</button>
+                : <button type="button" className="secondary-action-btn" onMouseDown={e => e.preventDefault()} onClick={result.retry}>ძებნა ვერ შესრულდა · ხელახლა ცდა</button>
               : options.length ? `ნაპოვნია ${options.length}` : "პაციენტი ვერ მოიძებნა"}
           </div>
           <ul role="listbox" aria-label="პაციენტები" className="search-list" id={listId}>

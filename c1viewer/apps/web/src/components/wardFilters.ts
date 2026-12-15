@@ -118,9 +118,11 @@ export function formatLabSignal(p: WardPatientItem, snapshotLabel?: string): War
     const first = s.topDeviations[0];
     const arrow = first ? (first.flag === "high" ? " ↑" : first.flag === "low" ? " ↓" : " !") : "";
     const extraCount = Math.max(0, s.abnormalCount - 1);
-    const label = first
+    const hasAbl90Cue = Boolean(s.hasAbl90 || first?.sourceAnalyzer === "ABL90");
+    const baseLabel = first
       ? `▲ ${first.code || first.parameterName} ${first.value}${arrow}${extraCount > 0 ? ` · +${extraCount}` : ""}`
       : `⚠ ${s.abnormalCount} გადახრა`;
+    const label = hasAbl90Cue ? `◆ ${baseLabel}` : baseLabel;
     const devLines = s.topDeviations.map(d => [
       `${d.parameterName}: ${d.value}${d.unit ? ` ${d.unit}` : ""}${d.flag === "high" ? " ↑" : d.flag === "low" ? " ↓" : " !"}`,
       d.normText ? `ნორმა ${d.normText}` : "",
@@ -129,11 +131,12 @@ export function formatLabSignal(p: WardPatientItem, snapshotLabel?: string): War
     ].filter(Boolean).join(" · "));
     const notes = [
       ...devLines,
+      hasAbl90Cue && !devLines.some(line => line.includes("ABL90")) ? "◆ ABL90 (აირების ანალიზატორი)" : "",
       s.unknownCount > 0 ? `უცნობი შეფასებით: ${s.unknownCount}` : "",
       s.hasUnverifiedDocs ? "შეიცავს გადაუმოწმებელ/არასრულ პასუხს" : "",
     ].filter(Boolean);
     return {
-      tone: s.abnormalCount >= 3 || s.hasAbl90 ? "danger" : "attention",
+      tone: "attention",
       label,
       title: notes.join("\n") || `გადახრა: ${s.abnormalCount}${fullStamp ? ` · ${fullStamp}` : ""}`,
     };

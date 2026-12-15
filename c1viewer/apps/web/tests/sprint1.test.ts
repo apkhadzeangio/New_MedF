@@ -80,8 +80,8 @@ test("formatLabSignal formats abnormal, unknown (never green normal!), normal, n
     },
   });
   const abSig = formatLabSignal(abnormal);
-  assert.equal(abSig.tone, "danger");
-  assert.equal(abSig.label, "▲ CREA 184 ↑ · +2");
+  assert.equal(abSig.tone, "attention");
+  assert.equal(abSig.label, "◆ ▲ CREA 184 ↑ · +2");
   assert.match(abSig.title, /Creatinine: 184 µmol\/L ↑/);
   assert.match(abSig.title, /ABL90/);
   assert.match(abSig.title, /შეიცავს გადაუმოწმებელ\/არასრულ პასუხს/);
