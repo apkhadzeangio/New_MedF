@@ -50,8 +50,8 @@ export function WardScreen({
         if (data.departmentId !== departmentId) throw new Error("განყოფილება არ ემთხვევა");
         setWard(data);
         setError(null);
-      } catch {
-        if (!ctrl.signal.aborted) setError("სია ვერ განახლდა");
+      } catch (err) {
+        if (!ctrl.signal.aborted) setError(err instanceof Error && err.message ? err.message : "სია ვერ განახლდა");
       } finally {
         if (!ctrl.signal.aborted) {
           setLoading(false);
@@ -181,7 +181,7 @@ export function WardScreen({
             <div className="skeleton skeleton-block" />
           </div>
         ) : error && !ward ? (
-          <ReadError label="განყოფილების სია" retry={() => refresh.current()} />
+          <ReadError label="განყოფილების სია" retry={() => refresh.current()} reason={error} />
         ) : ward ? (
           <div className="ward-body">
             <div className="ward-filters-bar">

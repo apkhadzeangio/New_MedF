@@ -69,7 +69,7 @@ export function DocumentsTab({ docs, active, initialDoc, showEpisodeBadge, onSho
   }, [active, mode, id, found, documents]);
 
   if (!active) return null;
-  if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} />;
+  if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} reason={docs.error} />;
   if (!documents || docs.loading) return <div role="status">დოკუმენტები იტვირთება…</div>;
   const shared = { showEpisodeBadge, onShowAllEpisodes };
   return (

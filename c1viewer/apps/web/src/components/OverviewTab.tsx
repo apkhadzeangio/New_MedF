@@ -17,7 +17,7 @@ interface SummaryProps {
 
 export function LatestDocuments({ docs, all, open, dischargeOnly }: SummaryProps) {
   if (docs.loading) return <p role="status">ჩანაწერები იტვირთება…</p>;
-  if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} />;
+  if (docs.error) return <ReadError label="დოკუმენტები" retry={docs.retry} reason={docs.error} />;
   const items = docs.data?.documents ?? [];
   return (
     <div className="recent-docs">
@@ -68,7 +68,7 @@ export function OverviewTab({ docs, labs, all, episodes, open, showLabs }: Overv
           </div>
         </header>
         {labs.loading ? <p role="status">ანალიზები იტვირთება…</p>
-          : labs.error ? <ReadError label="ანალიზები" retry={labs.retry} />
+          : labs.error ? <ReadError label="ანალიზები" retry={labs.retry} reason={labs.error} />
           : !visible.length ? <p>ლაბორატორიული პასუხები არ მოიძებნა.</p>
           : <>
             <LatestLabRows rows={visible} compact all={all} episodes={episodes} onSelect={key => showLabs(undefined, key)} />

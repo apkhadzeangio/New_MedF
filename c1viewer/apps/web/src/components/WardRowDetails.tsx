@@ -56,7 +56,7 @@ function WardRowDetails({ patient, mode, open, update }: {
   useEffect(() => { if (data) update(data.info); }, [data, update]);
 
   if (loading) return <div role="status">იტვირთება…</div>;
-  if (error || !data) return <ReadError label={mode === "labs" ? "ანალიზები" : "ჩანაწერები"} retry={retry} />;
+  if (error || !data) return <ReadError label={mode === "labs" ? "ანალიზები" : "ჩანაწერები"} retry={retry} reason={error} />;
   return (
     <div className="ward-details-inner">
       <div className="preview-heading">

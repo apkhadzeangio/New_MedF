@@ -109,8 +109,8 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
         )}
       </div>
       {(header.loading || histories.loading) && <div className="panel-skeleton" role="status">იტვირთება…</div>}
-      {(header.error || (patient && patient.id !== patientId)) && <ReadError label="პაციენტის ბარათი" retry={header.retry} />}
-      {(histories.error || (histories.data && histories.data.patientId !== patientId)) && <ReadError label="ისტორიები" retry={histories.retry} />}
+      {(header.error || (patient && patient.id !== patientId)) && <ReadError label="პაციენტის ბარათი" retry={header.retry} reason={header.error} />}
+      {(histories.error || (histories.data && histories.data.patientId !== patientId)) && <ReadError label="ისტორიები" retry={histories.retry} reason={histories.error} />}
       {hasIdentity && !selected && <div role="alert" className="alert-error">პალატიდან ისტორია ვერ დადასტურდა.{" "}
         {episodes.length ? "აირჩიეთ ისტორია." :
           <button type="button" className="clinical-link" onClick={() => choose("all")}>ყველა ჩანაწერის ნახვა</button>}

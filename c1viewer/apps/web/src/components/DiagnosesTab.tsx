@@ -69,7 +69,7 @@ export function DiagnosesTab({
     );
   }
 
-  if (error) return <ReadError label="დიაგნოზები" retry={retry} />;
+  if (error) return <ReadError label="დიაგნოზები" retry={retry} reason={error} />;
 
   if (items.length === 0) {
     return (

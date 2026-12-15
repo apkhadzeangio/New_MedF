@@ -303,3 +303,5 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .topbar-logout:hover,
 .topbar-logout:focus-visible { background: rgba(255, 255, 255, 0.12); }
 @media print { .topbar-logout { display: none; } }
+
+.read-error-reason { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-muted, #64748b); }

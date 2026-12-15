@@ -62,7 +62,7 @@ export function LabsTab({ result, episodes, all, onShowAllEpisodes, initialFilte
 
 
   if (result.loading) return <div className="panel-skeleton" role="status">ანალიზები იტვირთება…</div>;
-  if (result.error) return <ReadError label="ანალიზები" retry={result.retry} />;
+  if (result.error) return <ReadError label="ანალიზები" retry={result.retry} reason={result.error} />;
 
   const rows = model[filter].filter(({ group }) => group.parameterName.toLowerCase().includes(search.trim().toLowerCase()));
   const opened = rows.find(r => r.group.rowKey === selected);

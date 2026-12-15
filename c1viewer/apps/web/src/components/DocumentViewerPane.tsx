@@ -236,7 +236,7 @@ export function DocumentViewerPane({
     }
     if (error) {
       return (
-        <ReadError label="დოკუმენტი" retry={retry} />
+        <ReadError label="დოკუმენტი" retry={retry} reason={error} />
       );
     }
     if (!detail) return null;
