@@ -33,7 +33,7 @@ export function PatientQuickActions({
           target="_blank"
           rel="noopener noreferrer"
           title={link.title}
-          aria-label={`${link.label} — იხსნება ახალ ჩანართში (ramaz.ge)`}
+          aria-label={`${link.label} — იხსნება ახალ ფანჯარაში`}
         >
           <span>{link.label}</span>
           <span className="quick-action-ext" aria-hidden="true">↗</span>

@@ -1,0 +1,189 @@
+/* Sprint 4: Dedicated multi-page clinical print stylesheet for Ward, Overview, CDA Docs, and Labs. */
+@media print {
+  @page { margin: 10mm; }
+
+  html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 10pt !important;
+    line-height: 1.38 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide all interactive navigation, filter, refresh, preset modal, and non-clinical UI chrome */
+  .skip-link,
+  .topbar,
+  .ward-toolbar,
+  .ward-room-strip,
+  .ward-filter-note,
+  .ward-footer,
+  .ward-star-btn,
+  .ward-refresh-btn,
+  .ward-details,
+  .patient-nav-row,
+  .tabs-bar,
+  .patient-quick-actions,
+  .back-to-ward-btn,
+  .episode-picker,
+  .btn-open-preset-filler,
+  .preset-modal-backdrop,
+  .document-modes,
+  .doc-groups-toolbar,
+  .doc-group-toggle,
+  .doc-viewer-actions,
+  .doc-wide-suggest-banner,
+  .document-back,
+  .labs-toolbar,
+  .lab-shortcuts-bar,
+  .diag-toolbar,
+  .ov-extra-abnormal-btn,
+  .summary-jump-btn,
+  .refresh-progress-bar,
+  .slow-loading-hint,
+  .read-error,
+  .ward-freshness-pill,
+  .summary-panel .clinical-link,
+  .print-action-btn {
+    display: none !important;
+  }
+
+  .main-container, .tab-content-area, .ward-body {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Unstick and unclip every clinical container so page 2+ never truncates */
+  .patient-context,
+  .labs-inspector-pane,
+  .timeline-viewer-col {
+    position: static !important;
+    top: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .summary-panel,
+  .ward-card-shell,
+  .patient-card-shell,
+  .document-scroll,
+  .doc-viewer-body,
+  .doc-viewer-header,
+  .labs-matrix-wrap,
+  .diag-table-wrap,
+  .cda-table-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border-color: #999999 !important;
+  }
+
+  /* Reset flex-column cards/modals to block so Chromium/Firefox paginate multi-page CDA docs */
+  .doc-viewer-card,
+  .doc-modal-dialog {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    box-shadow: none !important;
+  }
+  .doc-modal-dialog { border: 0 !important; }
+  .doc-viewer-card { border-color: #999999 !important; }
+
+  /* Open CDA / Operative Protocol prints full width without side list rail */
+  .document-layout.with-document {
+    display: block !important;
+    grid-template-columns: 1fr !important;
+  }
+  .document-layout.with-document .document-scroll {
+    display: none !important;
+  }
+  .document-layout.with-document .document-reader {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  /* Expanded CDA document modal prints full-width with patient identity bar across pages */
+  body:has(.doc-modal-backdrop) #root {
+    display: none !important;
+  }
+  .doc-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  .doc-modal-body {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .print-only-patient-bar {
+    display: block !important;
+    font-size: 11pt;
+    font-weight: 700;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+    border-bottom: 1.5px solid #222222;
+    color: #111111;
+  }
+
+  /* Single-column clean overview & labs print layout */
+  .overview-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-areas: "diag" "proc" "labs" "docs" !important;
+  }
+  .labs-split {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Unwrap truncated patient names, episode headers, and diagnoses */
+  .patient-title,
+  .episode-line,
+  .episode-line strong,
+  .ward-diag-btn,
+  .ward-diag-text,
+  .ward-patient-name,
+  .ward-signal-text,
+  .ov-diag-primary strong {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    -webkit-line-clamp: unset !important;
+    max-height: none !important;
+  }
+
+  /* Multi-page table pagination: break-inside only on atomic rows/cards, never page-spanning wrappers */
+  .ward-table tbody tr.ward-row { height: auto !important; }
+  .ward-table tbody tr.ward-row > td { white-space: normal !important; overflow: visible !important; }
+  thead { display: table-header-group; }
+  tr,
+  .lab-chart-card,
+  .diag-summary-card,
+  .doc-group-item,
+  .ov-proc-btn,
+  .ov-doc-btn {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Monochrome clinic laser printer legibility: borders + bold on clinical status/abnormal cues */
+  .result-flag,
+  .ward-signal-pill,
+  .ward-room-chip,
+  .ward-po-pill,
+  .ward-discharge-pill,
+  .lab-flag-badge {
+    border: 1px solid #444444 !important;
+  }
+  :is(.result-flag, .ward-signal-pill, .lab-flag-badge, .val-cell):is(.is-high, .is-low, .is-abnormal, .is-danger, .is-attention) {
+    border: 1px solid #333333 !important;
+    font-weight: 700 !important;
+    color: #111111 !important;
+  }
+}

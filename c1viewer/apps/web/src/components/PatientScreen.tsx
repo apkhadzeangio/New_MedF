@@ -151,13 +151,14 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
         {(showTabs || showQuickActions) && (
           <div className="patient-nav-row">
             {showTabs && (
-              <nav className="tabs-bar" aria-label="პაციენტის ჩანართები">
+              <div className="tabs-bar" role="tablist" aria-label="პაციენტის განყოფილებები">
                 {(Object.keys(TABS) as PatientTabKey[]).map(tab => (
-                  <button type="button" key={tab} aria-pressed={activeTab === tab}
+                  <button type="button" key={tab} id={`patient-tab-${tab}`} role="tab" aria-selected={activeTab === tab}
+                    aria-controls="patient-tabpanel"
                     className={`tab-btn ${activeTab === tab ? "is-active" : ""}`}
                     onClick={() => { setLabTarget({}); setActiveTab(tab); window.scrollTo(0, 0); }}>{TABS[tab]}</button>
                 ))}
-              </nav>
+              </div>
             )}
             {showQuickActions && validPatient && (
               <PatientQuickActions
@@ -190,8 +191,9 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
         </div>
       )}
 
-      {hasIdentity && selected && (
+      {hasIdentity && selected && validPatient && (
         <EpisodeView key={selected} patientId={patientId} episodeId={selected === "all" ? null : selected}
+          patientPrintLabel={[validPatient.fullName, validPatient.birthDateFormatted, episode ? `ისტ. ${episode.number}` : ""].filter(Boolean).join(" · ")}
           activeEpisode={episode} episodes={episodes} activeTab={activeTab} onShowAll={() => choose("all")}
           requestedDoc={requestedDoc} labTarget={labTarget}
           showLabs={(filter, row) => { setLabTarget({ filter, row }); setActiveTab("labs"); }}
@@ -207,7 +209,7 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
 
 function PatientStageSkeleton({ activeTab, onRetry }: { activeTab: PatientTabKey; onRetry: () => void }) {
   return (
-    <div className="tab-content-area">
+    <div className="tab-content-area" role="tabpanel" id="patient-tabpanel" aria-labelledby={`patient-tab-${activeTab}`}>
       {activeTab === "overview" ? (
         <div className="overview-grid">
           <section className="summary-panel overview-area-diag">
@@ -252,6 +254,7 @@ function EpisodeLine({ episode: e }: { episode: EpisodeSummary }) {
 interface EpisodeViewProps {
   patientId: string;
   episodeId: string | null;
+  patientPrintLabel: string;
   activeEpisode?: EpisodeSummary;
   episodes: EpisodeSummary[];
   activeTab: PatientTabKey;
@@ -264,7 +267,7 @@ interface EpisodeViewProps {
 }
 
 function EpisodeView({
-  patientId, episodeId, activeEpisode, episodes, activeTab, onShowAll,
+  patientId, episodeId, patientPrintLabel, activeEpisode, episodes, activeTab, onShowAll,
   requestedDoc, labTarget, showLabs, showDiagnoses, open,
 }: EpisodeViewProps) {
   const needsSummaryDocs = activeTab === "overview" || activeTab === "diagnoses";
@@ -323,7 +326,7 @@ function EpisodeView({
   const onShowAllEpisodes = episodeId && episodes.length > 1 ? onShowAll : undefined;
 
   return (
-    <div className="tab-content-area">
+    <div className="tab-content-area" role="tabpanel" id="patient-tabpanel" aria-labelledby={`patient-tab-${activeTab}`}>
       {activeTab === "overview" ? (
         <OverviewTab docs={overviewDocs} labs={overviewLabs} diagnoses={diagnoses}
           episodes={episodes} episode={activeEpisode} all={!episodeId}
@@ -338,7 +341,8 @@ function EpisodeView({
         </>
       ) : null}
       <DocumentsTab key={requestedDoc.revision} initialDoc={requestedDoc.id} active={activeTab === "documents"}
-        docs={fullDocs} previewDocs={summaryDocs.data?.documents} showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
+        docs={fullDocs} previewDocs={summaryDocs.data?.documents} patientPrintLabel={patientPrintLabel}
+        showEpisodeBadge={!episodeId} onShowAllEpisodes={onShowAllEpisodes} />
     </div>
   );
 }

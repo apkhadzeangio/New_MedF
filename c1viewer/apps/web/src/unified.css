@@ -1,0 +1,258 @@
+/* Sprint 4: Unified clinical design tokens, bundled Noto Sans Georgian fonts, WCAG AA, and ergonomics. */
+
+/* Noto Sans Georgian, bundled offline (SIL Open Font License: src/fonts/NotoSansGeorgian-OFL.txt) */
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-georgian-400-normal.woff2") format("woff2");
+  unicode-range: U+0589,U+10A0-10FF,U+1C90-1CBA,U+1CBD-1CBF,U+205A,U+2D00-2D2F,U+2E31;
+}
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-georgian-600-normal.woff2") format("woff2");
+  unicode-range: U+0589,U+10A0-10FF,U+1C90-1CBA,U+1CBD-1CBF,U+205A,U+2D00-2D2F,U+2E31;
+}
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-georgian-700-normal.woff2") format("woff2");
+  unicode-range: U+0589,U+10A0-10FF,U+1C90-1CBA,U+1CBD-1CBF,U+205A,U+2D00-2D2F,U+2E31;
+}
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Noto Sans Georgian";
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/noto-sans-georgian-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root {
+  --font-sans: "Noto Sans Georgian", "BPG Arial", "DejaVu Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Shared clinical palette (parity with Django unified-ui.css) */
+  --clin-bg: #f3f5f8;
+  --clin-surface: #ffffff;
+  --clin-surface-subtle: #f8fafc;
+  --clin-border: #cbd5e1;
+  --clin-border-subtle: #e2e8f0;
+  --clin-ink: #142c40;
+  --clin-muted: #4a6173;
+  --clin-primary: #12538a;
+  --clin-primary-soft: #e9f3ff;
+  --clin-normal: #14634b;
+  --clin-normal-bg: #eaf7f0;
+  --clin-normal-border: #a7f3d0;
+  --clin-attention: #854500;
+  --clin-attention-bg: #fff2d8;
+  --clin-attention-border: #f5d08a;
+  --clin-danger: #a31d2c;
+  --clin-danger-bg: #fdecef;
+  --clin-danger-border: #f5b8c2;
+  --clin-info: #0c5686;
+  --clin-info-bg: #e8f4fd;
+  --clin-info-border: #b6dcf7;
+  --clin-neutral: #435666;
+  --clin-neutral-bg: #f1f5f9;
+  --clin-neutral-border: #cbd5e1;
+  --clin-icu: #8e1f49;
+  --clin-icu-bg: #fceef3;
+  --clin-icu-border: #f0c4d2;
+  --clin-focus: #0066b3;
+  --clin-focus-dark: #7dd3fc;
+
+  --bg: var(--clin-bg);
+  --surface: var(--clin-surface);
+  --surface-subtle: var(--clin-surface-subtle);
+  --border: var(--clin-border);
+  --border-subtle: var(--clin-border-subtle);
+  --text: var(--clin-ink);
+  --text-muted: var(--clin-muted);
+  --primary: var(--clin-primary);
+  --primary-soft: var(--clin-primary-soft);
+  --normal: var(--clin-normal);
+  --normal-bg: var(--clin-normal-bg);
+  --normal-border: var(--clin-normal-border);
+  --attention: var(--clin-attention);
+  --attention-bg: var(--clin-attention-bg);
+  --attention-border: var(--clin-attention-border);
+  --danger: var(--clin-danger);
+  --danger-bg: var(--clin-danger-bg);
+  --danger-border: var(--clin-danger-border);
+  --info: var(--clin-info);
+  --info-bg: var(--clin-info-bg);
+  --info-border: var(--clin-info-border);
+  --neutral-bg: var(--clin-neutral-bg);
+}
+
+/* Safe horizontal overflow prevention preserving position: sticky */
+html, body {
+  overflow-x: clip;
+  font-family: var(--font-sans);
+  background: var(--clin-bg);
+  color: var(--clin-ink);
+}
+code, kbd, pre { font-family: var(--font-mono); }
+
+/* Skip-to-content keyboard landmark */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 10px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--clin-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(20, 44, 64, 0.25);
+}
+.skip-link:focus { top: 8px; }
+main#main-content:focus { outline: none; }
+
+/* Unified high-visibility keyboard focus rings */
+:focus-visible { outline: 2px solid var(--clin-focus) !important; outline-offset: 2px; }
+.topbar :focus-visible { outline-color: var(--clin-focus-dark) !important; }
+:is(.ward-table td, .recent-labs :is(th, td), .doc-group-card, .patient-quick-actions) :is(button, a):focus-visible {
+  outline-offset: -2px !important;
+}
+
+/* ICU color parity with ramaz.ge/board/ */
+.ward-room-chip.is-icu {
+  background: var(--clin-icu-bg);
+  color: var(--clin-icu);
+  border-color: var(--clin-icu-border);
+}
+
+/* WCAG AA contrast hardening (>= 4.5:1) */
+.ward-diag-empty,
+.preset-field-value-box.is-empty-val,
+.timeline-row-btn.is-empty-order .tl-title,
+.sep {
+  color: var(--clin-muted);
+}
+.no-text-badge {
+  color: var(--clin-neutral);
+  background: var(--clin-neutral-bg);
+  border: 1px solid var(--clin-neutral-border);
+}
+.doc-group-item.is-muted {
+  opacity: 1;
+  background: var(--clin-surface-subtle);
+  color: var(--clin-neutral);
+}
+.ward-pill-count { opacity: 1; }
+
+/* 1360x768 desktop density & room/reader recovery */
+.ward-room-toggle {
+  max-width: 155px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ward-room-toggle-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  white-space: nowrap;
+}
+.print-only-patient-bar { display: none; }
+.labs-matrix-wrap, .lab-svg-wrap { -webkit-overflow-scrolling: touch; }
+
+@media (max-width: 1280px) {
+  .ward-toolbar { flex-wrap: wrap; }
+  .ward-search-box { max-width: none; flex: 1 1 180px; min-width: 170px; }
+}
+@media (min-width: 1141px) {
+  .document-scroll, .doc-viewer-card { max-height: calc(100vh - 196px); }
+  .doc-viewer-header { padding: 8px 12px; }
+}
+@media (max-height: 820px) {
+  .preset-modal-backdrop, .doc-modal-backdrop { padding: 10px 12px; }
+  .preset-modal-window, .doc-modal-dialog {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .preset-modal-header { padding: 8px 14px; }
+}
+
+/* Bedside phone (360-430px) & touch ergonomics */
+@media (max-width: 800px) {
+  .doc-modal-dialog { min-width: 0; width: 100%; border-radius: 8px; }
+}
+@media (max-width: 640px) {
+  .topbar-status {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  .topbar-logout { margin-left: 0; }
+  .lab-dynamics-svg { min-width: 520px; width: 100%; height: auto; }
+}
+@media (max-width: 420px) {
+  .readonly-badge { display: none; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  :is(
+    .ward-refresh-btn,
+    .ward-search-clear,
+    .doc-viewer-close,
+    .doc-viewer-expand-btn,
+    .topbar-logout,
+    .back-to-ward-btn,
+    .clinical-link,
+    .print-action-btn
+  ) {
+    min-height: 44px;
+  }
+  :is(.ward-search-clear, .doc-viewer-close) {
+    min-width: 44px;
+  }
+  .ward-search-input { padding-right: 46px; }
+  .ward-search-clear { right: 0; }
+  .search-clear-btn {
+    min-width: 36px;
+    min-height: 36px;
+    background: transparent;
+    border-radius: 6px;
+    position: relative;
+  }
+  .search-clear-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  .skeleton,
+  .sk-bar,
+  .refresh-progress-bar::after,
+  .ward-freshness-pill .freshness-dot {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -12,6 +12,7 @@ import { TimelineTab } from "./TimelineTab.tsx";
 interface Props {
   docs: ReadResult<PatientDocumentsResponse>;
   previewDocs?: MedicalDocumentItem[];
+  patientPrintLabel?: string;
   active: boolean;
   initialDoc?: string;
   showEpisodeBadge: boolean;
@@ -21,7 +22,7 @@ interface Props {
 type DocMode = "grouped" | "timeline" | "protocols";
 
 // Selections and list positions live for one episode. Only an active reader loads a document.
-export function DocumentsTab({ docs, previewDocs, active, initialDoc, showEpisodeBadge, onShowAllEpisodes }: Props) {
+export function DocumentsTab({ docs, previewDocs, patientPrintLabel, active, initialDoc, showEpisodeBadge, onShowAllEpisodes }: Props) {
   const [mode, setMode] = useState<DocMode>("grouped");
   const [category, setCategory] = useState<"all" | DocumentCategoryGe>("all");
   const [showOrders, setShowOrders] = useState(true);
@@ -135,7 +136,7 @@ export function DocumentsTab({ docs, previewDocs, active, initialDoc, showEpisod
         {found && id && (
           <div className="document-reader" ref={reader}>
             <button type="button" className="clinical-link document-back" onClick={close}>← სიაში</button>
-            <DocumentViewerPane key={id} documentId={id} onClose={close} />
+            <DocumentViewerPane key={id} documentId={id} patientPrintLabel={patientPrintLabel} onClose={close} />
           </div>
         )}
       </div>

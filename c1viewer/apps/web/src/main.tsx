@@ -6,6 +6,8 @@ import "./clinical.css";
 import "./loading.css";
 import "./ward.css";
 import "./patient.css";
+import "./unified.css";
+import "./print.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

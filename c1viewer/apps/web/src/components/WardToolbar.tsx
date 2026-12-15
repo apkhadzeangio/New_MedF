@@ -111,7 +111,7 @@ export function WardToolbar({
           <div className="ward-mine-group">
             <button type="button" className={`ward-room-toggle ${hasRoomSelection || roomsOpen || effectiveScope === "pre-op" ? "is-active" : ""}`}
               aria-expanded={roomsOpen} aria-controls="ward-room-strip" title={roomToggleTitle} onClick={onToggleRooms}>
-              <span>{roomToggleLabel}</span>
+              <span className="ward-room-toggle-label">{roomToggleLabel}</span>
               <span aria-hidden="true">{roomsOpen ? "▴" : "▾"}</span>
             </button>
             {hasRoomSelection && (
@@ -135,7 +135,7 @@ export function WardToolbar({
       </div>
 
       {roomsOpen && showRoomsControl && (
-        <div id="ward-room-strip" className="ward-room-strip" aria-label="პალატების ფილტრი">
+        <div id="ward-room-strip" className="ward-room-strip" role="group" aria-label="პალატების ფილტრი">
           {preOpCount > 0 && (
             <>
               <button type="button" className={`filter-pill ${effectiveScope === "in-room" ? "is-active" : ""}`}

@@ -9,11 +9,13 @@ import { ReadError } from "./ReadError.tsx";
 
 interface DocumentViewerPaneProps {
   documentId: string | null;
+  patientPrintLabel?: string;
   onClose?: () => void;
 }
 
 export function DocumentViewerPane({
   documentId,
+  patientPrintLabel,
   onClose,
 }: DocumentViewerPaneProps) {
   const [activeDocId, setActiveDocId] = useState<string | null>(documentId);
@@ -167,6 +169,16 @@ export function DocumentViewerPane({
       </div>
 
       <div className="doc-viewer-actions">
+        {isCurrentLoaded && !loading && !error && (
+          <button
+            type="button"
+            className="doc-viewer-expand-btn print-action-btn"
+            onClick={() => window.print()}
+            title="დოკუმენტის ბეჭდვა"
+          >
+            🖨 ბეჭდვა
+          </button>
+        )}
         {!inModal && canExpandCda && (
           <button
             type="button"
@@ -254,6 +266,7 @@ export function DocumentViewerPane({
             }}
           >
             <div className="doc-modal-dialog">
+              {patientPrintLabel && <div className="print-only-patient-bar">{patientPrintLabel}</div>}
               {renderHeaderContent(true)}
               <div className="doc-modal-body">{renderDocumentBody(true)}</div>
             </div>

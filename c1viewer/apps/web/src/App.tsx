@@ -79,6 +79,7 @@ export function App() {
 
   return (
     <div className="app-layout">
+      <a className="skip-link" href="#main-content">ძირითად შინაარსზე გადასვლა</a>
       <header className="topbar">
         <div className="topbar-brand">
           <button type="button" className="brand-btn" onClick={() => openWard(departmentId)} aria-label="განყოფილების სია">
@@ -96,7 +97,7 @@ export function App() {
         <div className="topbar-search">
           <PatientSearchBar recentPatients={recent} onSelectPatient={openPatient} disableSlashShortcut={!patientId} />
         </div>
-        <div className="topbar-status" role="status">
+        <div className="topbar-status" role="status" aria-live="polite">
           {health === "ready" ? <details className="system-health">
               <summary className="cache-indicator is-ready">● ბაზა მზადაა</summary>
               {counts && <div>სისტემის მდგომარეობა · {counts.patients} პაციენტი · {counts.cards} ისტორია</div>}
@@ -107,7 +108,7 @@ export function App() {
             title="1C-დან გასვლა — ბოლოს ნანახი პაციენტები და დრაფტები ამ კომპიუტერიდან წაიშლება">გასვლა</a>}
         </div>
       </header>
-      <main className="main-container">
+      <main id="main-content" tabIndex={-1} className="main-container">
         {patientId ? (
           <PatientScreen key={`${patientId}:${entry ?? "direct"}`} patientId={patientId}
             initial={visit?.target ?? (entry ? { episodeId: null } : {})}
