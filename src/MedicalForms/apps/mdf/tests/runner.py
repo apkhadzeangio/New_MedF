@@ -6,6 +6,8 @@ HTTP checks start failing for no reason in the code. This runner freezes
 django.utils.timezone.now (and so localdate) at noon of the module's TODAY for every
 test class in such a module, including setUpClass / setUpTestData.
 
+Any other test module can opt in the same way by defining TODAY (a date) and FREEZE_CLOCK = True.
+
 Modules that also read the real date themselves (datetime.date.today(), datetime.now())
 are left alone: freezing only timezone.now would put them out of step.
 """
@@ -32,7 +34,8 @@ def pinned_day(module):
     name = getattr(module, '__name__', '')
     if name not in _pinned:
         day = getattr(module, 'TODAY', None)
-        ok = name.startswith(FROZEN_MODULE_PREFIX) and isinstance(day, datetime.date)
+        opted_in = name.startswith(FROZEN_MODULE_PREFIX) or getattr(module, 'FREEZE_CLOCK', False) is True
+        ok = opted_in and isinstance(day, datetime.date)
         if ok and name not in _REAL_CLOCK_HARMLESS:
             try:
                 ok = not _REAL_CLOCK_RE.search(inspect.getsource(module))

@@ -1,9 +1,16 @@
 """Tests for Pre-op peer-review clinical safety sprints 1-5."""
 
+import datetime
+
 from django.test import Client
 from django.urls import reverse
 
 from .helpers import PrivateMediaTest
+
+# Planned surgery dates below are early/mid December 2026; the views reject past dates, so the
+# test runner (tests/runner.py) keeps timezone.now on this day for every test in the module.
+TODAY = datetime.date(2026, 12, 1)
+FREEZE_CLOCK = True
 
 
 class PreopClaudePeerReviewFixesTests(PrivateMediaTest):
