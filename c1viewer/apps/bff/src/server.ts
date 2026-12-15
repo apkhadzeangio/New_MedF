@@ -15,6 +15,8 @@ import { registerWardRoutes } from "./routes/wards.ts";
 import { registerPresetRoutes } from "./routes/presets.ts";
 import { registerTitleSheetRoutes } from "./routes/titleSheet.ts";
 import { registerPrintLayoutRoutes } from "./routes/printLayouts.ts";
+import { registerClinicalStatusRoutes } from "./routes/clinicalStatus.ts";
+import { registerWardMovementRoutes } from "./routes/wardMovements.ts";
 
 export function buildServer() {
   const odataUrl = process.env.ODATA_URL ?? "";
@@ -83,6 +85,8 @@ export function buildServer() {
   registerPresetRoutes(app, { cache, presets });
   registerTitleSheetRoutes(app, { cache, odata });
   registerPrintLayoutRoutes(app, { cache, odata });
+  registerWardMovementRoutes(app, { cache, odata });
+  registerClinicalStatusRoutes(app, { cache, odata });
 
   // Serve built React SPA (`apps/web/dist`) directly from BFF (:3001) for single-port IT/clinic deployment
   const webDistDir = path.resolve(import.meta.dirname, "../../web/dist");

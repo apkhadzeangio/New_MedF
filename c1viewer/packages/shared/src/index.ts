@@ -13,3 +13,5 @@ export * from "./mxl/v8Container.ts";
 export * from "./mxl/mxlParser.ts";
 export * from "./mxl/mxlToHtml.ts";
 export * from "./mxl/full1cData.ts";
+export * from "./clinicalStatusTypes.ts";
+
