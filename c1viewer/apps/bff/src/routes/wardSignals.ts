@@ -1,9 +1,16 @@
 import {
   EMPTY_GUID,
+  EXCLUDED_OP_TEMPLATE_RE,
   LAB_SYSTEM_USER_ID,
+  OPERATION_PROTOCOL_ANESTHESIA_RE,
+  OPERATION_PROTOCOL_PRIMARY_RE,
+  PREOP_DOC_RE,
+  classifyOperationTemplate,
+  diffTbilisiCalendarDays,
   formatDateGe,
   formatTimeGe,
-  isEmpty1cDate,
+  parse1cTbilisiMs,
+  tbilisiDayKey,
   type DocumentCategoryGe,
   type WardLabBadgeSummary,
   type WardNewDocsSummary,
@@ -17,18 +24,22 @@ import { isServiceOrderTemplate } from "./documentServices.ts";
 import { isWardLabDocRow } from "./wardLabSignals.ts";
 
 export {
+  EXCLUDED_OP_TEMPLATE_RE,
+  OPERATION_PROTOCOL_ANESTHESIA_RE,
+  OPERATION_PROTOCOL_PRIMARY_RE,
+  PREOP_DOC_RE,
+  classifyOperationTemplate,
+  diffTbilisiCalendarDays,
+  parse1cTbilisiMs,
+  tbilisiDayKey,
+};
+
+export {
   buildWardLabSummary,
   emptyWardLabSummary,
   isWardLabDocRow,
   selectEpisodeRecentLabDocs,
 } from "./wardLabSignals.ts";
-
-export const PREOP_DOC_RE = /წინასაოპერაციო|წინსაოპერაციო|ოპერაციისთვის მომზადების/i;
-export const OPERATION_PROTOCOL_PRIMARY_RE =
-  /ოპერაციის ოქმი|კატლაბ|კათ\.?\s*ლაბ|ჩარევის ოქმი|აბლაციის ოქმი|დეფიბრილატორის იმპლანტაცი|კათეტერის იმპლანტაცია/i;
-export const OPERATION_PROTOCOL_ANESTHESIA_RE =
-  /ანესთეზიის ოქმი|გაუტკივარების ოქმი|ვენური ანესთეზია/i;
-const EXCLUDED_OP_TEMPLATE_RE = /საოპერაციო ბრიგადა/i;
 
 export const DISCHARGE_PREP_DOC_RE =
   /(?:ფორმა\s*(?:N\s*)?IV[–-]100|ფორმა\s*100|გაწერის ეპიკრიზი|რეკომენდაციები გაწერისას)/i;
@@ -36,16 +47,7 @@ export const DISCHARGE_PREP_EXCLUDE_RE =
   /\bER\b|გადაყვანის|ეტაპური|წინასაოპერაციო|სიკვდილის|გარდაცვალების/i;
 
 const ALWAYS_HIDDEN_TPL_RE = /^(?:სატესტოო|სატესტო|სატესტო არითმოლოგია)$/i;
-const EXPLICIT_TZ_RE = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
-
-const TBILISI_DAY_FMT = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Tbilisi",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 export interface RawWardEnrichedDocRow {
   Ref_Key: string;
@@ -76,47 +78,6 @@ export interface WardCardSignals {
   dischargePrepDocTimeFormatted: string;
   docSummary: WardNewDocsSummary;
   labSummary: WardLabBadgeSummary;
-}
-
-/**
- * Returns `YYYY-MM-DD` in `Asia/Tbilisi` timezone so POD 0 / `isToday` never drift
- * between `00:00`–`04:00` Tbilisi time on UTC servers.
- */
-export function tbilisiDayKey(dateOrIso: Date | string): string {
-  if (dateOrIso instanceof Date) {
-    return Number.isNaN(dateOrIso.getTime()) ? "" : TBILISI_DAY_FMT.format(dateOrIso);
-  }
-  const s = (dateOrIso ?? "").trim();
-  if (!s || isEmpty1cDate(s)) return "";
-  if (EXPLICIT_TZ_RE.test(s)) {
-    const d = new Date(s);
-    return Number.isNaN(d.getTime()) ? "" : TBILISI_DAY_FMT.format(d);
-  }
-  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m?.[1] ?? "";
-}
-
-/**
- * Parses a 1C timestamp into epoch ms, interpreting naive 1C timestamps as `Asia/Tbilisi` (+04:00).
- */
-export function parse1cTbilisiMs(iso: string | null | undefined): number {
-  const s = (iso ?? "").trim();
-  if (!s || isEmpty1cDate(s)) return Number.NaN;
-  if (EXPLICIT_TZ_RE.test(s)) return Date.parse(s);
-  return Date.parse(`${s}+04:00`);
-}
-
-function dayKeyToUtcMs(dayKey: string): number {
-  const m = dayKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return Number.NaN;
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-
-export function diffTbilisiCalendarDays(fromIso: string, now: Date): number {
-  const fromUtc = dayKeyToUtcMs(tbilisiDayKey(fromIso));
-  const toUtc = dayKeyToUtcMs(tbilisiDayKey(now));
-  if (!Number.isFinite(fromUtc) || !Number.isFinite(toUtc)) return Number.NaN;
-  return Math.floor((toUtc - fromUtc) / DAY_MS);
 }
 
 /**
@@ -190,7 +151,7 @@ function resolveDocAuthor(
 
 function attendingDocRank(tplName: string): number {
   if (/მკურნალი ექიმის ჩანაწერი/i.test(tplName)) return 4;
-  if (OPERATION_PROTOCOL_PRIMARY_RE.test(tplName) && !PREOP_DOC_RE.test(tplName)) return 3;
+  if (classifyOperationTemplate(tplName) === "primary-op") return 3;
   if (/წინასაოპერაციო ეპიკრიზი/i.test(tplName)) return 2;
   if (/დღიური/i.test(tplName)) return 1;
   return 0;
@@ -244,22 +205,19 @@ export function buildWardCardSignals(params: {
 
     const docDay = tbilisiDayKey(doc.Date);
     const docMs = parse1cTbilisiMs(doc.Date);
+    const opClass = classifyOperationTemplate(rawTpl);
 
-    if (PREOP_DOC_RE.test(rawTpl) && (!newestPreOpDate || (doc.Date ?? "") > newestPreOpDate)) {
+    if (opClass === "pre-op" && (!newestPreOpDate || (doc.Date ?? "") > newestPreOpDate)) {
       newestPreOpDate = doc.Date;
     }
 
     if (
-      !PREOP_DOC_RE.test(rawTpl) &&
-      !EXCLUDED_OP_TEMPLATE_RE.test(rawTpl) &&
+      (opClass === "primary-op" || opClass === "anesthesia-op") &&
       docDay &&
       (doc.Posted || docDay <= todayTbilisi)
     ) {
-      if (OPERATION_PROTOCOL_PRIMARY_RE.test(rawTpl)) {
-        primaryOps.push({ doc, tpl: rawTpl, day: docDay });
-      } else if (OPERATION_PROTOCOL_ANESTHESIA_RE.test(rawTpl)) {
-        anesthesiaOps.push({ doc, tpl: rawTpl, day: docDay });
-      }
+      if (opClass === "primary-op") primaryOps.push({ doc, tpl: rawTpl, day: docDay });
+      else anesthesiaOps.push({ doc, tpl: rawTpl, day: docDay });
     }
 
     if (
@@ -309,8 +267,8 @@ export function buildWardCardSignals(params: {
 
   const lastOp = effectiveOps[0] ?? null;
   const lastOperationDate = lastOp?.doc.Date ?? null;
-  const rawPod = lastOperationDate ? diffTbilisiCalendarDays(lastOperationDate, now) : Number.NaN;
-  const postOpDays = Number.isFinite(rawPod) ? Math.max(0, rawPod) : null;
+  const rawPod = lastOperationDate ? diffTbilisiCalendarDays(lastOperationDate, now) : null;
+  const postOpDays = rawPod !== null ? Math.max(0, rawPod) : null;
   const preOpDocNewerThanLastOp = Boolean(
     newestPreOpDate && (!lastOperationDate || newestPreOpDate > lastOperationDate)
   );

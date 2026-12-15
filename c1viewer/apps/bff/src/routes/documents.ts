@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   EMPTY_GUID,
   buildOrderSummaryText,
+  classifyOperationTemplate,
   formatDateGe,
   formatTimeGe,
   isTechnicalTemplateNomenclature,
@@ -43,6 +44,7 @@ export const OVERVIEW_DOCUMENT_CATEGORIES: readonly DocumentCategoryGe[] = [
   "ექიმის ჩანაწერი",
   "კვლევა",
   "ოპერაცია და ანესთეზია",
+  "პროცედურა",
   "კონსულტაცია",
   "ეპიკრიზი და გაწერა",
 ] as const;
@@ -55,7 +57,6 @@ const SUMMARY_SELECT_FIELDS = [
   "ШаблонМедицинскогоДокумента_Key", "CDAДокумент_Key",
   "бит_Автор_Key", "Ответственный_Key", "Posted",
 ];
-
 const FULL_SELECT_FIELDS = [...SUMMARY_SELECT_FIELDS, "НазначенныеУслуги"];
 
 interface RawMedicalDocListRow {
@@ -76,9 +77,12 @@ function isUntemplatedNonCda(d: MedicalDocumentItem): boolean {
 }
 
 /**
- * Selects the lightweight Overview document subset from ALL visible episode docs (already sorted newest-first):
- * newest document for each of the 5 clinical overview categories PLUS newest 5 clinical non-lab/non-order
- * documents (excluding untemplated non-CDA rows). Falls back to newest 4 non-lab docs if none match.
+ * Selects the lightweight Overview document subset from ALL visible episode docs (sorted newest-first):
+ * - newest 1 doc per clinical overview category (incl. პროცედურა)
+ * - newest 5 performed operation/anesthesia protocols (`primary-op` / `anesthesia-op`) + newest 1 `pre-op` doc
+ *   so a newer pre-op sheet NEVER evicts an earlier performed operation protocol
+ * - newest 3 `პროცედურა` docs + newest 5 clinical non-lab/non-order/non-untemplated docs
+ * - fallback to newest 4 non-lab docs when empty (order-only episodes).
  */
 export function selectSummaryDocuments(
   sortedNewestFirst: MedicalDocumentItem[]
@@ -90,11 +94,28 @@ export function selectSummaryDocuments(
     if (newestForCat) selectedIds.add(newestForCat.id);
   }
 
+  let opCount = 0;
+  let preOpCount = 0;
+  let procCount = 0;
   let recentCount = 0;
   for (const d of sortedNewestFirst) {
-    if (d.isLab || d.isOrder || isUntemplatedNonCda(d)) continue;
-    selectedIds.add(d.id);
-    if (++recentCount >= 5) break;
+    if (d.isLab) continue;
+    const opClass = classifyOperationTemplate(d.templateName);
+    if ((opClass === "primary-op" || opClass === "anesthesia-op") && opCount < 5) {
+      selectedIds.add(d.id);
+      opCount++;
+    } else if (opClass === "pre-op" && preOpCount < 1) {
+      selectedIds.add(d.id);
+      preOpCount++;
+    }
+    if (d.category === "პროცედურა" && !d.isOrder && procCount < 3) {
+      selectedIds.add(d.id);
+      procCount++;
+    }
+    if (!d.isOrder && !isUntemplatedNonCda(d) && recentCount < 5) {
+      selectedIds.add(d.id);
+      recentCount++;
+    }
   }
 
   if (selectedIds.size === 0) {
@@ -270,49 +291,25 @@ export function registerDocumentRoutes(
       }
 
       allVisible.push({
-        id: r.Ref_Key,
-        date: dateIso,
-        dateFormatted: formatDateGe(dateIso),
-        timeFormatted: formatTimeGe(dateIso),
-        dayKey: dateIso.slice(0, 10),
-        number: (r.Number ?? "").trim(),
-        episodeId: hasCard ? r.МедицинскаяКарта_Key : null,
-        episodeNumber: cardObj?.number ?? "",
-        templateId: r.ШаблонМедицинскогоДокумента_Key ?? EMPTY_GUID,
-        templateName,
-        authorId,
-        authorName,
-        isLab,
-        hasCda,
-        hasText: hasCda || isLab || isOrder,
-        posted: Boolean(r.Posted),
-        category: classification.category,
-        note: "",
-        isOrder: isOrder || undefined,
-        isEmptyOrder,
-        orderSummary,
+        id: r.Ref_Key, date: dateIso,
+        dateFormatted: formatDateGe(dateIso), timeFormatted: formatTimeGe(dateIso),
+        dayKey: dateIso.slice(0, 10), number: (r.Number ?? "").trim(),
+        episodeId: hasCard ? r.МедицинскаяКарта_Key : null, episodeNumber: cardObj?.number ?? "",
+        templateId: r.ШаблонМедицинскогоДокумента_Key ?? EMPTY_GUID, templateName,
+        authorId, authorName, isLab, hasCda,
+        hasText: hasCda || isLab || isOrder, posted: Boolean(r.Posted),
+        category: classification.category, note: "",
+        isOrder: isOrder || undefined, isEmptyOrder, orderSummary,
       });
     }
 
     allVisible.sort((a, b) => b.date.localeCompare(a.date));
     const fetchedAt = new Date(now()).toISOString();
-
-    if (summaryMode) {
-      return {
-        patientId,
-        episodeId: episodeFilter,
-        documents: selectSummaryDocuments(allVisible),
-        summaryOnly: true,
-        totalCount: allVisible.length,
-        fetchedAt,
-      };
-    }
-
     return {
       patientId,
       episodeId: episodeFilter,
-      documents: allVisible,
-      summaryOnly: false,
+      documents: summaryMode ? selectSummaryDocuments(allVisible) : allVisible,
+      summaryOnly: summaryMode,
       totalCount: allVisible.length,
       fetchedAt,
     };
