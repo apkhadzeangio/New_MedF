@@ -12,18 +12,19 @@
         <a class="x-btn" href="{% url 'cases-present' %}?ids={% for c in cases %}{{ c.pk }}{% if not forloop.last %},{% endif %}{% endfor %}" title="ყველა ქვემოთ ჩამოთვლილი ქეისი, სრულ ეკრანზე">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m10 8 5 3-5 3z"/><path d="M8 21h8"/></svg>მოხსენება</a>
         {% endif %}
-        <a class="x-btn primary" href="{% url 'case-new' %}">+ ახალი ქეისი</a>
+        <a class="x-btn primary" href="{% url 'case-new' %}{{ new_case_qs }}">+ ახალი ქეისი</a>
     </div>
 
     <div class="cs-tabs" role="tablist">
         {% for key, label, n in tabs %}
-        <a role="tab" href="?s={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if key == status %}active{% endif %}" aria-selected="{% if key == status %}true{% else %}false{% endif %}">{{ label }} <span>{{ n }}</span></a>
+        <a role="tab" href="?s={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if patient_name %}&patient_name={{ patient_name|urlencode }}{% endif %}" class="{% if key == status %}active{% endif %}" aria-selected="{% if key == status %}true{% else %}false{% endif %}">{{ label }} <span>{{ n }}</span></a>
         {% endfor %}
         <a role="tab" href="{% url 'cases-followup' %}" aria-selected="false">Follow-up{% if followup_n %} <span class="fu-tab-n">{{ followup_n }}</span>{% endif %}</a>
     </div>
 
     <form class="search-box" method="get" role="search">
         <input type="hidden" name="s" value="{{ status }}">
+        {% if patient_name %}<input type="hidden" name="patient_name" value="{{ patient_name }}">{% endif %}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="search" name="q" value="{{ q }}" placeholder="ძებნა: პაციენტი, დიაგნოზი, გადაწყვეტილება" aria-label="ძებნა">
     </form>
@@ -51,7 +52,7 @@
         {% empty %}
         <div class="x-card cs-empty">
             {% if q %}ვერაფერი მოიძებნა.
-            {% elif status == 'open' %}მოსახსენებელი ქეისი ჯერ არ არის. <a href="{% url 'case-new' %}">დაამატეთ პირველი</a> — ფოტოებს ტელეფონიდანვე გადაიღებთ.
+            {% elif status == 'open' %}მოსახსენებელი ქეისი ჯერ არ არის. <a href="{% url 'case-new' %}{{ new_case_qs }}">დაამატეთ პირველი</a> — ფოტოებს ტელეფონიდანვე გადაიღებთ.
             {% else %}აქ ჯერ არაფერია.{% endif %}
         </div>
         {% endfor %}

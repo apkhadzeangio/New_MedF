@@ -1,4 +1,6 @@
 """Vascular conference case list, CRUD, decision, and full-screen presentation views."""
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, F, Prefetch, Q
@@ -11,6 +13,7 @@ from django.views import generic
 from ..board import clean_text, doctors, person_name
 from ..duty import strip_astral
 from ..models import BoardPatient, Case, CasePhoto
+from ..quick_prefill import prefill_case_patient
 from .doppler_views import doppler_view
 from .followups import followup_badge
 from .photos import _date, _photos_by_kind
@@ -58,8 +61,11 @@ class CaseListView(LoginRequiredMixin, generic.TemplateView):
             covers.setdefault(photo.case_id, photo)
         for case in cases:
             case.cover = covers.get(case.pk)
+        patient_name = prefill_case_patient(self.request)
+        new_case_qs = f'?{urlencode({"patient_name": patient_name})}' if patient_name else ''
         ctx.update({
             'cases': cases, 'q': q, 'status': status,
+            'patient_name': patient_name, 'new_case_qs': new_case_qs,
             'tabs': [(key, label, counts.get(key, 0)) for key, label in Case.Status.choices],
             'followup_n': followup_badge(),
             'today': timezone.localdate(),

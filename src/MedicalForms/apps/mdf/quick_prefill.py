@@ -56,6 +56,11 @@ def prefill_consent_patient(request):
     return _clean_line(request.GET.get('patient'), 120)
 
 
+def prefill_case_patient(request):
+    """Return sanitized ``?patient_name=`` string (max 120 chars) for case pages."""
+    return _clean_line(request.GET.get('patient_name'), 120)
+
+
 def search_preop_all_weeks(all_non_archived, ev_by_id, q, limit=25):
     """Find up to ``limit`` non-archived preop patients matching ``q`` across all weeks."""
     needle = (q or '').strip().lower()
