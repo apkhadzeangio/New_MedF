@@ -1,6 +1,6 @@
 /* P1: Official A4 1C Clinic Print Track — Bokhua Letterhead, Form N 108/ნ, MOXCEL, Lab A4, Print Studio */
 
-@page { size: A4 portrait; margin: 10mm 11mm; }
+@page { size: A4 portrait; margin: 10mm; }
 
 .doc-print-letterhead { display: none; }
 
@@ -331,11 +331,17 @@
     background: #fff !important;
   }
   .print-studio-preview .a4-page-break { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; }
+  /* Nothing in the print may be wider than the paper, or Chrome shrinks every page to fit it. */
+  html, body { width: auto !important; min-width: 0 !important; }
+  .print-studio-preview { overflow-x: hidden !important; }
+  .print-studio-preview img, .print-studio-preview table { max-width: 100%; }
+  .print-studio-preview .mxl-x-pic, .print-studio-preview .mxl-x { max-width: none; }
 }
 
-/* 1C-exact MOXCEL sheet (renderMxlExact): geometry comes from the 1C document itself. */
-@page mxl1c { size: A4 portrait; margin: 10mm; }
-.mxl-x-page { page: mxl1c; background: #fff; color: #000; }
+/* 1C-exact MOXCEL sheet (renderMxlExact): geometry comes from the 1C document itself.
+   No named @page here: Chrome scales named pages down when printing to a physical printer
+   (Save as PDF is unaffected), so every print uses the one A4 page with 1C's 10 mm margins. */
+.mxl-x-page { background: #fff; color: #000; }
 .mxl-x-sheet {
   background: #fff;
   color: #000;
@@ -409,8 +415,8 @@
 .lab-matrix-table .is-muted, .lab-matrix-table .is-empty { color: #666; }
 .lab-matrix-table .is-abnormal { font-weight: 700; }
 .lab-matrix-table tr { break-inside: avoid; page-break-inside: avoid; }
-.lab-matrix-col-name { width: 42mm; }
-.lab-matrix-col-norm { width: 20mm; }
-.lab-matrix-col-unit { width: 16mm; }
-.lab-matrix-col-date { width: 18mm; }
+.lab-matrix-col-name { width: 40mm; }
+.lab-matrix-col-norm { width: 18mm; }
+.lab-matrix-col-unit { width: 14mm; }
+.lab-matrix-col-date { width: 16.5mm; }
 .lab-matrix-footer { display: flex; justify-content: space-between; font-size: 8pt; margin-top: 6mm; }
