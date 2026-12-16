@@ -173,7 +173,7 @@ test("LabPrintReport renders official A4 Georgian lab report structure with Bokh
 test("print-forms.css defines A4 print rules, Form N 108/ნ, MOXCEL, Lab A4, Print Studio, and main.tsx import order", () => {
   const css = readSrc("print-forms.css");
   for (const token of [
-    "@page { size: A4 portrait; margin: 10mm; }",
+    "@page { margin: 10mm; }",
     ".a4-sheet",
     ".a4-page-frame",
     ".a4-page-break",

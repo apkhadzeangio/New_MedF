@@ -1,6 +1,6 @@
 /* Sprint 4: Dedicated multi-page clinical print stylesheet for Ward, Overview, CDA Docs, and Labs. */
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
+  @page { margin: 10mm; }
 
   html, body {
     background: #ffffff !important;
