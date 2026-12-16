@@ -21,6 +21,7 @@ import { selectTitleSheetSourceDocs, titleSheetSourceIds } from "./titleSheetSou
 import { useTitleSheetSources } from "./useTitleSheetSources.ts";
 
 const MAX_PARALLEL = 4;
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface HistoryPrintViewProps {
   patient: PatientHeaderResponse;
@@ -81,7 +82,9 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
   useEffect(() => {
     if (!plan) return;
     const ctrl = new AbortController();
-    const slugs = [...new Set(plan.entries.flatMap(e => (e.kind === "template" ? [e.slug] : [])))];
+    // Studies (echo, Doppler, …) print through their own 1C template when it has one.
+    const slugs = [...new Set(plan.entries.flatMap(e =>
+      e.kind === "template" ? [e.slug] : e.kind === "study" && GUID_RE.test(e.doc.templateId) ? [e.doc.templateId.toLowerCase()] : []))];
     const docIds = plan.entries.flatMap(e => (e.kind === "template" || e.kind === "study" || e.kind === "lab-doc" ? [e.doc.id] : []));
     const labIds = new Set(plan.entries.flatMap(e => (e.kind === "lab-doc" ? [e.doc.id] : [])));
     // Stamp + facsimile per performer, fetched once each; a failure prints the sheet without them.
@@ -152,7 +155,9 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
       return "ok";
     }
     if (!d) return "loading";
-    return d.status === "error" ? d.message : "ok";
+    if (d.status === "error") return d.message;
+    if (GUID_RE.test(e.doc.templateId) && !layouts[e.doc.templateId.toLowerCase()]) return "loading";
+    return "ok";
   };
 
   const states = plan ? plan.entries.map(entryState) : [];
@@ -251,6 +256,18 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
                   layout={l.data.layout}
                   values={buildMxlDefaultValues(patient, episode, titleSheet, detail?.full1cFields)}
                   slug={e.slug} cardNumber={cardNumber} documentNumber={e.doc.number || undefined}
+                />
+              </div>
+            );
+          }
+          const studyLayout = layouts[e.doc.templateId.toLowerCase()];
+          if (studyLayout?.status === "ok") {
+            return (
+              <div key={e.key} className="history-print-section">
+                <MxlPrintDocument
+                  layout={studyLayout.data.layout}
+                  values={buildMxlDefaultValues(patient, episode, titleSheet, detail?.full1cFields)}
+                  slug={e.doc.templateId.toLowerCase()} cardNumber={cardNumber} documentNumber={e.doc.number || undefined}
                 />
               </div>
             );
