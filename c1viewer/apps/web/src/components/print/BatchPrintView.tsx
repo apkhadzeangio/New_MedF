@@ -32,6 +32,12 @@ export interface BatchPrintViewProps {
   onReadyChange: (ready: boolean) => void;
 }
 
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The 1C template id a study prints through (its document's template), if it is a real id. */
+function studyTemplateKey(doc: MedicalDocumentItem): string | null {
+  return GUID_RE.test(doc.templateId) ? doc.templateId.toLowerCase() : null;
+}
+
 export function BatchPrintView({
   patient, episode, titleSheetRead, templates, templatesLoading, templatesError, templatesErrorStatus, onRetryTemplates,
   allDocs, docsLoading, docsError, docsErrorStatus, onRetryDocs, studyDocs,
@@ -98,6 +104,9 @@ export function BatchPrintView({
     }
     for (const doc of selectedStudies) {
       if (!docCache[doc.id] && !docErrors[doc.id] && !inFlightRef.current.has(`d:${doc.id}`)) neededDocs.add(doc.id);
+      // Studies (echo, Doppler, …) print through their own 1C template when 1C has one.
+      const key = studyTemplateKey(doc);
+      if (key && !layoutCache[key] && !layoutErrors[key] && !inFlightRef.current.has(`l:${key}`) && !neededLayouts.includes(key)) neededLayouts.push(key);
     }
 
     for (const slug of neededLayouts) {
@@ -165,7 +174,12 @@ export function BatchPrintView({
     layoutCache, layoutErrors, layoutErrorStatuses, docCache, docErrors, docErrorStatuses,
   ]);
 
-  useEffect(() => { onReadyChange(readiness.isReady); }, [onReadyChange, readiness.isReady]);
+  // A study's own 1C template must be loaded (or known to be missing) before printing.
+  const studyLayoutsPending = selectedStudies.some(d => {
+    const key = studyTemplateKey(d);
+    return Boolean(key && !layoutCache[key] && !layoutErrors[key]);
+  });
+  useEffect(() => { onReadyChange(readiness.isReady && !studyLayoutsPending); }, [onReadyChange, readiness.isReady, studyLayoutsPending]);
 
   const retryLayout = useCallback((slug: string) => {
     setLayoutErrors(p => { const n = { ...p }; delete n[slug]; return n; });
@@ -322,12 +336,21 @@ export function BatchPrintView({
             const detail = docCache[doc.id];
             const err = docErrors[doc.id];
             const html = sanitizedStudyHtmlMap[doc.id] ?? "";
+            const key = studyTemplateKey(doc);
+            const studyLayout = key ? layoutCache[key] : undefined;
+            const layoutPending = Boolean(key && !studyLayout && !layoutErrors[key]);
             return (
               <div key={batchStudyKey(doc.id)} className="batch-print-section">
                 {err ? (
                   <div className="batch-print-item-error"><ReadError label={doc.templateName} retry={() => retryDoc(doc.id)} reason={err} status={docErrorStatuses[doc.id]} variant="banner" /></div>
-                ) : !detail ? (
+                ) : !detail || layoutPending ? (
                   <div className="print-studio-status">იტვირთება კვლევის ოქმი: {doc.templateName}…</div>
+                ) : studyLayout ? (
+                  <MxlPrintDocument
+                    layout={studyLayout.layout}
+                    values={buildMxlDefaultValues(patient, episode, titleSheetRead.data, detail.full1cFields)}
+                    slug={key!} cardNumber={cardNumber} documentNumber={doc.number || undefined}
+                  />
                 ) : (
                   <article className="a4-sheet a4-page-frame">
                     <BokhuaPrintHeader barcode={cardBarcode} barcodeLabel={spacedCard || undefined} documentNumber={doc.number || undefined} />
