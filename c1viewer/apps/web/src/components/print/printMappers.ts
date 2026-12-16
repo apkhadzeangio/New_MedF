@@ -37,6 +37,34 @@ function formatSexLong(sex: string | null | undefined): string {
 }
 
 /**
+ * 1C stores the anesthesia kind (`Анестезия`, EnumRef.ВидыАнестезии) as a Russian enum value
+ * ("Местная", "Общая" …); the paper history is in Georgian.
+ */
+const ANESTHESIA_GE: Array<[RegExp, string]> = [
+  [/без\s*анестез|безанестез|не\s*проводил|отсутств|გარეშე/i, "გაუტკივარების გარეშე"],
+  [/комбинир|сочетан|combined|კომბინ/i, "კომბინირებული"],
+  [/спинал|spinal|სპინალ/i, "სპინალური"],
+  [/эпидурал|epidural|ეპიდურ/i, "ეპიდურული"],
+  [/регионар|regional|რეგიონ/i, "რეგიონული"],
+  [/проводник|блокад|გამტარ/i, "გამტარებლობითი"],
+  [/седац|sedat|სედაც/i, "სედაცია"],
+  [/внутривен|intraven|ინტრავენ/i, "ინტრავენური"],
+  [/эндотрахеал|интубац|масочн|ингаляц|общ|наркоз|general|ზოგად/i, "ზოგადი"],
+  [/местн|инфильтрац|аппликац|терминал|local|ადგილობრ/i, "ადგილობრივი"],
+];
+
+/** Georgian name of a 1C anesthesia kind; unknown values are returned unchanged. */
+export function anesthesiaGe(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  for (const [re, ge] of ANESTHESIA_GE) if (re.test(s)) return ge;
+  return s;
+}
+
+/** Template fields that hold 1C enum values and are printed in Georgian. */
+const GEORGIAN_ENUM_FIELDS: Record<string, (v: string) => string> = { анестезия: anesthesiaGe };
+
+/**
  * Merges auto-filled 1C MOXCEL demographic/episode parameters with `full1cFields`.
  * Saved document clinical content takes precedence, while empty identity fields fall back to demographics.
  */
@@ -103,7 +131,8 @@ export function buildMxlDefaultValues(
       const isEmptyString = typeof v === "string" && v.trim() === "";
       const isEmptyArray = Array.isArray(v) && v.length === 0;
       if ((isEmptyString || isEmptyArray) && existingKey && out[existingKey]) continue;
-      out[k] = v;
+      const toGe = typeof v === "string" ? GEORGIAN_ENUM_FIELDS[k.toLowerCase()] : undefined;
+      out[k] = toGe ? toGe(v as string) : v;
       lowerKeyMap.set(k.toLowerCase(), k);
     }
   }
