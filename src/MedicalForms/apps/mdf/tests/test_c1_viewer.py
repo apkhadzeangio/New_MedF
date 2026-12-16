@@ -76,8 +76,18 @@ class C1ViewerProxyTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertEqual(up.call_args.args[0].data, b'{"a": 1}')
 
+    def test_lab_assets_import_staff_only(self):
+        self.login_all()
+        with mock.patch('urllib.request.urlopen') as up:
+            page = self.client.post('/1c/api/print/lab-assets/import', data='{"files": []}',
+                                    content_type='application/json')
+        self.assertEqual(page.status_code, 403)
+        up.assert_not_called()
+
     def test_lab_assets_import_post_allowed_and_size_limited(self):
         self.login_all()
+        self.user.is_staff = True
+        self.user.save()
         with mock.patch('urllib.request.urlopen', return_value=_Resp(b'{"results": []}')) as up:
             page = self.client.post('/1c/api/print/lab-assets/import', data='{"files": []}',
                                     content_type='application/json')

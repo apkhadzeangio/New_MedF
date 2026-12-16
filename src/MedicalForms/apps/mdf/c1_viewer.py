@@ -24,6 +24,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 
 _POST_ALLOWED = re.compile(r'^(api/presets/[^/]+/render|api/print/lab-assets/import)$')
+# The lab stamp and staff signatures printed on every lab sheet: only administrators replace them.
+_STAFF_ONLY_POST = re.compile(r'^api/print/lab-assets/import$')
 _PASS_HEADERS = ('Content-Type', 'Cache-Control')
 _MAX_BODY = 2 * 1024 * 1024
 
@@ -127,6 +129,8 @@ def proxy(request, rest=''):
     if request.method == 'POST':
         if not _POST_ALLOWED.match(rest):
             return HttpResponse(status=405)
+        if _STAFF_ONLY_POST.match(rest) and not (request.user.is_staff or request.user.is_superuser):
+            return JsonResponse({'error': 'ბეჭდისა და ხელმოწერების ატვირთვა მხოლოდ ადმინისტრატორს შეუძლია'}, status=403)
         if len(request.body) > _MAX_BODY:
             return JsonResponse({'error': 'ფაილი ძალიან დიდია'}, status=413)
         body = request.body

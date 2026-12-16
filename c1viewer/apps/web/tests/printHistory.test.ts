@@ -214,3 +214,12 @@ test("diagnostic studies (echo, Doppler, …) print through their own 1C templat
   const batch = readSrc("components/print/BatchPrintView.tsx");
   assert.ok(batch.includes("studyTemplateKey(doc)") && batch.includes("studyLayoutsPending"), "batch print uses the 1C template too");
 });
+
+test("lab sheets without a named performer only need the stamp; asset upload is for administrators", () => {
+  const view = readSrc("components/print/HistoryPrintView.tsx");
+  assert.ok(view.includes('labPerformers[id]!.trim() !== "" && !a.facsimile'), "unknown performer does not block printing");
+  const panel = readSrc("components/print/LabAssetsPanel.tsx");
+  assert.ok(panel.includes("unknownCount"));
+  const proxy = fs.readFileSync(path.resolve(WEB_SRC, "../../../../src/MedicalForms/apps/mdf/c1_viewer.py"), "utf8");
+  assert.match(proxy, /_STAFF_ONLY_POST/);
+});

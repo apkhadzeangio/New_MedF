@@ -152,9 +152,10 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labPerformersKey, assetsVersion]);
+  // A sheet whose performer 1C does not name cannot get a facsimile: only the stamp is required.
   const labAssetsMissing = Object.keys(labPerformers).some(id => {
     const a = labAssets[id];
-    return Boolean(a && (!a.stamp || !a.facsimile));
+    return Boolean(a && (!a.stamp || (labPerformers[id]!.trim() !== "" && !a.facsimile)));
   });
 
   const entryState = (e: HistoryPrintEntry): "loading" | "ok" | string => {

@@ -26,6 +26,8 @@ export function LabAssetsPanel({ performers, onChanged }: {
 
   const have = new Set((status?.facsimiles ?? []).map(norm));
   const needed = [...new Set(performers.map(norm).filter(Boolean))];
+  // Lab results whose performer 1C does not name print without a facsimile (nothing to upload).
+  const unknownCount = performers.filter(p => !norm(p)).length;
   const missing = needed.filter(p => !have.has(p));
   const complete = Boolean(status?.stamp) && missing.length === 0;
 
@@ -62,12 +64,19 @@ export function LabAssetsPanel({ performers, onChanged }: {
           {[!status.stamp ? "ლაბორატორიის ბეჭედი" : "", ...missing.map(p => `ხელმოწერა — ${p}`)].filter(Boolean).join("; ")}.
           <br />
           ატვირთეთ ამ ლაბორანტის 1C-დან შენახული ნებისმიერი ანალიზი (.mxl): ბეჭედი და ხელმოწერა სერვერზე შეინახება და ყველა ბეჭდვას გაჰყვება.
+          (ატვირთვა მხოლოდ ადმინისტრატორს შეუძლია.)
         </div>
       )}
       <label className="lab-assets-upload">
         <input type="file" accept=".mxl" multiple disabled={busy} onChange={e => { void upload(e.target.files); e.target.value = ""; }} />
         {busy ? "იტვირთება…" : "1C-დან შენახული ანალიზის (.mxl) ატვირთვა"}
       </label>
+      {unknownCount > 0 && (
+        <div className="lab-assets-missing">
+          {unknownCount} ანალიზს 1C-ში შემსრულებელი არ აქვს მითითებული: ის ბეჭდით, მაგრამ ხელმოწერის გარეშე დაიბეჭდება.
+          ხელმოწერისთვის 1C-ში ანალიზს შემსრულებელი უნდა მიეთითოს.
+        </div>
+      )}
       {message && <pre className="lab-assets-result">{message}</pre>}
     </div>
   );
