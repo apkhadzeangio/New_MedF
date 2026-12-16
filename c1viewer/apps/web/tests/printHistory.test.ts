@@ -72,7 +72,7 @@ test("one-click history print is wired: patient button → Print Studio history 
   assert.ok(view.includes("history-print-section"));
   const css = readSrc("print-forms.css");
   assert.match(css, /\.history-print-section\s*\{\s*break-after:\s*page/);
-  assert.match(css, /@page mxl1c/);
+  assert.doesNotMatch(css, /@page mxl1c|page: mxl1c/, "no named page: physical printers shrink named pages");
 });
 
 test("title sheet is filled from F-100, the admission note and the operation protocols", async () => {
