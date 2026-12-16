@@ -92,6 +92,8 @@ export interface MxlStyle {
   vAlign?: MxlVAlign;
   wrap?: boolean;
   fillType?: MxlFillType;
+  /** Index into `MxlLayout.formats` (1C format string, e.g. `ДФ=dd.MM.yyyy`). */
+  formatIndex?: number;
 }
 
 export interface MxlCell {
@@ -120,6 +122,44 @@ export interface MxlRow {
   index: number;
   styleIndex: number;
   cells: MxlCell[];
+  /** Fixed row height in 1C internal units (1/4 pt); absent = automatic height. */
+  height?: number;
+}
+
+/** Embedded raster picture (logo, barcode) stored inside a MOXCEL document. */
+export interface MxlPicture {
+  mime: "image/png" | "image/jpeg" | "image/gif" | "image/bmp";
+  base64: string;
+  widthPx?: number;
+  heightPx?: number;
+}
+
+/**
+ * A picture drawing anchored to the cell grid. Coordinates are 0-based column/row
+ * indices plus offsets inside that cell (x offsets in 1/2 column units, y offsets in 1/4 pt).
+ */
+export interface MxlDrawing {
+  pictureIndex: number;
+  left: number;
+  top: number;
+  leftOffset: number;
+  topOffset: number;
+  right: number;
+  bottom: number;
+  rightOffset: number;
+  bottomOffset: number;
+  /** 0 = stretch, other values keep the picture's proportions. */
+  sizeMode?: number;
+}
+
+/** Page setup of the 1C spreadsheet (margins in mm). */
+export interface MxlPageSetup {
+  landscape: boolean;
+  scalePercent: number;
+  marginLeftMm: number;
+  marginTopMm: number;
+  marginRightMm: number;
+  marginBottomMm: number;
 }
 
 export interface MxlLayout {
@@ -131,6 +171,15 @@ export interface MxlLayout {
   styles: MxlStyle[];
   fonts: MxlFont[];
   parameters: string[];
+  /** Format strings referenced by `MxlStyle.formatIndex`. */
+  formats?: string[];
+  pictures?: MxlPicture[];
+  drawings?: MxlDrawing[];
+  /** Named drawings (e.g. `КартинкаШтрихкода`) → index into `drawings`. */
+  namedDrawings?: Record<string, number>;
+  page?: MxlPageSetup;
+  /** Total row count declared by the document (rows past the last stored row are empty). */
+  declaredRowCount?: number;
 }
 
 export type MxlFieldValue = string | boolean | Record<string, string>[];
@@ -142,7 +191,8 @@ export type PrintTemplateSlug =
   | "catlab2"
   | "opnew"
   | "diary"
-  | "f100a";
+  | "f100a"
+  | "echo";
 
 export interface PrintTemplateSummary {
   slug: PrintTemplateSlug;

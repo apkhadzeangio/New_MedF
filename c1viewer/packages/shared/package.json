@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./cda": "./src/cda/decodeCda.ts"
+    "./cda": "./src/cda/decodeCda.ts",
+    "./c1-header": "./src/mxl/c1Header.ts",
+    "./title-sheet-108": "./src/mxl/titleSheet108.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

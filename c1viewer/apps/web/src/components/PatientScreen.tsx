@@ -47,7 +47,7 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
   const [picked, setPicked] = useState<string | null | undefined>(initial.episodeId);
   const [activeTab, setActiveTab] = useState<PatientTabKey>(initial.tab ?? "overview");
   const [preset, setPreset] = useState(false);
-  const [printStudio, setPrintStudio] = useState(false);
+  const [printStudio, setPrintStudio] = useState<false | "forms" | "history">(false);
   const [requestedDoc, setRequestedDoc] = useState({ id: initial.documentId, revision: 0 });
   const [labTarget, setLabTarget] = useState<{ filter?: "recent"; row?: string }>({});
 
@@ -133,9 +133,15 @@ export function PatientScreen({ patientId, initial, onBack, onPick, onPatientLoa
                 ) : selected === "all" && <strong className="scope-note">ყველა ისტორია</strong>}
                 <EpisodePicker episodes={episodes} selected={selected} onPick={choose} />
                 {episode && (
-                  <button type="button" className="btn-open-print-studio" onClick={() => setPrintStudio(true)}>
-                    🖨 ფორმები / თავფურცელი
-                  </button>
+                  <>
+                    <button type="button" className="btn-open-print-studio btn-print-history" onClick={() => setPrintStudio("history")}
+                      title="ისტორიის ყველა ფორმა 1C-ის ფორმით, ერთი ბეჭდვით">
+                      🖨 ისტორიის ბეჭდვა
+                    </button>
+                    <button type="button" className="btn-open-print-studio" onClick={() => setPrintStudio("forms")}>
+                      ფორმები / თავფურცელი
+                    </button>
+                  </>
                 )}
                 {episode?.isStationary && (
                   <button type="button" className="btn-open-preset-filler" onClick={() => setPreset(true)}>ტექსტის მომზადება</button>
@@ -272,7 +278,7 @@ interface EpisodeViewProps {
   activeTab: PatientTabKey;
   onShowAll: () => void;
   requestedDoc: { id?: string; revision: number };
-  printStudio: boolean;
+  printStudio: false | "forms" | "history";
   onClosePrintStudio: () => void;
   showLabs: (filter?: "recent", row?: string) => void;
   showDiagnoses: () => void;
@@ -381,6 +387,7 @@ function EpisodeView({
           episode={activeEpisode}
           initialDocs={fullDocs.data?.documents}
           initialLabs={labsForTab.data?.isComplete !== false ? labsForTab.data?.points : undefined}
+          initialMode={printStudio === "history" ? "history" : undefined}
           onClose={onClosePrintStudio}
         />
       )}

@@ -14,7 +14,7 @@ import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
 import { LabPrintReport, type NormalizedLabPrintRow } from "./LabPrintReport.tsx";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import { buildMxlDefaultValues, findLatestDocForTemplate } from "./printMappers.ts";
-import { TitleSheetDocument } from "./TitleSheetDocument.tsx";
+import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
 
 export interface BatchPrintViewProps {
   patient: PatientHeaderResponse; episode: EpisodeSummary;
@@ -272,7 +272,7 @@ export function BatchPrintView({
                 <div className="batch-print-item-error">
                   <ReadError label="თავფურცელი (108/ნ)" retry={titleSheetRead.retry} reason={titleSheetRead.error} status={titleSheetRead.errorStatus} />
                 </div>
-              ) : <TitleSheetDocument data={titleSheetRead.data} />}
+              ) : <TitleSheet1cDocument data={titleSheetRead.data} />}
             </div>
           )}
 
