@@ -100,7 +100,11 @@ export function PrintStudioModal({
   const studyDocs = useMemo(() => allDocs.filter(isPrintableStudyDoc), [allDocs]);
   const templates = templatesRead.data?.templates ?? [];
 
-  const templateKey = selected.kind === "template" ? (selected.slug || selected.templateId) : null;
+  // Studies (echo, Doppler, …) print through their own 1C template when 1C has one for them.
+  const studyTemplateKey = selected.kind === "study" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected.doc.templateId)
+    ? selected.doc.templateId.toLowerCase()
+    : null;
+  const templateKey = selected.kind === "template" ? (selected.slug || selected.templateId) : studyTemplateKey;
   const layoutRead = useRead(useCallback(
     (signal: AbortSignal, attempt: number) =>
       fetchPrintTemplateLayout(templateKey!, { refresh: attempt > 0, signal }),
@@ -379,10 +383,18 @@ export function PrintStudioModal({
               ) : (
                 <LabResults1cStack docs={allDocs} patient={{ fullName: titleSheetRead.data?.fullName || patient.fullName, cardNumber, age: patient.ageYears == null ? "" : String(patient.ageYears), sex: titleSheetRead.data?.sex || (patient.sex === "მ" ? "მამრობითი" : patient.sex === "ჟ" ? "მდედრობითი" : "") }} />
               )
-            ) : docDetailRead.loading ? (
+            ) : docDetailRead.loading || (studyTemplateKey && layoutRead.loading) ? (
               <div className="print-studio-status">იტვირთება კვლევის ოქმი…</div>
             ) : docDetailRead.error || !docDetailRead.data ? (
               <ReadError label={selected.doc.templateName} retry={docDetailRead.retry} reason={docDetailRead.error} status={docDetailRead.errorStatus} />
+            ) : studyTemplateKey && layoutRead.data ? (
+              <MxlPrintDocument
+                layout={layoutRead.data.layout}
+                values={buildMxlDefaultValues(patient, episode, titleSheetRead.data, docDetailRead.data.full1cFields)}
+                slug={studyTemplateKey}
+                cardNumber={cardNumber}
+                documentNumber={selected.doc.number || undefined}
+              />
             ) : (
               <article className="a4-sheet a4-page-frame">
                 <BokhuaPrintHeader

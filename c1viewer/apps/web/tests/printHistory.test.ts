@@ -204,3 +204,11 @@ test("lab results print on 1C's own lab sheet; stamp and signatures are not in t
   assert.match(route, /PRINT_ASSETS_DIR/);
   assert.ok(!fs2.existsSync(new URL("../../../packages/shared/src/mxl/lab-stamp.jpg", import.meta.url)));
 });
+
+test("diagnostic studies (echo, Doppler, …) print through their own 1C template, CDA text only as a fallback", () => {
+  const view = readSrc("components/print/HistoryPrintView.tsx");
+  assert.ok(view.includes('e.kind === "study" && GUID_RE.test(e.doc.templateId)'));
+  assert.ok(view.includes("studyLayout?.status === \"ok\""));
+  const studio = readSrc("components/print/PrintStudioModal.tsx");
+  assert.ok(studio.includes("studyTemplateKey && layoutRead.data"));
+});
