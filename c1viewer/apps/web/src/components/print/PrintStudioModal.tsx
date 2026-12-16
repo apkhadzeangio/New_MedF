@@ -33,6 +33,7 @@ import {
 import { BatchPrintView } from "./BatchPrintView.tsx";
 import { HistoryPrintView } from "./HistoryPrintView.tsx";
 import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
+import { useTitleSheetSources } from "./useTitleSheetSources.ts";
 
 type StudioSelection =
   | { kind: "history" }
@@ -137,10 +138,12 @@ export function PrintStudioModal({
     return buildMxlDefaultValues(patient, episode, titleSheetRead.data, docFields);
   }, [selected.kind, templateMode, docDetailRead.data, activeDocId, patient, episode, titleSheetRead.data]);
 
+  const labPoints = useMemo(() => initialLabs ?? labsRead.data?.points ?? [], [initialLabs, labsRead.data]);
   const labRows = useMemo(() => {
     const pts = initialLabs ?? labsRead.data?.points ?? [];
     return labRowsFromLatest(labView([...pts]).rows);
   }, [initialLabs, labsRead.data]);
+  const titleSheetSources = useTitleSheetSources(templates, allDocs, labRows, undefined, selected.kind === "title-sheet");
 
   const sanitizedStudyHtml = useMemo(() => {
     if (selected.kind !== "study" || !docDetailRead.data?.html) return "";
@@ -324,7 +327,7 @@ export function PrintStudioModal({
                 templates={templates} templatesLoading={templatesRead.loading}
                 docs={allDocs} docsLoading={!initialDocs && docsRead.loading}
                 labsLoading={!initialLabs && labsRead.loading}
-                labRows={labRows} cardNumber={cardNumber} cardBarcode={cardBarcode} spacedCard={spacedCard}
+                labRows={labRows} labPoints={labPoints} cardNumber={cardNumber} cardBarcode={cardBarcode} spacedCard={spacedCard}
                 autoPrint={autoPrintHistory} onReadyChange={setHistoryReady}
               />
             ) : selected.kind === "batch" ? (
@@ -345,8 +348,10 @@ export function PrintStudioModal({
                 <div className="print-studio-status">იტვირთება თავფურცელი (108/ნ)…</div>
               ) : titleSheetRead.error || !titleSheetRead.data ? (
                 <ReadError label="თავფურცელი (108/ნ)" retry={titleSheetRead.retry} reason={titleSheetRead.error} status={titleSheetRead.errorStatus} />
+              ) : !titleSheetSources ? (
+                <div className="print-studio-status">თავფურცლის მონაცემები ისტორიიდან იტვირთება…</div>
               ) : (
-                <TitleSheet1cDocument data={titleSheetRead.data} />
+                <TitleSheet1cDocument data={titleSheetRead.data} sources={titleSheetSources} />
               )
             ) : selected.kind === "template" ? (
               layoutRead.loading || templateDocsBusy || templateDocBusy ? (

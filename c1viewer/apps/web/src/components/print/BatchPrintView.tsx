@@ -15,6 +15,7 @@ import { LabPrintReport, type NormalizedLabPrintRow } from "./LabPrintReport.tsx
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import { buildMxlDefaultValues, findLatestDocForTemplate } from "./printMappers.ts";
 import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
+import { useTitleSheetSources } from "./useTitleSheetSources.ts";
 
 export interface BatchPrintViewProps {
   patient: PatientHeaderResponse; episode: EpisodeSummary;
@@ -73,6 +74,7 @@ export function BatchPrintView({
     return () => { ctrl.abort(); inFlightRef.current.clear(); onReadyChange(false); };
   }, [scopeKey, onReadyChange]);
 
+  const titleSheetSources = useTitleSheetSources(templates, allDocs, labRows, docCache, selectedKeys.has("title-sheet"));
   const templateMatches = useMemo(() => {
     const map = new Map<string, MedicalDocumentItem | null>();
     for (const tpl of templates) map.set(tpl.slug, findLatestDocForTemplate(allDocs, tpl.templateId, tpl.title, tpl.slug));
@@ -272,7 +274,9 @@ export function BatchPrintView({
                 <div className="batch-print-item-error">
                   <ReadError label="თავფურცელი (108/ნ)" retry={titleSheetRead.retry} reason={titleSheetRead.error} status={titleSheetRead.errorStatus} />
                 </div>
-              ) : <TitleSheet1cDocument data={titleSheetRead.data} />}
+              ) : !titleSheetSources ? (
+                <div className="print-studio-status">თავფურცლის მონაცემები ისტორიიდან იტვირთება…</div>
+              ) : <TitleSheet1cDocument data={titleSheetRead.data} sources={titleSheetSources} />}
             </div>
           )}
 

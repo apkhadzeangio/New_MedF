@@ -6,17 +6,20 @@ import type {
   EpisodeSummary,
   MedicalDocumentItem,
   PatientHeaderResponse,
+  PatientLabPoint,
   PrintTemplateLayoutResponse,
   PrintTemplateSummary,
   TitleSheetResponse,
 } from "@1c-to-1r/shared";
 import { fetchDocumentDetail, fetchPrintTemplateLayout } from "../../api/client.ts";
 import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
-import { LabPrintReport } from "./LabPrintReport.tsx";
+import { LabMatrixReport } from "./LabMatrixReport.tsx";
 import type { NormalizedLabPrintRow } from "./printHelpers.ts";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import { buildHistoryPrintPlan, buildMxlDefaultValues, type HistoryPrintEntry } from "./printMappers.ts";
 import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
+import { selectTitleSheetSourceDocs, titleSheetSourceIds } from "./titleSheetSources.ts";
+import { useTitleSheetSources } from "./useTitleSheetSources.ts";
 
 const MAX_PARALLEL = 4;
 
@@ -32,6 +35,8 @@ export interface HistoryPrintViewProps {
   docsLoading: boolean;
   labsLoading: boolean;
   labRows: readonly NormalizedLabPrintRow[];
+  /** Every lab result of the episode, printed as matrices (parameters × dates). */
+  labPoints: readonly PatientLabPoint[];
   cardNumber: string;
   cardBarcode: Code128Encoded | null;
   spacedCard: string;
@@ -61,13 +66,13 @@ async function runLimited(tasks: Array<() => Promise<void>>, limit: number, sign
 export function HistoryPrintView(props: HistoryPrintViewProps) {
   const {
     patient, episode, titleSheet, titleSheetLoading, titleSheetError, templates, templatesLoading,
-    docs, docsLoading, labsLoading, labRows, cardNumber, cardBarcode, spacedCard, autoPrint, onReadyChange,
+    docs, docsLoading, labsLoading, labRows, labPoints, cardNumber, cardBarcode, spacedCard, autoPrint, onReadyChange,
   } = props;
 
   const planReady = !templatesLoading && !docsLoading && !labsLoading;
   const plan = useMemo(
-    () => (planReady ? buildHistoryPrintPlan(templates, docs, { hasLabs: labRows.length > 0 }) : null),
-    [planReady, templates, docs, labRows.length]
+    () => (planReady ? buildHistoryPrintPlan(templates, docs, { hasLabs: labPoints.length > 0 }) : null),
+    [planReady, templates, docs, labPoints.length]
   );
 
   const [layouts, setLayouts] = useState<Record<string, Loaded<PrintTemplateLayoutResponse>>>({});
@@ -102,8 +107,21 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
     return () => ctrl.abort();
   }, [plan]);
 
+  const loadedDetails = useMemo(() => {
+    const out: Record<string, DocumentDetailResponse> = {};
+    for (const [id, d] of Object.entries(details)) if (d.status === "ok") out[id] = d.data;
+    return out;
+  }, [details]);
+  // Wait for the history's own loads of F-100 / admission note / protocols instead of fetching twice.
+  const sourceIds = useMemo(() => titleSheetSourceIds(selectTitleSheetSourceDocs(templates, docs)), [templates, docs]);
+  const sourcesSettled = Boolean(plan) && sourceIds.every(id => details[id] !== undefined);
+  const titleSheetSources = useTitleSheetSources(templates, docs, labRows, loadedDetails, sourcesSettled);
+
   const entryState = (e: HistoryPrintEntry): "loading" | "ok" | string => {
-    if (e.kind === "title-sheet") return titleSheetLoading ? "loading" : titleSheetError || !titleSheet ? (titleSheetError || "ყდა ვერ ჩაიტვირთა") : "ok";
+    if (e.kind === "title-sheet") {
+      if (titleSheetLoading || !titleSheetSources) return "loading";
+      return titleSheetError || !titleSheet ? (titleSheetError || "ყდა ვერ ჩაიტვირთა") : "ok";
+    }
     if (e.kind === "labs") return "ok";
     const d = details[e.doc.id];
     if (e.kind === "template") {
@@ -183,15 +201,15 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
         {plan.entries.map((e, i) => {
           if (states[i] !== "ok") return null;
           if (e.kind === "title-sheet") {
-            return <div key={e.key} className="history-print-section"><TitleSheet1cDocument data={titleSheet!} /></div>;
+            return <div key={e.key} className="history-print-section"><TitleSheet1cDocument data={titleSheet!} sources={titleSheetSources} /></div>;
           }
           if (e.kind === "labs") {
             return (
               <div key={e.key} className="history-print-section">
                 <div className="a4-page-frame">
-                  <LabPrintReport
+                  <LabMatrixReport
                     patient={{ fullName: patient.fullName, ageYears: patient.ageYears, sex: patient.sex, birthDateFormatted: patient.birthDateFormatted, episodeNumber: cardNumber, department: titleSheet?.departmentName || "" }}
-                    rows={labRows} doctorName={titleSheet?.attendingDoctor} barcode={cardBarcode} barcodeLabel={spacedCard || undefined}
+                    points={labPoints} docs={docs} doctorName={titleSheet?.attendingDoctor} barcode={cardBarcode} barcodeLabel={spacedCard || undefined}
                   />
                 </div>
               </div>

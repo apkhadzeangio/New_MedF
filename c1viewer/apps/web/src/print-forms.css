@@ -393,3 +393,24 @@
   .history-print-section { break-after: page; page-break-after: always; }
   .history-print-section:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* Lab results matrix (history print) — design: Figma "medf — ანალიზების მატრიცა" */
+.lab-matrix-sheet { font-family: 'Sylfaen', 'Noto Sans Georgian', sans-serif; color: #111; }
+.lab-matrix-title { font-size: 14pt; font-weight: 700; text-align: center; margin: 6mm 0 2mm; }
+.lab-matrix-meta { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 8pt; margin-bottom: 1mm; }
+.lab-matrix-legend { font-size: 7pt; color: #555; margin-bottom: 3mm; }
+.lab-matrix-panel { margin-bottom: 4mm; break-inside: avoid; page-break-inside: avoid; }
+.lab-matrix-panel-title { display: flex; align-items: baseline; gap: 8px; font-size: 9pt; margin-bottom: 1mm; }
+.lab-matrix-panel-title span { font-size: 7pt; color: #555; }
+.lab-matrix-table { border-collapse: collapse; table-layout: fixed; font-size: 7.5pt; line-height: 1.25; }
+.lab-matrix-table th, .lab-matrix-table td { border: 0.75px solid #8c9199; padding: 1px 4px; text-align: center; vertical-align: middle; overflow-wrap: break-word; }
+.lab-matrix-table th { background: #eef0f2; font-weight: 600; font-size: 7pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lab-matrix-table .is-name { text-align: left; }
+.lab-matrix-table .is-muted, .lab-matrix-table .is-empty { color: #666; }
+.lab-matrix-table .is-abnormal { font-weight: 700; }
+.lab-matrix-table tr { break-inside: avoid; page-break-inside: avoid; }
+.lab-matrix-col-name { width: 42mm; }
+.lab-matrix-col-norm { width: 20mm; }
+.lab-matrix-col-unit { width: 16mm; }
+.lab-matrix-col-date { width: 18mm; }
+.lab-matrix-footer { display: flex; justify-content: space-between; font-size: 8pt; margin-top: 6mm; }
