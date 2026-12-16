@@ -188,6 +188,8 @@ export interface DocumentDetailResponse {
   orderCounts?: ServiceOrderCounts;
   orderRows?: ServiceOrderRowDetail[];
   full1cFields?: Record<string, string | boolean | Record<string, string>[]>;
+  /** Lab results: who performed the test ("კვლევა ჩაატარა" on the 1C sheet). */
+  performerName?: string;
 }
 
 export interface PatientLabPoint {

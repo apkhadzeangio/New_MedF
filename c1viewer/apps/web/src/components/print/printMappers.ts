@@ -218,7 +218,7 @@ export type HistoryPrintEntry =
   | { kind: "title-sheet"; key: string; label: string }
   | { kind: "template"; key: string; label: string; slug: string; templateId: string; doc: MedicalDocumentItem }
   | { kind: "study"; key: string; label: string; doc: MedicalDocumentItem }
-  | { kind: "labs"; key: string; label: string };
+  | { kind: "lab-doc"; key: string; label: string; doc: MedicalDocumentItem };
 
 export interface HistoryPrintPlan {
   entries: HistoryPrintEntry[];
@@ -228,7 +228,8 @@ export interface HistoryPrintPlan {
 
 /**
  * Print order of the paper history: title sheet → Form 100/a → admission note → pre-op →
- * operation and cath-lab protocols (by date) → diaries → diagnostics (echo, studies) → labs.
+ * operation and cath-lab protocols (by date) → diaries → diagnostics (echo, studies) →
+ * lab results (each on its own 1C sheet, by date).
  */
 const HISTORY_GROUP: Record<string, number> = {
   f100a: 1, mkurnali: 2, preop: 3, opnew: 4, catlab2: 4, diary: 5, echo: 6,
@@ -251,7 +252,7 @@ export function docMatchesTemplate(doc: MedicalDocumentItem, templateId: string,
 export function buildHistoryPrintPlan(
   templates: readonly { slug: string; templateId: string; title: string }[],
   docs: readonly MedicalDocumentItem[],
-  opts: { hasLabs: boolean; includeTitleSheet?: boolean }
+  opts: { includeTitleSheet?: boolean } = {}
 ): HistoryPrintPlan {
   const candidates = docs.filter(d => !d.isLab && !d.isOrder);
   const used = new Set<string>();
@@ -287,7 +288,15 @@ export function buildHistoryPrintPlan(
       entry: { kind: "study", key: `study:${doc.id}`, doc, label: `${doc.templateName}${doc.dateFormatted ? ` · ${doc.dateFormatted}` : ""}` },
     });
   }
-  if (opts.hasLabs) ranked.push({ group: LABS_GROUP, date: "", entry: { kind: "labs", key: "labs", label: "ლაბორატორიული ანალიზები" } });
+  // Every lab result as its own 1C sheet, chronologically.
+  for (const doc of docs) {
+    if (!doc.isLab || doc.isOrder) continue;
+    ranked.push({
+      group: LABS_GROUP,
+      date: doc.date ?? "",
+      entry: { kind: "lab-doc", key: `lab:${doc.id}`, doc, label: `${doc.templateName || "ლაბორატორიული კვლევა"}${doc.dateFormatted ? ` · ${doc.dateFormatted}` : ""}` },
+    });
+  }
 
   ranked.sort((a, b) => a.group - b.group || a.date.localeCompare(b.date));
   const entries: HistoryPrintEntry[] = [];

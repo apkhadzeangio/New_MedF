@@ -6,14 +6,13 @@ import type {
   EpisodeSummary,
   MedicalDocumentItem,
   PatientHeaderResponse,
-  PatientLabPoint,
   PrintTemplateLayoutResponse,
   PrintTemplateSummary,
   TitleSheetResponse,
 } from "@1c-to-1r/shared";
-import { fetchDocumentDetail, fetchPrintTemplateLayout } from "../../api/client.ts";
+import { fetchDocumentDetail, fetchLabPrintAssets, fetchPrintTemplateLayout } from "../../api/client.ts";
 import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
-import { LabMatrixReport } from "./LabMatrixReport.tsx";
+import { LabResult1cDocument } from "./LabResult1cDocument.tsx";
 import type { NormalizedLabPrintRow } from "./printHelpers.ts";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import { buildHistoryPrintPlan, buildMxlDefaultValues, type HistoryPrintEntry } from "./printMappers.ts";
@@ -34,9 +33,8 @@ export interface HistoryPrintViewProps {
   docs: readonly MedicalDocumentItem[];
   docsLoading: boolean;
   labsLoading: boolean;
+  /** Latest lab values (only used for the title sheet's blood group). */
   labRows: readonly NormalizedLabPrintRow[];
-  /** Every lab result of the episode, printed as matrices (parameters × dates). */
-  labPoints: readonly PatientLabPoint[];
   cardNumber: string;
   cardBarcode: Code128Encoded | null;
   spacedCard: string;
@@ -66,23 +64,36 @@ async function runLimited(tasks: Array<() => Promise<void>>, limit: number, sign
 export function HistoryPrintView(props: HistoryPrintViewProps) {
   const {
     patient, episode, titleSheet, titleSheetLoading, titleSheetError, templates, templatesLoading,
-    docs, docsLoading, labsLoading, labRows, labPoints, cardNumber, cardBarcode, spacedCard, autoPrint, onReadyChange,
+    docs, docsLoading, labsLoading, labRows, cardNumber, cardBarcode, spacedCard, autoPrint, onReadyChange,
   } = props;
 
   const planReady = !templatesLoading && !docsLoading && !labsLoading;
   const plan = useMemo(
-    () => (planReady ? buildHistoryPrintPlan(templates, docs, { hasLabs: labPoints.length > 0 }) : null),
-    [planReady, templates, docs, labPoints.length]
+    () => (planReady ? buildHistoryPrintPlan(templates, docs) : null),
+    [planReady, templates, docs]
   );
 
   const [layouts, setLayouts] = useState<Record<string, Loaded<PrintTemplateLayoutResponse>>>({});
   const [details, setDetails] = useState<Record<string, Loaded<DocumentDetailResponse>>>({});
+  type LabAssets = { stamp: string | null; facsimile: string | null };
+  const [labAssets, setLabAssets] = useState<Record<string, LabAssets>>({});
 
   useEffect(() => {
     if (!plan) return;
     const ctrl = new AbortController();
     const slugs = [...new Set(plan.entries.flatMap(e => (e.kind === "template" ? [e.slug] : [])))];
-    const docIds = plan.entries.flatMap(e => (e.kind === "template" || e.kind === "study" ? [e.doc.id] : []));
+    const docIds = plan.entries.flatMap(e => (e.kind === "template" || e.kind === "study" || e.kind === "lab-doc" ? [e.doc.id] : []));
+    const labIds = new Set(plan.entries.flatMap(e => (e.kind === "lab-doc" ? [e.doc.id] : [])));
+    // Stamp + facsimile per performer, fetched once each; a failure prints the sheet without them.
+    const assetsByPerformer = new Map<string, Promise<LabAssets>>();
+    const assetsFor = (performer: string) => {
+      let p = assetsByPerformer.get(performer);
+      if (!p) {
+        p = fetchLabPrintAssets(performer, ctrl.signal).catch(() => ({ stamp: null, facsimile: null }));
+        assetsByPerformer.set(performer, p);
+      }
+      return p;
+    };
     const errText = (err: unknown, fb: string) => (err instanceof Error && err.message ? err.message : fb);
     const tasks: Array<() => Promise<void>> = [
       ...slugs.map(slug => async () => {
@@ -97,6 +108,10 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
         try {
           const res = await fetchDocumentDetail(id, ctrl.signal);
           if (res.id !== id) throw new Error("დოკუმენტი არ ემთხვევა");
+          if (labIds.has(id)) {
+            const assets = await assetsFor(res.performerName ?? "");
+            if (!ctrl.signal.aborted) setLabAssets(p => ({ ...p, [id]: assets }));
+          }
           if (!ctrl.signal.aborted) setDetails(p => ({ ...p, [id]: { status: "ok", data: res } }));
         } catch (err) {
           if (!ctrl.signal.aborted) setDetails(p => ({ ...p, [id]: { status: "error", message: errText(err, "დოკუმენტი ვერ ჩაიტვირთა") } }));
@@ -122,8 +137,13 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
       if (titleSheetLoading || !titleSheetSources) return "loading";
       return titleSheetError || !titleSheet ? (titleSheetError || "ყდა ვერ ჩაიტვირთა") : "ok";
     }
-    if (e.kind === "labs") return "ok";
     const d = details[e.doc.id];
+    if (e.kind === "lab-doc") {
+      if (!d) return "loading";
+      if (d.status === "error") return d.message;
+      if (!d.data.labRows?.length) return "შედეგები არ არის";
+      return labAssets[e.doc.id] ? "ok" : "loading";
+    }
     if (e.kind === "template") {
       const l = layouts[e.slug];
       if (!l || !d) return "loading";
@@ -203,15 +223,20 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
           if (e.kind === "title-sheet") {
             return <div key={e.key} className="history-print-section"><TitleSheet1cDocument data={titleSheet!} sources={titleSheetSources} /></div>;
           }
-          if (e.kind === "labs") {
+          if (e.kind === "lab-doc") {
+            const d = details[e.doc.id];
+            if (d?.status !== "ok") return null;
             return (
               <div key={e.key} className="history-print-section">
-                <div className="a4-page-frame">
-                  <LabMatrixReport
-                    patient={{ fullName: patient.fullName, ageYears: patient.ageYears, sex: patient.sex, birthDateFormatted: patient.birthDateFormatted, episodeNumber: cardNumber, department: titleSheet?.departmentName || "" }}
-                    points={labPoints} docs={docs} doctorName={titleSheet?.attendingDoctor} barcode={cardBarcode} barcodeLabel={spacedCard || undefined}
-                  />
-                </div>
+                <LabResult1cDocument
+                  doc={e.doc} detail={d.data} assets={labAssets[e.doc.id]}
+                  patient={{
+                    fullName: titleSheet?.fullName || patient.fullName,
+                    cardNumber,
+                    age: patient.ageYears == null ? "" : String(patient.ageYears),
+                    sex: titleSheet?.sex || (patient.sex === "მ" ? "მამრობითი" : patient.sex === "ჟ" ? "მდედრობითი" : ""),
+                  }}
+                />
               </div>
             );
           }

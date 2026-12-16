@@ -15,6 +15,8 @@ export interface MxlPrintDocumentProps {
   slug?: string;
   cardNumber?: string;
   documentNumber?: string;
+  /** Extra named pictures (e.g. the lab stamp / facsimile) as data URLs. */
+  drawingOverrides?: Record<string, string>;
 }
 
 /**
@@ -22,7 +24,7 @@ export interface MxlPrintDocumentProps {
  * followed by the MOXCEL template filled with the document's values, laid out with the
  * template's own column widths, row heights, fonts and borders (`renderMxlExact`).
  */
-export function MxlPrintDocument({ layout, values, slug, cardNumber, documentNumber }: MxlPrintDocumentProps) {
+export function MxlPrintDocument({ layout, values, slug, cardNumber, documentNumber, drawingOverrides }: MxlPrintDocumentProps) {
   const resolved = useMemo(
     () => withTemplateDocumentNumber(values, slug, documentNumber),
     [values, slug, documentNumber]
@@ -32,10 +34,10 @@ export function MxlPrintDocument({ layout, values, slug, cardNumber, documentNum
   const sanitizedHtml = useMemo(() => {
     const { html } = renderMxlExact(prepared, resolved.values, {
       trimTrailingEmpty: true,
-      drawingOverrides: { [C1_BARCODE_DRAWING]: barcodeUrl },
+      drawingOverrides: { [C1_BARCODE_DRAWING]: barcodeUrl, ...drawingOverrides },
     });
     return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
-  }, [prepared, resolved.values, barcodeUrl]);
+  }, [prepared, resolved.values, barcodeUrl, drawingOverrides]);
 
   // Paper saving: if only a small tail (signatures, stamp) spills onto the last sheet, scale the
   // form down just enough (never below 85 %) to print it on one sheet fewer.

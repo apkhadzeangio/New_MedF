@@ -42,6 +42,21 @@ if [ -f "$ENV_FILE" ] && grep -q '^ODATA_TIMEOUT_MS=20000$' "$ENV_FILE"; then
     if [ -f "$UNIT" ]; then systemctl restart medf-c1viewer || true; fi
 fi
 
+# Lab stamp + staff facsimiles printed on 1C lab sheets (kept here, never in the public repo).
+# Drop lab results saved from 1C (.mxl) into $ASSETS/import and run this script (or the site
+# update): the images are taken out of them and the .mxl files are deleted.
+ASSETS=/etc/medf/print-assets
+mkdir -p "$ASSETS/facsimile" "$ASSETS/import"
+chown -R root:"$APP_USER" "$ASSETS"
+chmod 750 "$ASSETS" "$ASSETS/facsimile"
+chmod 700 "$ASSETS/import"
+if compgen -G "$ASSETS/import/*.mxl" >/dev/null && command -v node >/dev/null 2>&1; then
+    node --experimental-strip-types "$APP/scripts/extract-print-assets.ts" "$ASSETS" "$ASSETS"/import/*.mxl \
+        && rm -f "$ASSETS"/import/*.mxl
+    chown -R root:"$APP_USER" "$ASSETS"
+    find "$ASSETS" -type f -exec chmod 640 {} +
+fi
+
 STAMP=/etc/medf/c1viewer.built
 TREE="$(git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD:c1viewer 2>/dev/null || echo unknown)"
 if [ "${1:-}" = "--auto" ]; then

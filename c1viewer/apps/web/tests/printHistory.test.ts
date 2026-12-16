@@ -40,16 +40,16 @@ test("history plan prints every saved form in the paper-history order, each grou
     doc("lab", "x", "სისხლის ანალიზი", "2026-03-01T07:00:00", { isLab: true }),
     doc("f100", "1eb34062-1", "100/ა", "2026-03-04T10:00:00"),
   ];
-  const plan = buildHistoryPrintPlan(TEMPLATES, docs, { hasLabs: true });
+  const plan = buildHistoryPrintPlan(TEMPLATES, docs);
   assert.deepEqual(plan.entries.map(e => e.key), [
-    "title-sheet", "tpl:f100", "tpl:mk", "tpl:cat1", "tpl:op2", "tpl:d1", "tpl:d2", "tpl:echo", "labs",
+    "title-sheet", "tpl:f100", "tpl:mk", "tpl:cat1", "tpl:op2", "tpl:d1", "tpl:d2", "tpl:echo", "lab:lab",
   ]);
   assert.deepEqual(plan.missing, ["წინასაოპერაციო ეპიკრიზი"]);
-  assert.ok(!plan.entries.some(e => e.key.includes("lab:")), "lab docs are printed via the lab report only");
+  assert.equal(plan.entries.filter(e => e.kind === "lab-doc").length, 1, "each lab document prints on its own 1C sheet");
 });
 
-test("history plan can skip the title sheet and labs", () => {
-  const plan = buildHistoryPrintPlan(TEMPLATES, [doc("d1", "ffc257c8-1", "დღიური", "2026-03-02")], { hasLabs: false, includeTitleSheet: false });
+test("history plan can skip the title sheet", () => {
+  const plan = buildHistoryPrintPlan(TEMPLATES, [doc("d1", "ffc257c8-1", "დღიური", "2026-03-02")], { includeTitleSheet: false });
   assert.deepEqual(plan.entries.map(e => e.kind), ["template"]);
 });
 
@@ -135,39 +135,6 @@ test("title sheet is filled from F-100, the admission note and the operation pro
   assert.equal(noDocs.departmentHead, DEPARTMENT_HEAD_NAME);
 });
 
-test("labs print as matrices: one panel per kind of analysis, dates as columns, continuation after 7 dates", async () => {
-  const { buildLabMatrixPanels } = await import("../src/components/print/labMatrix.ts");
-  const pt = (docId: string, day: number, name: string, value: string, flag: "normal" | "high" | "low" = "normal") => ({
-    date: `2026-03-${String(day).padStart(2, "0")}T08:00:00`, dateFormatted: `${String(day).padStart(2, "0")}.03.2026`, timeFormatted: "08:00",
-    documentId: docId, episodeId: "e1", parameterId: name, parameterName: name, value, numericValue: Number(value), unit: "გ/ლ",
-    min: "", max: "", normText: "120 – 160", flag, flagLabelGe: "", flagSource: "document" as const, specimen: "blood" as const,
-  });
-  const docs = [
-    ...Array.from({ length: 9 }, (_, i) => ({ id: `cbc${i + 1}`, templateName: "სისხლის საერთო ანალიზი" })),
-    { id: "bio1", templateName: "ბიოქიმია" },
-  ];
-  const points = [
-    ...Array.from({ length: 9 }, (_, i) => pt(`cbc${i + 1}`, i + 1, "HGB", String(120 + i), i === 2 ? "low" : "normal")),
-    pt("cbc1", 1, "WBC", "7.1"),
-    pt("bio1", 2, "CREA", "131", "high"),
-  ];
-  const panels = buildLabMatrixPanels(points, docs);
-  assert.deepEqual(panels.map(p => [p.title, p.part, p.columns.length]), [
-    ["სისხლის საერთო ანალიზი", 0, 7],
-    ["სისხლის საერთო ანალიზი", 1, 2],
-    ["ბიოქიმია", 0, 1],
-  ]);
-  const cbc = panels[0]!;
-  assert.deepEqual(cbc.columns.map(c => c.date), ["01.03", "02.03", "03.03", "04.03", "05.03", "06.03", "07.03"]);
-  const hgb = cbc.rows.find(r => r.name === "HGB")!;
-  assert.equal(hgb.cells[2]?.abnormal, true);
-  assert.match(hgb.cells[2]!.text, /↓/);
-  const wbc = cbc.rows.find(r => r.name === "WBC")!;
-  assert.equal(wbc.cells[1], null, "not measured that day");
-  assert.equal(panels[1]!.rows.some(r => r.name === "WBC"), false, "continuation keeps only rows with values");
-  assert.equal(cbc.range, "01.03 – 09.03.2026");
-});
-
 test("paper saving: a form whose last sheet holds only a small tail is scaled to end one sheet earlier", async () => {
   const { fitZoomToSaveSheet, countPages, A4_PRINTABLE_HEIGHT_PX: H, MIN_FIT_ZOOM } = await import("../src/components/print/pageFit.ts");
   const rows = (n: number, h = 20) => Array.from({ length: n }, () => h);
@@ -213,4 +180,27 @@ test("1C anesthesia enum values print in Georgian on protocols and the title she
   const v = buildMxlDefaultValues(null, null, null, { Анестезия: "Местная", NCSP: "Местная" });
   assert.equal(v.Анестезия, "ადგილობრივი");
   assert.equal(v.NCSP, "Местная", "only the anesthesia field is translated");
+});
+
+test("lab results print on 1C's own lab sheet; stamp and signatures are not in the repository", async () => {
+  const { LAB_RESULT_LAYOUT: L, labResultValues, LAB_STAMP_DRAWING, LAB_FACSIMILE_DRAWING } =
+    await import("../../../packages/shared/src/mxl/labResult1c.ts");
+  const { renderMxlExact } = await import("../../../packages/shared/src/mxl/mxlExact.ts");
+  assert.ok(L.areas.some(a => a.name === "СтрокаПоказателя"));
+  assert.deepEqual(L.pictures!.slice(1).map(p => p.mime), ["image/gif", "image/gif"], "stamp/facsimile slots are blank");
+  const texts = L.rows.flatMap(r => r.cells).map(c => c.text).filter(Boolean);
+  assert.ok(texts.includes("კვლევა ჩაატარა:") && texts.every(t => !/\d{3,}/.test(t)), "only static labels");
+  const v = labResultValues({
+    fullName: "სატესტო პაციენტი", cardNumber: "1/26", age: "70", sex: "მამრობითი", testDate: "01.12.2026 09:00",
+    testTitle: "გლუკოზა სისხლში", performer: "ლაბორანტი",
+    rows: [{ name: "GLU", value: "5.7", norm: "4.1 - 5.5\\.br\\5.5 - 6.9\\.br\\", unit: "mmol/L" }, { name: "HbA1c", value: "6.1", norm: "4 - 6", unit: "%" }],
+  });
+  const stamp = "data:image/png;base64,iVBORw0KGgo=";
+  const html = renderMxlExact(L, v, { drawingOverrides: { [LAB_STAMP_DRAWING]: stamp, [LAB_FACSIMILE_DRAWING]: "" } }).html;
+  for (const t of ["სატესტო პაციენტი", "GLU", "HbA1c", "mmol/L", "ლაბორანტი", "4.1 - 5.5\n5.5 - 6.9"]) assert.ok(html.includes(t), t);
+  assert.ok(html.includes(stamp));
+  const fs2 = await import("node:fs");
+  const route = fs2.readFileSync(new URL("../../bff/src/routes/printAssets.ts", import.meta.url), "utf8");
+  assert.match(route, /PRINT_ASSETS_DIR/);
+  assert.ok(!fs2.existsSync(new URL("../../../packages/shared/src/mxl/lab-stamp.jpg", import.meta.url)));
 });
