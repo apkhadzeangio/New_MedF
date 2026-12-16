@@ -17,8 +17,11 @@ const MAX_GEN_KEYS = 200;
 
 export const ANGIOLOGY_PRINT_TEMPLATES: readonly {
   slug: PrintTemplateSlug;
+  /** First 8 hex digits of the template's Ref_Key in Catalog_ШаблоныМедицинскихДокументов. */
   prefix: string;
   fallbackTitle: string;
+  /** Used when the Ref_Key is not known: the template is found by its title in 1C. */
+  titleRe?: RegExp;
 }[] = [
   { slug: "mkurnali", prefix: "7e669975", fallbackTitle: "მკურნალი ექიმის ჩანაწერი" },
   { slug: "preop", prefix: "05766c81", fallbackTitle: "წინასაოპერაციო ეპიკრიზი" },
@@ -26,6 +29,7 @@ export const ANGIOLOGY_PRINT_TEMPLATES: readonly {
   { slug: "opnew", prefix: "1eb75733", fallbackTitle: "ოპერაციის ოქმი" },
   { slug: "diary", prefix: "ffc257c8", fallbackTitle: "დღიური" },
   { slug: "f100a", prefix: "1eb34062", fallbackTitle: "ფორმა N IV–100/ა" },
+  { slug: "echo", prefix: "", fallbackTitle: "ტრანსთორაკალური ექოკარდიოგრაფია", titleRe: /ტრანსთორაკალ|ექოკარდიოგრაფ/i },
 ];
 
 interface RawTemplateEntity {
@@ -54,11 +58,20 @@ function classifyODataError(err: unknown): "not-found" | "timeout" | "upstream" 
 
 function findTemplateByPrefix(
   templatesById: Map<string, string>,
-  prefix: string
+  prefix: string,
+  titleRe?: RegExp
 ): { id: string; title: string } | null {
   const p = prefix.toLowerCase();
-  for (const [id, desc] of templatesById.entries()) {
-    if (id.toLowerCase().startsWith(p)) return { id: id.toLowerCase(), title: desc.trim() };
+  if (p) {
+    for (const [id, desc] of templatesById.entries()) {
+      if (id.toLowerCase().startsWith(p)) return { id: id.toLowerCase(), title: desc.trim() };
+    }
+  }
+  if (titleRe) {
+    const hits = [...templatesById.entries()]
+      .filter(([, desc]) => titleRe.test(desc))
+      .sort((a, b) => a[1].trim().length - b[1].trim().length || a[0].localeCompare(b[0]));
+    if (hits[0]) return { id: hits[0][0].toLowerCase(), title: hits[0][1].trim() };
   }
   return null;
 }
@@ -103,12 +116,12 @@ export function registerPrintLayoutRoutes(
 
     const known = ANGIOLOGY_PRINT_TEMPLATES.find(t => t.slug === clean);
     if (known) {
-      const hit = findTemplateByPrefix(snap.templatesById, known.prefix);
+      const hit = findTemplateByPrefix(snap.templatesById, known.prefix, known.titleRe);
       if (!hit) return "not-found";
       return { slug: known.slug, templateId: hit.id, fallbackTitle: hit.title || known.fallbackTitle };
     }
     if (GUID_RE.test(clean)) {
-      const matchedDef = ANGIOLOGY_PRINT_TEMPLATES.find(t => clean.startsWith(t.prefix));
+      const matchedDef = ANGIOLOGY_PRINT_TEMPLATES.find(t => t.prefix && clean.startsWith(t.prefix));
       const title =
         snap.templatesById.get(clean) ??
         [...snap.templatesById.entries()].find(([k]) => k.toLowerCase() === clean)?.[1] ??
@@ -162,18 +175,20 @@ export function registerPrintLayoutRoutes(
     if (cache.status !== "ready") return reply.status(503).send({ error: "ცნობარების ქეში იტვირთება..." });
     const snap = cache.data;
     const nowMs = now();
-    const items: PrintTemplateSummary[] = ANGIOLOGY_PRINT_TEMPLATES.map(def => {
-      const hit = findTemplateByPrefix(snap.templatesById, def.prefix);
+    const items: PrintTemplateSummary[] = ANGIOLOGY_PRINT_TEMPLATES.flatMap(def => {
+      const hit = findTemplateByPrefix(snap.templatesById, def.prefix, def.titleRe);
+      // Templates known only by title are listed once 1C actually has them.
+      if (!hit && !def.prefix) return [];
       const templateId = hit?.id ?? "";
       const cached = templateId ? layoutCache.get(templateId) : undefined;
       const valid = cached && cached.expiresAt > nowMs ? cached.data : undefined;
-      return {
+      return [{
         slug: def.slug,
         templateId,
         title: valid?.title || hit?.title || def.fallbackTitle,
         paramCount: valid?.layout.parameters.length ?? 0,
         areaNames: valid?.layout.areas.map(a => a.name) ?? [],
-      };
+      }];
     });
     return { items };
   });

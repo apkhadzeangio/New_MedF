@@ -183,3 +183,83 @@ export function withTemplateDocumentNumber(
     headerDocumentNumber: undefined,
   };
 }
+
+/** One printable item of the one-click "history print", in print order. */
+export type HistoryPrintEntry =
+  | { kind: "title-sheet"; key: string; label: string }
+  | { kind: "template"; key: string; label: string; slug: string; templateId: string; doc: MedicalDocumentItem }
+  | { kind: "study"; key: string; label: string; doc: MedicalDocumentItem }
+  | { kind: "labs"; key: string; label: string };
+
+export interface HistoryPrintPlan {
+  entries: HistoryPrintEntry[];
+  /** Forms of the history that have no saved document (shown on screen, never printed). */
+  missing: string[];
+}
+
+/** Print order of the paper history: title sheet → admission note → pre-op → operations → studies → diaries → labs → Form 100/a. */
+const HISTORY_GROUP: Record<string, number> = {
+  mkurnali: 1, preop: 2, opnew: 3, catlab2: 3, echo: 4, diary: 5, f100a: 7,
+};
+const STUDY_GROUP = 4;
+const LABS_GROUP = 6;
+
+function docMatchesTemplate(doc: MedicalDocumentItem, templateId: string, slug: string): boolean {
+  const id = doc.templateId.trim().toLowerCase();
+  const tpl = templateId.trim().toLowerCase();
+  if (tpl && id === tpl) return true;
+  const prefix = tpl.length >= 8 ? tpl.slice(0, 8) : ANGIOLOGY_SLUG_PREFIXES[slug] ?? "";
+  return Boolean(prefix) && id.startsWith(prefix);
+}
+
+/**
+ * Builds the one-click history print: every saved document of the episode (all diaries, all
+ * operation protocols, …) in the fixed paper-history order, each group chronological.
+ */
+export function buildHistoryPrintPlan(
+  templates: readonly { slug: string; templateId: string; title: string }[],
+  docs: readonly MedicalDocumentItem[],
+  opts: { hasLabs: boolean; includeTitleSheet?: boolean }
+): HistoryPrintPlan {
+  const candidates = docs.filter(d => !d.isLab && !d.isOrder);
+  const used = new Set<string>();
+  const ranked: Array<{ group: number; date: string; entry: HistoryPrintEntry }> = [];
+  const missing: string[] = [];
+
+  for (const tpl of templates) {
+    const group = HISTORY_GROUP[tpl.slug];
+    if (group === undefined) continue;
+    const matched = candidates.filter(d => !used.has(d.id) && docMatchesTemplate(d, tpl.templateId, tpl.slug));
+    if (matched.length === 0) {
+      if (tpl.slug !== "echo") missing.push(tpl.title);
+      continue;
+    }
+    for (const doc of matched) {
+      used.add(doc.id);
+      ranked.push({
+        group,
+        date: doc.date ?? "",
+        entry: {
+          kind: "template", key: `tpl:${doc.id}`, slug: tpl.slug, templateId: tpl.templateId, doc,
+          label: `${tpl.title}${doc.dateFormatted ? ` · ${doc.dateFormatted}` : ""}`,
+        },
+      });
+    }
+  }
+  for (const doc of candidates) {
+    if (used.has(doc.id) || !isPrintableStudyDoc(doc)) continue;
+    used.add(doc.id);
+    ranked.push({
+      group: STUDY_GROUP,
+      date: doc.date ?? "",
+      entry: { kind: "study", key: `study:${doc.id}`, doc, label: `${doc.templateName}${doc.dateFormatted ? ` · ${doc.dateFormatted}` : ""}` },
+    });
+  }
+  if (opts.hasLabs) ranked.push({ group: LABS_GROUP, date: "", entry: { kind: "labs", key: "labs", label: "ლაბორატორიული ანალიზები" } });
+
+  ranked.sort((a, b) => a.group - b.group || a.date.localeCompare(b.date));
+  const entries: HistoryPrintEntry[] = [];
+  if (opts.includeTitleSheet !== false) entries.push({ kind: "title-sheet", key: "title-sheet", label: "სამედიცინო ბარათის ყდა (108/ნ)" });
+  entries.push(...ranked.map(r => r.entry));
+  return { entries, missing };
+}

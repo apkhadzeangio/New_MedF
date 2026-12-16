@@ -49,6 +49,7 @@
   min-width: 0;
 }
 .bokhua-logo-svg { width: 158px; height: 56px; display: block; flex-shrink: 0; }
+.bokhua-logo-img { display: block; width: auto; height: 23mm; max-width: 82mm; flex-shrink: 0; }
 .bokhua-contacts {
   display: flex;
   flex-direction: column;
@@ -330,4 +331,65 @@
     background: #fff !important;
   }
   .print-studio-preview .a4-page-break { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; }
+}
+
+/* 1C-exact MOXCEL sheet (renderMxlExact): geometry comes from the 1C document itself. */
+@page mxl1c { size: A4 portrait; margin: 10mm; }
+.mxl-x-page { page: mxl1c; background: #fff; color: #000; }
+.mxl-x-sheet {
+  background: #fff;
+  color: #000;
+  font-family: "Sylfaen", "Noto Sans Georgian", sans-serif;
+  font-size: 9pt;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.mxl-x { table-layout: fixed; border-collapse: collapse; border-spacing: 0; }
+.mxl-x td { padding: 0 1px; line-height: 1.17; overflow: visible; box-sizing: border-box; }
+.mxl-x tr { break-inside: avoid; page-break-inside: avoid; }
+.mxl-x-pic { display: block; max-width: none; pointer-events: none; }
+.mxl-x-frame {
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin: 0 auto 16px;
+  padding: 10mm;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+@media print {
+  .mxl-x-frame {
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+}
+
+/* One-click history print */
+.history-print-summary {
+  margin: 0 auto 14px;
+  max-width: 210mm;
+  padding: 10px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.history-print-list { margin: 6px 0 0; padding-left: 22px; columns: 2; column-gap: 24px; }
+.history-print-list li.is-loading { color: #64748b; }
+.history-print-list li.is-ok::marker { color: #15803d; }
+.history-print-list li.is-error { color: #b91c1c; }
+.history-print-err, .history-print-missing { color: #b45309; }
+.history-print-missing { margin-top: 6px; }
+.btn-print-history { font-weight: 700; }
+@media print {
+  .history-print-section { break-after: page; page-break-after: always; }
+  .history-print-section:last-child { break-after: auto; page-break-after: auto; }
 }

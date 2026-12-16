@@ -31,9 +31,11 @@ import {
   isPrintableStudyDoc,
 } from "./printMappers.ts";
 import { BatchPrintView } from "./BatchPrintView.tsx";
-import { TitleSheetDocument } from "./TitleSheetDocument.tsx";
+import { HistoryPrintView } from "./HistoryPrintView.tsx";
+import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
 
 type StudioSelection =
+  | { kind: "history" }
   | { kind: "batch" }
   | { kind: "title-sheet" }
   | { kind: "template"; slug: PrintTemplateSlug; templateId: string; title: string }
@@ -45,14 +47,18 @@ export interface PrintStudioModalProps {
   episode: EpisodeSummary;
   initialDocs?: readonly MedicalDocumentItem[];
   initialLabs?: readonly PatientLabPoint[];
+  /** "history": open straight on the one-click history print and print as soon as it is ready. */
+  initialMode?: "history";
   onClose: () => void;
 }
 
 export function PrintStudioModal({
-  patient, episode, initialDocs, initialLabs, onClose,
+  patient, episode, initialDocs, initialLabs, initialMode, onClose,
 }: PrintStudioModalProps) {
   const modalRef = useDialogFocus(true);
-  const [selected, setSelected] = useState<StudioSelection>({ kind: "title-sheet" });
+  const [selected, setSelected] = useState<StudioSelection>(initialMode === "history" ? { kind: "history" } : { kind: "title-sheet" });
+  const [historyReady, setHistoryReady] = useState(false);
+  const autoPrintHistory = initialMode === "history";
   const [templateMode, setTemplateMode] = useState<"doc" | "blank">("doc");
   const [batchReady, setBatchReady] = useState(false);
 
@@ -86,7 +92,7 @@ export function PrintStudioModal({
     (signal: AbortSignal, attempt: number) =>
       forEpisode(fetchPatientLabs(patient.id, episode.id, signal, { mode: "full", refresh: attempt > 0 }), patient.id, episode.id),
     [patient.id, episode.id]
-  ), (selected.kind === "labs" || selected.kind === "batch") && !initialLabs);
+  ), (selected.kind === "labs" || selected.kind === "batch" || selected.kind === "history") && !initialLabs);
 
   const allDocs = initialDocs ?? docsRead.data?.documents ?? [];
   const studyDocs = useMemo(() => allDocs.filter(isPrintableStudyDoc), [allDocs]);
@@ -142,7 +148,8 @@ export function PrintStudioModal({
   }, [selected.kind, docDetailRead.data?.html]);
 
   const activeTitle =
-    selected.kind === "batch" ? "ბარათის პაკეტი — პაკეტური ბეჭდვა"
+    selected.kind === "history" ? "ისტორიის ბეჭდვა — ყველა ფორმა"
+    : selected.kind === "batch" ? "ბარათის პაკეტი — პაკეტური ბეჭდვა"
       : selected.kind === "title-sheet" ? "სამედიცინო ბარათის თავფურცელი (108/ნ)"
         : selected.kind === "template" ? selected.title
           : selected.kind === "labs" ? "ლაბორატორიული ანალიზები (A4)"
@@ -152,7 +159,9 @@ export function PrintStudioModal({
   const templateDocBusy = selected.kind === "template" && templateMode === "doc" && Boolean(activeDocId) && docDetailRead.loading;
   const templateDocErr = selected.kind === "template" && templateMode === "doc" && Boolean(activeDocId) && Boolean(docDetailRead.error);
   const isPreviewBusyOrError =
-    selected.kind === "batch"
+    selected.kind === "history"
+      ? !historyReady
+    : selected.kind === "batch"
       ? !batchReady
       : selected.kind === "title-sheet"
         ? titleSheetRead.loading || Boolean(titleSheetRead.error) || !titleSheetRead.data
@@ -229,6 +238,11 @@ export function PrintStudioModal({
 
         <div className="print-studio-body">
           <aside className="print-studio-sidebar" aria-label="ბეჭდვის ფორმების სია">
+            <button type="button" aria-current={selected.kind === "history" ? "true" : undefined}
+              className={`print-studio-item print-studio-batch-btn ${selected.kind === "history" ? "is-active" : ""}`}
+              onClick={() => setSelected({ kind: "history" })}>
+              <span>🖨 მთელი ისტორია</span>
+            </button>
             <button type="button" aria-current={selected.kind === "batch" ? "true" : undefined}
               className={`print-studio-item print-studio-batch-btn ${selected.kind === "batch" ? "is-active" : ""}`}
               onClick={() => setSelected({ kind: "batch" })}>
@@ -244,7 +258,7 @@ export function PrintStudioModal({
               სამედიცინო ბარათის თავფურცელი (108/ნ)
             </button>
 
-            <div className="print-studio-section-title">ანგიოლოგიის 6 ფორმა (EPF მაკეტი)</div>
+            <div className="print-studio-section-title">ანგიოლოგიის ფორმები (1C მაკეტი)</div>
             {templatesRead.loading ? (
               <div className="print-studio-muted">იტვირთება შაბლონები…</div>
             ) : templatesRead.error ? (
@@ -302,7 +316,18 @@ export function PrintStudioModal({
           </aside>
 
           <div className="print-studio-preview">
-            {selected.kind === "batch" ? (
+            {selected.kind === "history" ? (
+              <HistoryPrintView
+                key={`history:${patient.id}:${episode.id}`}
+                patient={patient} episode={episode}
+                titleSheet={titleSheetRead.data ?? null} titleSheetLoading={titleSheetRead.loading} titleSheetError={titleSheetRead.error}
+                templates={templates} templatesLoading={templatesRead.loading}
+                docs={allDocs} docsLoading={!initialDocs && docsRead.loading}
+                labsLoading={!initialLabs && labsRead.loading}
+                labRows={labRows} cardNumber={cardNumber} cardBarcode={cardBarcode} spacedCard={spacedCard}
+                autoPrint={autoPrintHistory} onReadyChange={setHistoryReady}
+              />
+            ) : selected.kind === "batch" ? (
               <BatchPrintView
                 key={`${patient.id}:${episode.id}`}
                 patient={patient} episode={episode} titleSheetRead={titleSheetRead}
@@ -321,7 +346,7 @@ export function PrintStudioModal({
               ) : titleSheetRead.error || !titleSheetRead.data ? (
                 <ReadError label="თავფურცელი (108/ნ)" retry={titleSheetRead.retry} reason={titleSheetRead.error} status={titleSheetRead.errorStatus} />
               ) : (
-                <TitleSheetDocument data={titleSheetRead.data} />
+                <TitleSheet1cDocument data={titleSheetRead.data} />
               )
             ) : selected.kind === "template" ? (
               layoutRead.loading || templateDocsBusy || templateDocBusy ? (

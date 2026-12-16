@@ -135,10 +135,10 @@ test("BokhuaLetterhead contains official clinic branding, contacts, and zero dan
   assert.ok(!tsx.includes("dangerouslySetInnerHTML"), "BokhuaLetterhead must NEVER use dangerouslySetInnerHTML");
   for (const token of [
     "export function BokhuaPrintHeader",
-    "#F4BECB",
+    "C1_LOGO_PNG_BASE64",
+    "bokhua-logo-img",
     "BOKHUA MEMORIAL",
-    "CARDIOVASCULAR",
-    "CENTER",
+    "Cardiovascular Center",
     "member of vivo medical",
     "Chachava Street # 1",
     "032 2 51 70 08",
