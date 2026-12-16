@@ -199,3 +199,18 @@ test("rows joined by a spanning cell are packed as one block", async () => {
   assert.deepEqual(unbreakableBlockHeights([10, 20, 30, 40, 50], [1, 3, 1, 1, 1]), [10, 90, 50]);
   assert.deepEqual(unbreakableBlockHeights([10, 20, 30, 40], [2, 3, 1, 1]), [100], "overlapping spans chain");
 });
+
+test("1C anesthesia enum values print in Georgian on protocols and the title sheet", async () => {
+  const { anesthesiaGe, buildMxlDefaultValues } = await import("../src/components/print/printMappers.ts");
+  assert.equal(anesthesiaGe("Местная"), "ადგილობრივი");
+  assert.equal(anesthesiaGe("Общая"), "ზოგადი");
+  assert.equal(anesthesiaGe("Эндотрахеальный наркоз"), "ზოგადი");
+  assert.equal(anesthesiaGe("Спинальная"), "სპინალური");
+  assert.equal(anesthesiaGe("Комбинированная"), "კომბინირებული");
+  assert.equal(anesthesiaGe("ВнутривеннаяСедация"), "სედაცია");
+  assert.equal(anesthesiaGe("ადგილობრივი"), "ადგილობრივი");
+  assert.equal(anesthesiaGe("სხვა"), "სხვა", "unknown values stay as they are");
+  const v = buildMxlDefaultValues(null, null, null, { Анестезия: "Местная", NCSP: "Местная" });
+  assert.equal(v.Анестезия, "ადგილობრივი");
+  assert.equal(v.NCSP, "Местная", "only the anesthesia field is translated");
+});

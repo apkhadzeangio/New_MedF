@@ -5,7 +5,9 @@ import type {
   TitleSheetOperationRow,
   TitleSheetResponse,
 } from "@1c-to-1r/shared";
-import { docMatchesTemplate } from "./printMappers.ts";
+import { anesthesiaGe, docMatchesTemplate } from "./printMappers.ts";
+
+export { anesthesiaGe };
 
 /**
  * Fills the title sheet (Form 108/ნ) from the history's own documents, as the department does on
@@ -99,24 +101,6 @@ export function bedDaysBetween(admission: string, discharge: string): number | n
   return diff < 0 ? null : Math.max(1, diff);
 }
 
-const ANESTHESIA_GE: Array<[RegExp, string]> = [
-  [/общ|наркоз|general|ზოგად/i, "ზოგადი"],
-  [/местн|инфильтрац|local|ადგილობრ/i, "ადგილობრივი"],
-  [/спинал|spinal|სპინალ/i, "სპინალური"],
-  [/эпидурал|epidural|ეპიდურ/i, "ეპიდურული"],
-  [/проводник|регионар|блокад|გამტარ|რეგიონ/i, "გამტარებლობითი"],
-  [/внутривен|intraven|ინტრავენ/i, "ინტრავენური"],
-  [/седац|sedat|სედაც/i, "სედაცია"],
-  [/комбинир|combined|კომბინ/i, "კომბინირებული"],
-];
-
-export function anesthesiaGe(raw: string): string {
-  const s = raw.trim();
-  if (!s) return "";
-  for (const [re, ge] of ANESTHESIA_GE) if (re.test(s)) return ge;
-  return s;
-}
-
 /** "08.12.2026 15:20 – 15:40" (or two full stamps when the operation crosses midnight). */
 export function operationTimeRange(start: string, end: string): string {
   const s = start.trim();
@@ -176,7 +160,7 @@ export function enrichTitleSheet(base: TitleSheetResponse, src: TitleSheetSource
 
   const operations = src.operations?.length
     ? src.operations.map(o => operationRow(o.doc, o.fields))
-    : base.operations;
+    : base.operations.map(o => ({ ...o, anesthesia: anesthesiaGe(o.anesthesia) }));
 
   const allergyNote = text(src.mkurnali, "Alergies", "Аллергия", "АллергологическийАнамнез");
   const allergies = allergyNote || base.allergies || NO_ALLERGY_TEXT;
