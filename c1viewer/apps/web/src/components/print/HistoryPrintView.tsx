@@ -12,6 +12,7 @@ import type {
 } from "@1c-to-1r/shared";
 import { fetchDocumentDetail, fetchLabPrintAssets, fetchPrintTemplateLayout } from "../../api/client.ts";
 import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
+import { LabAssetsPanel } from "./LabAssetsPanel.tsx";
 import { LabResult1cDocument } from "./LabResult1cDocument.tsx";
 import type { NormalizedLabPrintRow } from "./printHelpers.ts";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
@@ -86,17 +87,7 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
     const slugs = [...new Set(plan.entries.flatMap(e =>
       e.kind === "template" ? [e.slug] : e.kind === "study" && GUID_RE.test(e.doc.templateId) ? [e.doc.templateId.toLowerCase()] : []))];
     const docIds = plan.entries.flatMap(e => (e.kind === "template" || e.kind === "study" || e.kind === "lab-doc" ? [e.doc.id] : []));
-    const labIds = new Set(plan.entries.flatMap(e => (e.kind === "lab-doc" ? [e.doc.id] : [])));
-    // Stamp + facsimile per performer, fetched once each; a failure prints the sheet without them.
-    const assetsByPerformer = new Map<string, Promise<LabAssets>>();
-    const assetsFor = (performer: string) => {
-      let p = assetsByPerformer.get(performer);
-      if (!p) {
-        p = fetchLabPrintAssets(performer, ctrl.signal).catch(() => ({ stamp: null, facsimile: null }));
-        assetsByPerformer.set(performer, p);
-      }
-      return p;
-    };
+
     const errText = (err: unknown, fb: string) => (err instanceof Error && err.message ? err.message : fb);
     const tasks: Array<() => Promise<void>> = [
       ...slugs.map(slug => async () => {
@@ -111,10 +102,7 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
         try {
           const res = await fetchDocumentDetail(id, ctrl.signal);
           if (res.id !== id) throw new Error("დოკუმენტი არ ემთხვევა");
-          if (labIds.has(id)) {
-            const assets = await assetsFor(res.performerName ?? "");
-            if (!ctrl.signal.aborted) setLabAssets(p => ({ ...p, [id]: assets }));
-          }
+
           if (!ctrl.signal.aborted) setDetails(p => ({ ...p, [id]: { status: "ok", data: res } }));
         } catch (err) {
           if (!ctrl.signal.aborted) setDetails(p => ({ ...p, [id]: { status: "error", message: errText(err, "დოკუმენტი ვერ ჩაიტვირთა") } }));
@@ -134,6 +122,40 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
   const sourceIds = useMemo(() => titleSheetSourceIds(selectTitleSheetSourceDocs(templates, docs)), [templates, docs]);
   const sourcesSettled = Boolean(plan) && sourceIds.every(id => details[id] !== undefined);
   const titleSheetSources = useTitleSheetSources(templates, docs, labRows, loadedDetails, sourcesSettled);
+
+  // Lab stamp + each performer's facsimile (fetched once per performer; again after an upload).
+  const [assetsVersion, setAssetsVersion] = useState(0);
+  const labPerformers = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const e of plan?.entries ?? []) {
+      if (e.kind !== "lab-doc") continue;
+      const d = details[e.doc.id];
+      if (d?.status === "ok") out[e.doc.id] = d.data.performerName ?? "";
+    }
+    return out;
+  }, [plan, details]);
+  const labPerformersKey = JSON.stringify(labPerformers);
+  useEffect(() => {
+    const ids = Object.keys(labPerformers);
+    if (ids.length === 0) return;
+    const ctrl = new AbortController();
+    const byPerformer = new Map<string, Promise<LabAssets>>();
+    for (const id of ids) {
+      const performer = labPerformers[id]!;
+      let p = byPerformer.get(performer);
+      if (!p) {
+        p = fetchLabPrintAssets(performer, ctrl.signal).catch(() => ({ stamp: null, facsimile: null }));
+        byPerformer.set(performer, p);
+      }
+      void p.then(a => { if (!ctrl.signal.aborted) setLabAssets(prev => ({ ...prev, [id]: a })); });
+    }
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labPerformersKey, assetsVersion]);
+  const labAssetsMissing = Object.keys(labPerformers).some(id => {
+    const a = labAssets[id];
+    return Boolean(a && (!a.stamp || !a.facsimile));
+  });
 
   const entryState = (e: HistoryPrintEntry): "loading" | "ok" | string => {
     if (e.kind === "title-sheet") {
@@ -171,7 +193,8 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
 
   const printedRef = useRef(false);
   useEffect(() => {
-    if (!ready || !autoPrint || printedRef.current) return;
+    // The stamp / a facsimile is missing: wait for the upload (or a manual print) instead.
+    if (!ready || !autoPrint || printedRef.current || labAssetsMissing) return;
     printedRef.current = true;
     let cancelled = false;
     const go = async () => {
@@ -183,7 +206,7 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
     };
     void go();
     return () => { cancelled = true; };
-  }, [ready, autoPrint]);
+  }, [ready, autoPrint, labAssetsMissing]);
 
   const studyHtml = useMemo(() => {
     const out: Record<string, string> = {};
@@ -216,6 +239,12 @@ export function HistoryPrintView(props: HistoryPrintViewProps) {
         </ol>
         {plan.missing.length > 0 && (
           <div className="history-print-missing">შენახული დოკუმენტი არ არის: {plan.missing.join(", ")}</div>
+        )}
+        {Object.keys(labPerformers).length > 0 && (
+          <LabAssetsPanel performers={Object.values(labPerformers)} onChanged={() => setAssetsVersion(v => v + 1)} />
+        )}
+        {autoPrint && labAssetsMissing && pending === 0 && (
+          <div className="history-print-missing">ავტომატური ბეჭდვა შეჩერდა: ანალიზებს ბეჭედი ან ხელმოწერა აკლია. ატვირთეთ ქვემოთ, ან დაბეჭდეთ ღილაკით.</div>
         )}
         {failed.length > 0 && pending === 0 && (
           <div className="history-print-missing">{failed.length} დოკუმენტი ვერ ჩაიტვირთა — დანარჩენი დაიბეჭდება.</div>

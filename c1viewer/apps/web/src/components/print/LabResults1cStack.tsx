@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DocumentDetailResponse, MedicalDocumentItem } from "@1c-to-1r/shared";
 import { fetchDocumentDetail, fetchLabPrintAssets } from "../../api/client.ts";
+import { LabAssetsPanel } from "./LabAssetsPanel.tsx";
 import { LabResult1cDocument } from "./LabResult1cDocument.tsx";
 
 type Assets = { stamp: string | null; facsimile: string | null };
@@ -16,6 +17,7 @@ export function LabResults1cStack({ docs, patient }: {
     [docs]
   );
   const [items, setItems] = useState<Record<string, Item>>({});
+  const [assetsVersion, setAssetsVersion] = useState(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -43,12 +45,16 @@ export function LabResults1cStack({ docs, patient }: {
     };
     void Promise.all([worker(), worker(), worker()]);
     return () => ctrl.abort();
-  }, [labDocs]);
+  }, [labDocs, assetsVersion]);
 
   if (labDocs.length === 0) return <div className="print-studio-status">ამ ისტორიაში ლაბორატორიული კვლევა არ არის.</div>;
   const loaded = labDocs.filter(d => items[d.id]).length;
   return (
     <div className="history-print-stack">
+      <LabAssetsPanel
+        performers={labDocs.flatMap(d => { const it = items[d.id]; return it && !("error" in it) ? [it.detail.performerName ?? ""] : []; })}
+        onChanged={() => setAssetsVersion(v => v + 1)}
+      />
       {loaded < labDocs.length && (
         <div className="print-studio-status print-studio-no-print">იტვირთება ანალიზები… {loaded}/{labDocs.length}</div>
       )}
