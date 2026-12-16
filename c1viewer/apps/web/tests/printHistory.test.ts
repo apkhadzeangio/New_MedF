@@ -167,3 +167,35 @@ test("labs print as matrices: one panel per kind of analysis, dates as columns, 
   assert.equal(panels[1]!.rows.some(r => r.name === "WBC"), false, "continuation keeps only rows with values");
   assert.equal(cbc.range, "01.03 – 09.03.2026");
 });
+
+test("paper saving: a form whose last sheet holds only a small tail is scaled to end one sheet earlier", async () => {
+  const { fitZoomToSaveSheet, countPages, A4_PRINTABLE_HEIGHT_PX: H, MIN_FIT_ZOOM } = await import("../src/components/print/pageFit.ts");
+  const rows = (n: number, h = 20) => Array.from({ length: n }, () => h);
+  // One full page of rows + 2 signature rows on a second sheet → fits on one sheet at ~96 %.
+  const tail = [...rows(Math.floor((H * 0.985) / 20)), 20, 20];
+  assert.equal(countPages(tail, H), 2);
+  const z = fitZoomToSaveSheet(tail);
+  assert.ok(z < 1 && z >= MIN_FIT_ZOOM, String(z));
+  assert.equal(countPages(tail, H, z), 1);
+  // Half a page spills over → would need < 85 %: stays at 100 %.
+  assert.equal(fitZoomToSaveSheet([...rows(51), ...rows(26)]), 1);
+  // Already one sheet → unchanged.
+  assert.equal(fitZoomToSaveSheet(rows(10)), 1);
+  // Three sheets with a small tail → two sheets.
+  const three = [...rows(Math.floor((H * 0.985) / 20) * 2), 20];
+  const z3 = fitZoomToSaveSheet(three);
+  assert.ok(z3 < 1 && countPages(three, H, z3) === 2);
+});
+
+test("1C forms apply the paper-saving zoom and print on A4 with 10 mm margins", () => {
+  const doc = readSrc("components/print/MxlPrintDocument.tsx");
+  assert.ok(doc.includes("fitZoomToSaveSheet"));
+  assert.ok(doc.includes("print-studio-no-print"), "the note about the reduced scale is not printed");
+  assert.match(readSrc("print-forms.css"), /@page \{ size: A4 portrait; margin: 10mm; \}/);
+});
+
+test("rows joined by a spanning cell are packed as one block", async () => {
+  const { unbreakableBlockHeights } = await import("../src/components/print/pageFit.ts");
+  assert.deepEqual(unbreakableBlockHeights([10, 20, 30, 40, 50], [1, 3, 1, 1, 1]), [10, 90, 50]);
+  assert.deepEqual(unbreakableBlockHeights([10, 20, 30, 40], [2, 3, 1, 1]), [100], "overlapping spans chain");
+});

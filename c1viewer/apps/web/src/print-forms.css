@@ -1,6 +1,6 @@
 /* P1: Official A4 1C Clinic Print Track — Bokhua Letterhead, Form N 108/ნ, MOXCEL, Lab A4, Print Studio */
 
-@page { margin: 10mm; }
+@page { size: A4 portrait; margin: 10mm; }
 
 .doc-print-letterhead { display: none; }
 
@@ -339,11 +339,12 @@
 }
 
 /* 1C-exact MOXCEL sheet (renderMxlExact): geometry comes from the 1C document itself.
-   @page sets no size: the printer's own paper (A4 or Letter, as 1C prints) is used as is —
-   a CSS size that differs from the printer's paper makes Chrome rescale every page.
+   The page is A4 with 10 mm margins: MxlPrintDocument's paper saving (pageFit.ts) packs rows
+   into exactly this height (277 mm).
    No named @page here: Chrome scales named pages down when printing to a physical printer
    (Save as PDF is unaffected), so every print uses the same page with 1C's 10 mm margins. */
 .mxl-x-page { background: #fff; color: #000; }
+.mxl-x-fit-note { font-size: 12px; color: #475569; background: #f1f5f9; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
 .mxl-x-sheet {
   background: #fff;
   color: #000;

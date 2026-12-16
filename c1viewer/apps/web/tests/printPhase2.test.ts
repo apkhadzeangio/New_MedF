@@ -216,7 +216,7 @@ test("Visual polish & A6 audit fixes: f100a dedupe, M1 error surfacing, M3 print
   assert.ok(formsCss.includes("min-height: 44px;"));
 
   const printCss = readSrc("print.css");
-  assert.ok(printCss.includes("@page { margin: 10mm; }"));
+  assert.ok(printCss.includes("@page { size: A4 portrait; margin: 10mm; }"));
   assert.ok(printCss.includes("overflow: visible !important;"));
   assert.ok(printCss.includes("height: auto !important;"));
   assert.ok(printCss.includes(".patient-card-shell:has(.doc-print-letterhead) .patient-context"));
