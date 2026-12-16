@@ -183,6 +183,36 @@ export function fetchLabPrintAssets(
   );
 }
 
+export interface LabPrintAssetsStatus { stamp: boolean; facsimiles: string[] }
+
+export function fetchLabPrintAssetsStatus(signal?: AbortSignal): Promise<LabPrintAssetsStatus> {
+  return apiGet<LabPrintAssetsStatus>("api/print/lab-assets/status", signal);
+}
+
+/**
+ * Sends one lab result saved from 1C (.mxl) to the server, which keeps its stamp and the
+ * performer's facsimile for printing (nothing is written to 1C).
+ */
+export async function importLabPrintAssetsFile(file: File): Promise<{
+  results: Array<{ name: string; stamp: boolean; facsimile: string | null; error?: string }>;
+  status: LabPrintAssetsStatus;
+}> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  const res = await fetch("api/print/lab-assets/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ files: [{ name: file.name, base64: btoa(bin) }] }),
+  });
+  if (!res.ok) {
+    let msg = `შეცდომა (HTTP ${res.status})`;
+    try { const b = (await res.json()) as { error?: string }; if (b?.error) msg = b.error; } catch { /* not json */ }
+    throw new ApiError(msg, { status: res.status });
+  }
+  return res.json();
+}
+
 export function fetchScopedDepartments(signal?: AbortSignal): Promise<{ items: DepartmentItem[] }> {
   return apiGet<{ items: DepartmentItem[] }>("api/departments", signal);
 }

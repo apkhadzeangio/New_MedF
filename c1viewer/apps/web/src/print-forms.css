@@ -402,3 +402,10 @@
   .history-print-section { break-after: page; page-break-after: always; }
   .history-print-section:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* Lab stamp / facsimile status and upload (never printed) */
+.lab-assets-panel { max-width: 210mm; margin: 0 auto 12px; padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45; border: 1px solid #cbd5e1; background: #f8fafc; }
+.lab-assets-panel.is-missing { border-color: #f59e0b; background: #fffbeb; }
+.lab-assets-missing { color: #92400e; margin: 4px 0 6px; }
+.lab-assets-upload { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 600; }
+.lab-assets-result { white-space: pre-wrap; font-size: 12px; margin: 6px 0 0; color: #334155; }

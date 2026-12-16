@@ -3,8 +3,9 @@
 The Node service listens only on 127.0.0.1 and has no login of its own, so every request goes
 through this view: a signed-in site user is required, and then the user's own 1C account
 (checked against 1C once, at /1c-login/; the password is not kept). The service's local-only
-`/internal/` routes are never forwarded, and the only POST allowed is the template preview
-(it writes nothing to 1C). Data itself is read by the service with its shared read-only account.
+`/internal/` routes are never forwarded, and the only POSTs allowed are the template preview
+and the upload of lab results saved from 1C, whose stamp / facsimile images the service keeps
+on this server for printing (neither writes anything to 1C). Data itself is read by the service with its shared read-only account.
 """
 import logging
 import re
@@ -22,7 +23,9 @@ from django.utils.encoding import escape_uri_path
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 
-_POST_ALLOWED = re.compile(r'^api/presets/[^/]+/render$')
+_POST_ALLOWED = re.compile(r'^(api/presets/[^/]+/render|api/print/lab-assets/import)$')
+# The lab stamp and staff signatures printed on every lab sheet: only administrators replace them.
+_STAFF_ONLY_POST = re.compile(r'^api/print/lab-assets/import$')
 _PASS_HEADERS = ('Content-Type', 'Cache-Control')
 _MAX_BODY = 2 * 1024 * 1024
 
@@ -126,7 +129,11 @@ def proxy(request, rest=''):
     if request.method == 'POST':
         if not _POST_ALLOWED.match(rest):
             return HttpResponse(status=405)
-        body = request.body[:_MAX_BODY]
+        if _STAFF_ONLY_POST.match(rest) and not (request.user.is_staff or request.user.is_superuser):
+            return JsonResponse({'error': 'ბეჭდისა და ხელმოწერების ატვირთვა მხოლოდ ადმინისტრატორს შეუძლია'}, status=403)
+        if len(request.body) > _MAX_BODY:
+            return JsonResponse({'error': 'ფაილი ძალიან დიდია'}, status=413)
+        body = request.body
     elif request.method in ('GET', 'HEAD'):
         body = None
     else:

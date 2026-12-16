@@ -43,12 +43,13 @@ if [ -f "$ENV_FILE" ] && grep -q '^ODATA_TIMEOUT_MS=20000$' "$ENV_FILE"; then
 fi
 
 # Lab stamp + staff facsimiles printed on 1C lab sheets (kept here, never in the public repo).
-# Drop lab results saved from 1C (.mxl) into $ASSETS/import and run this script (or the site
+# Usually uploaded from the print window (the service writes them here, hence the group write);
+# or drop lab results saved from 1C (.mxl) into $ASSETS/import and run this script (or the site
 # update): the images are taken out of them and the .mxl files are deleted.
 ASSETS=/etc/medf/print-assets
 mkdir -p "$ASSETS/facsimile" "$ASSETS/import"
 chown -R root:"$APP_USER" "$ASSETS"
-chmod 750 "$ASSETS" "$ASSETS/facsimile"
+chmod 2770 "$ASSETS" "$ASSETS/facsimile"
 chmod 700 "$ASSETS/import"
 if compgen -G "$ASSETS/import/*.mxl" >/dev/null && command -v node >/dev/null 2>&1; then
     node --experimental-strip-types "$APP/scripts/extract-print-assets.ts" "$ASSETS" "$ASSETS"/import/*.mxl \
