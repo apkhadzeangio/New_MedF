@@ -197,14 +197,17 @@ export interface HistoryPrintPlan {
   missing: string[];
 }
 
-/** Print order of the paper history: title sheet → admission note → pre-op → operations → studies → diaries → labs → Form 100/a. */
+/**
+ * Print order of the paper history: title sheet → Form 100/a → admission note → pre-op →
+ * operation and cath-lab protocols (by date) → diaries → diagnostics (echo, studies) → labs.
+ */
 const HISTORY_GROUP: Record<string, number> = {
-  mkurnali: 1, preop: 2, opnew: 3, catlab2: 3, echo: 4, diary: 5, f100a: 7,
+  f100a: 1, mkurnali: 2, preop: 3, opnew: 4, catlab2: 4, diary: 5, echo: 6,
 };
-const STUDY_GROUP = 4;
-const LABS_GROUP = 6;
+const STUDY_GROUP = 6;
+const LABS_GROUP = 7;
 
-function docMatchesTemplate(doc: MedicalDocumentItem, templateId: string, slug: string): boolean {
+export function docMatchesTemplate(doc: MedicalDocumentItem, templateId: string, slug: string): boolean {
   const id = doc.templateId.trim().toLowerCase();
   const tpl = templateId.trim().toLowerCase();
   if (tpl && id === tpl) return true;

@@ -42,7 +42,7 @@ test("history plan prints every saved form in the paper-history order, each grou
   ];
   const plan = buildHistoryPrintPlan(TEMPLATES, docs, { hasLabs: true });
   assert.deepEqual(plan.entries.map(e => e.key), [
-    "title-sheet", "tpl:mk", "tpl:cat1", "tpl:op2", "tpl:echo", "tpl:d1", "tpl:d2", "labs", "tpl:f100",
+    "title-sheet", "tpl:f100", "tpl:mk", "tpl:cat1", "tpl:op2", "tpl:d1", "tpl:d2", "tpl:echo", "labs",
   ]);
   assert.deepEqual(plan.missing, ["წინასაოპერაციო ეპიკრიზი"]);
   assert.ok(!plan.entries.some(e => e.key.includes("lab:")), "lab docs are printed via the lab report only");
@@ -73,4 +73,97 @@ test("one-click history print is wired: patient button → Print Studio history 
   const css = readSrc("print-forms.css");
   assert.match(css, /\.history-print-section\s*\{\s*break-after:\s*page/);
   assert.match(css, /@page mxl1c/);
+});
+
+test("title sheet is filled from F-100, the admission note and the operation protocols", async () => {
+  const { enrichTitleSheet, selectTitleSheetSourceDocs, DEPARTMENT_HEAD_NAME, NO_ALLERGY_TEXT, NO_COMPLICATION_TEXT } =
+    await import("../src/components/print/titleSheetSources.ts");
+  const docs = [
+    doc("f1", "1eb34062-1", "100/ა", "2026-03-04T10:00:00"),
+    doc("mk", "7e669975-1", "მკურნალი", "2026-03-01T08:00:00"),
+    doc("op", "1eb75733-1", "ოპ", "2026-03-02T12:00:00"),
+    doc("cat", "7b796165-1", "კატლაბი", "2026-03-01T12:00:00"),
+  ];
+  const sel = selectTitleSheetSourceDocs(TEMPLATES, docs);
+  assert.equal(sel.f100?.id, "f1");
+  assert.equal(sel.mkurnali?.id, "mk");
+  assert.deepEqual(sel.operations.map(d => d.id), ["cat", "op"]);
+
+  const base = {
+    patientId: "p", episodeId: "e", cardNumber: "1/26", fetchedAt: "", bloodGroupRh: "", allergies: "", dangerousInfections: "",
+    fullName: "ტესტი", sex: "", birthDateFormatted: "", ageYears: 60, maritalStatus: null, personalId: "", address: "",
+    phone: "", occupation: "", insuranceCompany: "", policyNumber: "", admissionDateTime: "01.03.2026 09:00", departmentName: "",
+    roomName: "", transfersText: "", transportType: "", broughtBy: "", referredBy: "", urgentAdmission: null, hoursSinceOnset: "",
+    hoursSinceTrauma: "", plannedAdmission: null, referralDiagnosis: "", admissionDiagnosis: "ძველი", clinicalDiagnosis: "ძველი",
+    clinicalDiagnosisDate: "", finalPrimaryDiagnosis: "", finalComplications: "", finalConcomitant: "", hospitalizedThisYear: "",
+    operations: [], sickLeaveNumber: "", sickLeaveFrom: "", sickLeaveTo: "", outcome: null, deathDate: "", transferredToFacility: "",
+    otherNotes: "", dischargeDateTime: "", bedDays: null, attendingDoctor: "BFF ექიმი", departmentHead: "სხვა",
+  } as const;
+  const out = enrichTitleSheet({ ...base, operations: [] }, {
+    f100: {
+      ЗаключениеОСостоянииЗдоровья: "I70.2 ათეროსკლეროზი",
+      СопутствующиеЗаболевания: "I10 ჰიპერტენზია\nE11 დიაბეტი",
+      ДатаВыписка: "09.03.2026 14:00",
+      ДатаГоспитализацияВСтационар: "01.03.2026 11:00",
+      ЛечащийВрач: "ექიმი ფ100",
+    },
+    mkurnali: { Alergies: "" },
+    operations: [
+      { doc: sel.operations[0]!, fields: { НаименованиеОперации: "კორონაროგრაფია", ВремяНачалаОперации: "01.03.2026 12:10", ВремяОкончанияОперации: "01.03.2026 12:50", Анестезия: "Местная" } },
+      { doc: sel.operations[1]!, fields: { НаименованиеОперации: "შუნტირება", ВремяНачалаОперации: "02.03.2026 23:30", ВремяОкончанияОперации: "03.03.2026 01:10", Анестезия: "ზოგადი" } },
+    ],
+    labRows: [{ parameterName: "სისხლის ჯგუფი", value: "A (II)" }, { parameterName: "რეზუს ფაქტორი", value: "+" }],
+  });
+  assert.equal(out.admissionDiagnosis, "I70.2 ათეროსკლეროზი\nI10 ჰიპერტენზია\nE11 დიაბეტი");
+  assert.equal(out.clinicalDiagnosis, out.admissionDiagnosis);
+  assert.equal(out.finalPrimaryDiagnosis, "I70.2 ათეროსკლეროზი");
+  assert.equal(out.finalConcomitant, "I10 ჰიპერტენზია\nE11 დიაბეტი");
+  assert.deepEqual(out.operations, [
+    { name: "კორონაროგრაფია", dateRange: "01.03.2026 12:10 – 12:50", anesthesia: "ადგილობრივი", complications: NO_COMPLICATION_TEXT },
+    { name: "შუნტირება", dateRange: "02.03.2026 23:30 – 03.03.2026 01:10", anesthesia: "ზოგადი", complications: NO_COMPLICATION_TEXT },
+  ]);
+  assert.equal(out.dischargeDateTime, "09.03.2026 14:00");
+  assert.equal(out.bedDays, 8);
+  assert.equal(out.attendingDoctor, "ექიმი ფ100");
+  assert.equal(out.departmentHead, DEPARTMENT_HEAD_NAME);
+  assert.equal(out.allergies, NO_ALLERGY_TEXT);
+  assert.equal(out.bloodGroupRh, "A (II) Rh (+)");
+
+  const noDocs = enrichTitleSheet({ ...base, operations: [] }, {});
+  assert.equal(noDocs.admissionDiagnosis, "ძველი", "without F-100 the card's own diagnoses stay");
+  assert.equal(noDocs.attendingDoctor, "BFF ექიმი");
+  assert.equal(noDocs.departmentHead, DEPARTMENT_HEAD_NAME);
+});
+
+test("labs print as matrices: one panel per kind of analysis, dates as columns, continuation after 7 dates", async () => {
+  const { buildLabMatrixPanels } = await import("../src/components/print/labMatrix.ts");
+  const pt = (docId: string, day: number, name: string, value: string, flag: "normal" | "high" | "low" = "normal") => ({
+    date: `2026-03-${String(day).padStart(2, "0")}T08:00:00`, dateFormatted: `${String(day).padStart(2, "0")}.03.2026`, timeFormatted: "08:00",
+    documentId: docId, episodeId: "e1", parameterId: name, parameterName: name, value, numericValue: Number(value), unit: "გ/ლ",
+    min: "", max: "", normText: "120 – 160", flag, flagLabelGe: "", flagSource: "document" as const, specimen: "blood" as const,
+  });
+  const docs = [
+    ...Array.from({ length: 9 }, (_, i) => ({ id: `cbc${i + 1}`, templateName: "სისხლის საერთო ანალიზი" })),
+    { id: "bio1", templateName: "ბიოქიმია" },
+  ];
+  const points = [
+    ...Array.from({ length: 9 }, (_, i) => pt(`cbc${i + 1}`, i + 1, "HGB", String(120 + i), i === 2 ? "low" : "normal")),
+    pt("cbc1", 1, "WBC", "7.1"),
+    pt("bio1", 2, "CREA", "131", "high"),
+  ];
+  const panels = buildLabMatrixPanels(points, docs);
+  assert.deepEqual(panels.map(p => [p.title, p.part, p.columns.length]), [
+    ["სისხლის საერთო ანალიზი", 0, 7],
+    ["სისხლის საერთო ანალიზი", 1, 2],
+    ["ბიოქიმია", 0, 1],
+  ]);
+  const cbc = panels[0]!;
+  assert.deepEqual(cbc.columns.map(c => c.date), ["01.03", "02.03", "03.03", "04.03", "05.03", "06.03", "07.03"]);
+  const hgb = cbc.rows.find(r => r.name === "HGB")!;
+  assert.equal(hgb.cells[2]?.abnormal, true);
+  assert.match(hgb.cells[2]!.text, /↓/);
+  const wbc = cbc.rows.find(r => r.name === "WBC")!;
+  assert.equal(wbc.cells[1], null, "not measured that day");
+  assert.equal(panels[1]!.rows.some(r => r.name === "WBC"), false, "continuation keeps only rows with values");
+  assert.equal(cbc.range, "01.03 – 09.03.2026");
 });

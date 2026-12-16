@@ -61,8 +61,8 @@ export function withC1StandardHeader(layout: MxlLayout): MxlLayout {
     { mime: "image/png", base64: C1_LOGO_PNG_BASE64, widthPx: 701, heightPx: 207 },
   ];
   const logoIdx = pictures.length - 1;
-  // Barcode slot: a 1×1 transparent GIF that `drawingOverrides[КартинкаШтрихкода]` replaces.
-  pictures.push({ mime: "image/gif", base64: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", widthPx: 1, heightPx: 1 });
+  // Barcode slot (1C prints its barcode at 111×45 px): a transparent GIF that `drawingOverrides[КартинкаШтрихкода]` replaces.
+  pictures.push({ mime: "image/gif", base64: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", widthPx: 111, heightPx: 45 });
   const barcodeIdx = pictures.length - 1;
 
   const logoRight = anchor(Math.min(LOGO_RIGHT_PX, total * 0.48));
