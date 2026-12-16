@@ -211,4 +211,6 @@ test("diagnostic studies (echo, Doppler, …) print through their own 1C templat
   assert.ok(view.includes("studyLayout?.status === \"ok\""));
   const studio = readSrc("components/print/PrintStudioModal.tsx");
   assert.ok(studio.includes("studyTemplateKey && layoutRead.data"));
+  const batch = readSrc("components/print/BatchPrintView.tsx");
+  assert.ok(batch.includes("studyTemplateKey(doc)") && batch.includes("studyLayoutsPending"), "batch print uses the 1C template too");
 });
