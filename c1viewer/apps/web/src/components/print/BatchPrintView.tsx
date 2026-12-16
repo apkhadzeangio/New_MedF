@@ -11,7 +11,8 @@ import {
 } from "../clinicalStatusHelpers.ts";
 import { ReadError } from "../ReadError.tsx";
 import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
-import { LabPrintReport, type NormalizedLabPrintRow } from "./LabPrintReport.tsx";
+import type { NormalizedLabPrintRow } from "./LabPrintReport.tsx";
+import { LabResults1cStack } from "./LabResults1cStack.tsx";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import { buildMxlDefaultValues, findLatestDocForTemplate } from "./printMappers.ts";
 import { TitleSheet1cDocument } from "./TitleSheet1cDocument.tsx";
@@ -312,12 +313,7 @@ export function BatchPrintView({
               ) : labsError ? (
                 <div className="batch-print-item-error"><ReadError label="ანალიზები" retry={onRetryLabs} reason={labsError} status={labsErrorStatus} variant="banner" /></div>
               ) : (
-                <div className="a4-page-frame">
-                  <LabPrintReport
-                    patient={{ fullName: patient.fullName, ageYears: patient.ageYears, sex: patient.sex, birthDateFormatted: patient.birthDateFormatted, episodeNumber: cardNumber, department: titleSheetRead.data?.departmentName || "" }}
-                    rows={labRows} doctorName={titleSheetRead.data?.attendingDoctor} barcode={cardBarcode} barcodeLabel={spacedCard || undefined}
-                  />
-                </div>
+                <LabResults1cStack docs={allDocs} patient={{ fullName: titleSheetRead.data?.fullName || patient.fullName, cardNumber, age: patient.ageYears == null ? "" : String(patient.ageYears), sex: titleSheetRead.data?.sex || (patient.sex === "მ" ? "მამრობითი" : patient.sex === "ჟ" ? "მდედრობითი" : "") }} />
               )}
             </div>
           )}

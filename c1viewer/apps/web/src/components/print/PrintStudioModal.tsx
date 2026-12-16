@@ -22,7 +22,8 @@ import { forEpisode, useRead } from "../../hooks/useRead.ts";
 import { labView } from "../labPresentation.ts";
 import { ReadError } from "../ReadError.tsx";
 import { BokhuaPrintHeader } from "./BokhuaLetterhead.tsx";
-import { LabPrintReport, labRowsFromLatest } from "./LabPrintReport.tsx";
+import { labRowsFromLatest } from "./LabPrintReport.tsx";
+import { LabResults1cStack } from "./LabResults1cStack.tsx";
 import { MxlPrintDocument } from "./MxlPrintDocument.tsx";
 import {
   buildMxlDefaultValues,
@@ -138,7 +139,6 @@ export function PrintStudioModal({
     return buildMxlDefaultValues(patient, episode, titleSheetRead.data, docFields);
   }, [selected.kind, templateMode, docDetailRead.data, activeDocId, patient, episode, titleSheetRead.data]);
 
-  const labPoints = useMemo(() => initialLabs ?? labsRead.data?.points ?? [], [initialLabs, labsRead.data]);
   const labRows = useMemo(() => {
     const pts = initialLabs ?? labsRead.data?.points ?? [];
     return labRowsFromLatest(labView([...pts]).rows);
@@ -327,7 +327,7 @@ export function PrintStudioModal({
                 templates={templates} templatesLoading={templatesRead.loading}
                 docs={allDocs} docsLoading={!initialDocs && docsRead.loading}
                 labsLoading={!initialLabs && labsRead.loading}
-                labRows={labRows} labPoints={labPoints} cardNumber={cardNumber} cardBarcode={cardBarcode} spacedCard={spacedCard}
+                labRows={labRows} cardNumber={cardNumber} cardBarcode={cardBarcode} spacedCard={spacedCard}
                 autoPrint={autoPrintHistory} onReadyChange={setHistoryReady}
               />
             ) : selected.kind === "batch" ? (
@@ -374,23 +374,10 @@ export function PrintStudioModal({
                 <div className="print-studio-status">იტვირთება ლაბორატორიული ანალიზები…</div>
               ) : !initialLabs && labsRead.error ? (
                 <ReadError label="ანალიზები" retry={labsRead.retry} reason={labsRead.error} status={labsRead.errorStatus} />
+              ) : !initialDocs && docsRead.loading ? (
+                <div className="print-studio-status">იტვირთება დოკუმენტების სია…</div>
               ) : (
-                <div className="a4-page-frame">
-                  <LabPrintReport
-                    patient={{
-                      fullName: patient.fullName,
-                      ageYears: patient.ageYears,
-                      sex: patient.sex,
-                      birthDateFormatted: patient.birthDateFormatted,
-                      episodeNumber: cardNumber,
-                      department: titleSheetRead.data?.departmentName || "",
-                    }}
-                    rows={labRows}
-                    doctorName={titleSheetRead.data?.attendingDoctor}
-                    barcode={cardBarcode}
-                    barcodeLabel={spacedCard || undefined}
-                  />
-                </div>
+                <LabResults1cStack docs={allDocs} patient={{ fullName: titleSheetRead.data?.fullName || patient.fullName, cardNumber, age: patient.ageYears == null ? "" : String(patient.ageYears), sex: titleSheetRead.data?.sex || (patient.sex === "მ" ? "მამრობითი" : patient.sex === "ჟ" ? "მდედრობითი" : "") }} />
               )
             ) : docDetailRead.loading ? (
               <div className="print-studio-status">იტვირთება კვლევის ოქმი…</div>

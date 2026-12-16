@@ -317,9 +317,14 @@ export function registerDocumentDetailRoute(
 
       labRows.sort((a, b) => a.lineNumber - b.lineNumber);
       if (labRows.length > 0) {
+        // "კვლევა ჩაატარა" on the 1C lab sheet: the document's performer, else its author.
+        const performerKey = (doc.Исполнители ?? []).map(p => p.Исполнитель_Key).find(k => k && k !== EMPTY_GUID);
+        const performerRaw = (performerKey ? snap.employeesById.get(performerKey) ?? snap.usersById.get(performerKey) ?? "" : "").trim();
+        const performerName = performerRaw && !/^<.*>$/.test(performerRaw) ? performerRaw : (/ავტო/.test(authorName) ? "" : authorName);
         const resp: DocumentDetailResponse = {
           id: docId, kind: "lab", date: doc.Date, dateFormatted,
           templateName, authorName, posted, note, labRows,
+          ...(performerName ? { performerName } : {}),
         };
         return resp;
       }

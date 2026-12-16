@@ -14,6 +14,7 @@ import { registerDiagnosisRoutes } from "./routes/diagnoses.ts";
 import { registerWardRoutes } from "./routes/wards.ts";
 import { registerPresetRoutes } from "./routes/presets.ts";
 import { registerTitleSheetRoutes } from "./routes/titleSheet.ts";
+import { registerPrintAssetRoutes } from "./routes/printAssets.ts";
 import { registerPrintLayoutRoutes } from "./routes/printLayouts.ts";
 import { registerClinicalStatusRoutes } from "./routes/clinicalStatus.ts";
 import { registerWardMovementRoutes } from "./routes/wardMovements.ts";
@@ -85,6 +86,7 @@ export function buildServer() {
   registerPresetRoutes(app, { cache, presets });
   registerTitleSheetRoutes(app, { cache, odata });
   registerPrintLayoutRoutes(app, { cache, odata });
+  registerPrintAssetRoutes(app);
   registerWardMovementRoutes(app, { cache, odata });
   registerClinicalStatusRoutes(app, { cache, odata });
 

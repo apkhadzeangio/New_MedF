@@ -172,6 +172,17 @@ export function fetchPrintTemplateLayout(
   );
 }
 
+/** Lab stamp and the performer's facsimile, kept on the server (never in the repository). */
+export function fetchLabPrintAssets(
+  performer: string,
+  signal?: AbortSignal
+): Promise<{ stamp: string | null; facsimile: string | null }> {
+  return apiGet<{ stamp: string | null; facsimile: string | null }>(
+    `api/print/lab-assets?performer=${encodeURIComponent(performer)}`,
+    signal
+  );
+}
+
 export function fetchScopedDepartments(signal?: AbortSignal): Promise<{ items: DepartmentItem[] }> {
   return apiGet<{ items: DepartmentItem[] }>("api/departments", signal);
 }
