@@ -345,7 +345,7 @@
   print-color-adjust: exact;
 }
 .mxl-x { table-layout: fixed; border-collapse: collapse; border-spacing: 0; }
-.mxl-x td { padding: 0 1px; line-height: 1.17; overflow: visible; box-sizing: border-box; }
+.mxl-x td { padding: 0 2.88px; line-height: 1.313; overflow: visible; box-sizing: border-box; }
 .mxl-x tr { break-inside: avoid; page-break-inside: avoid; }
 .mxl-x-pic { display: block; max-width: none; pointer-events: none; }
 .mxl-x-frame {

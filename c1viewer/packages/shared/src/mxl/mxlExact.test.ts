@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseMxl } from "./mxlParser.ts";
-import { renderMxlExact, MXL_DEFAULT_ROW_PX } from "./mxlExact.ts";
+import { renderMxlExact, MXL_DEFAULT_ROW_PX, MXL_UNIT_PX } from "./mxlExact.ts";
 import { C1_BARCODE_DRAWING, C1_HEADER_ROWS, c1BarcodeDataUrl, hasOwnC1Header, withC1StandardHeader } from "./c1Header.ts";
 import type { MxlLayout } from "../print/printTypes.ts";
 
@@ -32,22 +32,25 @@ test("parser reads 1C saved documents ({8,1,8}, '#' language, line table, drawin
   assert.equal(withC1StandardHeader(l), l, "saved docs keep their own header");
 });
 
-test("renderMxlExact keeps 1C geometry: px columns, row heights, zoom to A4 printable width", () => {
+test("renderMxlExact keeps 1C print geometry: 0.66 pt per width unit, real font sizes, no scaling", () => {
   const l = saved();
   const r = renderMxlExact(l);
-  const sum = l.columnWidths.slice(0, l.columnCount).reduce((a, w) => a + (w > 0 ? w : 0), 0);
-  assert.ok(r.widthPx >= sum - 1 && r.widthPx > 600);
-  const printable = (210 - 20) * 96 / 25.4;
-  assert.ok(Math.abs(r.zoom - Math.min(1, printable / r.widthPx)) < 0.01);
+  const units = l.columnWidths.slice(0, l.columnCount).reduce((a, w) => a + (w > 0 ? w : 14), 0);
+  assert.equal(units, 798);
+  // Measured on 1C's PDF of the same template: 798 units = 526.7 pt = 702 px, fonts unscaled.
+  assert.ok(Math.abs(r.widthPx - units * MXL_UNIT_PX) < 1);
+  assert.equal(r.zoom, 1);
+  assert.equal(MXL_DEFAULT_ROW_PX, 16);
+  assert.match(r.html, /<tr style="height:27px">/, "fixed 81/4 pt rows → 27 px (20.25 pt)");
+  assert.match(r.html, /<tr style="height:17\.51px">/, "auto rows with Sylfaen 10 pt → 13.1 pt");
   assert.deepEqual(r.marginsMm, { top: 10, right: 10, bottom: 10, left: 10 });
-  assert.match(r.html, /^<div class="mxl-x-sheet" style="width:\d+px;zoom:[\d.]+">/);
+  assert.match(r.html, /^<div class="mxl-x-sheet" style="width:[\d.]+px;zoom:1">/);
   assert.match(r.html, /<table class="mxl-x"/);
   assert.match(r.html, /<col style="width:\d+(\.\d+)?px"\/>/);
   assert.match(r.html, /<tr style="height:[\d.]+px"/);
   assert.match(r.html, /font-family:'Sylfaen','Noto Sans Georgian',sans-serif/);
   assert.match(r.html, />ტექსტი 3</);
   assert.match(r.html, /<img class="mxl-x-pic"[^>]*src="data:image\/png;base64,/);
-  assert.equal(MXL_DEFAULT_ROW_PX, 17);
 });
 
 test("renderMxlExact replaces/hides named drawings and never emits unsafe picture URLs", () => {
@@ -56,6 +59,8 @@ test("renderMxlExact replaces/hides named drawings and never emits unsafe pictur
   assert.match(url, /^data:image\/svg\+xml;base64,/);
   const withBarcode = renderMxlExact(l, {}, { drawingOverrides: { [C1_BARCODE_DRAWING]: url } });
   assert.ok(withBarcode.html.includes(url));
+  // "Real size" picture: drawn at its pixel size (fixture picture is 3×2), centred in its box.
+  assert.match(withBarcode.html, new RegExp(`src="${url.replace(/[+/]/g, "\\$&")}" style="[^"]*width:3\\.00px;height:2\\.00px`));
   const hidden = renderMxlExact(l, {}, { drawingOverrides: { [C1_BARCODE_DRAWING]: "" } });
   assert.equal((hidden.html.match(/mxl-x-pic/g) ?? []).length, 1);
   const evil = renderMxlExact(l, {}, { drawingOverrides: { [C1_BARCODE_DRAWING]: "javascript:alert(1)" } });
@@ -86,7 +91,7 @@ test("renderMxlExact escapes text, fills parameters and spills unwrapped right-a
   assert.ok(r.html.includes("ანონიმური პაციენტი"));
   assert.match(r.html, /font-size:10pt;font-weight:700/);
   assert.match(r.html, /mxl-x-spill" style="display:flex;justify-content:flex-end/);
-  assert.equal(r.widthPx, 400);
+  assert.ok(Math.abs(r.widthPx - 400 * MXL_UNIT_PX) < 0.1);
 });
 
 test("withC1StandardHeader prepends the 1C logo + barcode rows to EPF body templates", () => {

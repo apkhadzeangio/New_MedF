@@ -7,12 +7,14 @@ import { buildLowerMap, findRepeatingItems, formatScalar, lookupVal } from "./mx
  * "1C-exact" MOXCEL renderer.
  *
  * Reproduces the geometry of a 1C spreadsheet print instead of approximating it:
- * - column widths are 1C width units drawn as CSS px (1C lays the sheet out at 96 dpi);
- * - fixed row heights are 1/4 pt (→ px = height / 3); rows without a height get 1C's default 17 px;
- * - fonts keep their real point size, borders follow the document line table;
+ * - one 1C column-width unit prints as 0.66 pt (measured on 1C's own PDF output);
+ * - fixed row heights are 1/4 pt (→ px = height / 3); rows without a height are as tall as their
+ *   largest font's line (Sylfaen 10 pt → 13.08 pt), empty ones 12 pt;
+ * - fonts keep their real point size (1C does not scale the sheet), borders follow the line table;
  * - unwrapped text overflows into the empty cells on its right, as in 1C;
- * - embedded pictures (logo, barcode) are anchored to their cells;
- * - the whole sheet is then scaled to the printable page width (1C's "fit to page width").
+ * - embedded pictures (logo, barcode) are anchored to their cells; "real size" pictures keep their
+ *   natural pixel size, centred in their box;
+ * - only a sheet wider than the printable width is scaled down to fit.
  */
 
 export interface MxlExactOptions {
@@ -33,8 +35,12 @@ export interface MxlExactResult {
   marginsMm: { top: number; right: number; bottom: number; left: number };
 }
 
-/** 1C default row height (≈ 12.75 pt) in CSS px. */
-export const MXL_DEFAULT_ROW_PX = 17;
+/** Height of an empty auto-height 1C row (12 pt) in CSS px. */
+export const MXL_DEFAULT_ROW_PX = 16;
+/** CSS px per 1C column-width unit (0.66 pt). */
+export const MXL_UNIT_PX = 0.88;
+/** Line height of 1C's text rows relative to the font size (Sylfaen: 13.08 pt at 9.96 pt). */
+export const MXL_LINE_FACTOR = 1.313;
 const PX_PER_MM = 96 / 25.4;
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
@@ -134,11 +140,11 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
   const colCount = Math.max(1, layout.columnCount || 1);
   const widths = Array.from({ length: colCount }, (_, i) => {
     const w = layout.columnWidths[i];
-    return w && w > 0 && w < 10_000 ? w : 14;
+    return Math.round((w && w > 0 && w < 10_000 ? w : 14) * MXL_UNIT_PX * 100) / 100;
   });
   const colX: number[] = [0];
   for (const w of widths) colX.push(colX[colX.length - 1]! + w);
-  const totalW = colX[colCount]!;
+  const totalW = Math.round(colX[colCount]! * 100) / 100;
 
   const page = layout.page;
   const margins = {
@@ -150,7 +156,7 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
   const pageW = page?.landscape ? A4_HEIGHT_MM : A4_WIDTH_MM;
   const printableMm = opts.printableWidthMm ?? pageW - margins.left - margins.right;
   const fitZoom = (printableMm * PX_PER_MM) / totalW;
-  const zoom = Number(Math.min(fitZoom, (page?.scalePercent ?? 100) / 100).toFixed(4));
+  const zoom = Number(Math.min(1, fitZoom, (page?.scalePercent ?? 100) / 100).toFixed(4));
 
   const topLower = buildLowerMap(values);
   const rowByIdx = new Map<number, MxlRow>();
@@ -230,6 +236,7 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
       ? opts.drawingOverrides[name]!
       : undefined;
     let src = "";
+    const natural = layout.pictures?.[d.pictureIndex];
     if (override !== undefined) src = SAFE_DATA_URL_RE.test(override) ? override : "";
     else {
       const pic = layout.pictures?.[d.pictureIndex];
@@ -239,18 +246,27 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
       }
     }
     const outRow = origToOut.get(d.top);
-    return src && outRow !== undefined ? [{ d, src, outRow }] : [];
+    const size = natural?.widthPx && natural.heightPx ? { w: natural.widthPx, h: natural.heightPx } : undefined;
+    return src && outRow !== undefined ? [{ d, src, outRow, size }] : [];
   });
-  const picturesByRow = new Map<number, Array<{ d: MxlDrawing; src: string }>>();
+  const picturesByRow = new Map<number, Array<{ d: MxlDrawing; src: string; size?: { w: number; h: number } }>>();
   for (const p of pictures) {
     const list = picturesByRow.get(p.outRow) ?? [];
     list.push(p);
     picturesByRow.set(p.outRow, list);
   }
 
+  const defaultFontIdx = layout.styles[0]?.fontIndex;
   const rowHeightPx = (i: number): number => {
     const h = rows[i]?.source?.height;
-    return h && h > 0 ? Math.max(1, Math.round((h / 3) * 100) / 100) : MXL_DEFAULT_ROW_PX;
+    if (h && h > 0) return Math.max(1, Math.round((h / 3) * 100) / 100);
+    // Auto height: the line of the largest font used in the row (1C sizes rows this way).
+    let maxPt = 0;
+    for (const st of [rows[i]?.rowStyle ?? {}, ...(resolved[i]?.eff.values() ?? [])]) {
+      const f = layout.fonts[st.fontIndex ?? defaultFontIdx ?? -1];
+      if (f && Number.isFinite(f.sizePt) && f.sizePt > maxPt && f.sizePt <= 72) maxPt = f.sizePt;
+    }
+    return Math.max(MXL_DEFAULT_ROW_PX, Math.round(maxPt * MXL_LINE_FACTOR * (4 / 3) * 100) / 100);
   };
 
   let rowLimit = rows.length;
@@ -279,7 +295,6 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
     }
   }
 
-  const defaultFontIdx = layout.styles[0]?.fontIndex;
   const trs: string[] = [];
   for (let r = 0; r < rowLimit; r++) {
     const { texts, eff, content, placeholder } = resolved[r]!;
@@ -345,19 +360,26 @@ export function renderMxlExact(layout: MxlLayout, values: MxlFieldValues = {}, o
       const pics = firstCell ? picturesByRow.get(r) : undefined;
       if (pics?.length) {
         css.push("position:relative");
-        inner = pics.map(({ d, src }) => {
+        inner = pics.map(({ d, src, size }) => {
           let top = d.topOffset / 3;
           let height = -top + d.bottomOffset / 3;
           for (let rr = d.top; rr < d.bottom; rr++) {
             const out = origToOut.get(rr);
             height += out !== undefined ? rowHeightPx(out) : MXL_DEFAULT_ROW_PX;
           }
-          const left = colX[Math.min(d.left, colCount)]! + d.leftOffset / 2 - colX[c]!;
-          const width = colX[Math.min(d.right, colCount)]! + d.rightOffset / 2 - colX[Math.min(d.left, colCount)]! - d.leftOffset / 2;
+          let left = colX[Math.min(d.left, colCount)]! + (d.leftOffset / 2) * MXL_UNIT_PX - colX[c]!;
+          let width = colX[Math.min(d.right, colCount)]! + (d.rightOffset / 2) * MXL_UNIT_PX - colX[Math.min(d.left, colCount)]! - (d.leftOffset / 2) * MXL_UNIT_PX;
           if (width <= 0 || height <= 0) return "";
+          // sizeMode 0 = "real size": the picture keeps its pixel size, centred in its box.
+          if (!d.sizeMode && size) {
+            left += (width - size.w) / 2;
+            top += (height - size.h) / 2;
+            width = size.w;
+            height = size.h;
+          }
           top = Math.round(top * 100) / 100;
           const fit = d.sizeMode ? "contain" : "fill";
-          return `<img class="mxl-x-pic" alt="" src="${src}" style="position:absolute;left:${left.toFixed(2)}px;top:${top}px;width:${width.toFixed(2)}px;height:${height.toFixed(2)}px;object-fit:${fit};object-position:left top"/>`;
+          return `<img class="mxl-x-pic" alt="" src="${src}" style="position:absolute;left:${left.toFixed(2)}px;top:${top}px;width:${width.toFixed(2)}px;height:${height.toFixed(2)}px;object-fit:${fit};object-position:center"/>`;
         }).join("") + inner;
       }
 
